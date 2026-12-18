@@ -1,0 +1,25 @@
+.gitignore
+  s_a8de1e98ee57ce::t_69e52f81f06101 35-37
+main.go
+  s_a8de1e98ee57ce::t_57ca09c4d1113c 1-3
+scripts/check.sh
+  s_a8de1e98ee57ce::t_73c1122d7df35b 1-31
+go.mod
+  s_a8de1e98ee57ce::t_c47250d3321300 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dd8100d799ff1b1c10d33cf07eac08b3b2f2c8b32a2c529c7aecabcc98c42ec0",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
