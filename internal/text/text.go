@@ -1,0 +1,84 @@
+package text
+
+import "bytes"
+
+type LineEnding int
+
+const (
+	NoLineEnding LineEnding = iota
+	LF
+	CRLF
+	Mixed
+)
+
+func (e LineEnding) String() string {
+	switch e {
+	case LF:
+		return "LF"
+	case CRLF:
+		return "CRLF"
+	case Mixed:
+		return "mixed LF and CRLF"
+	default:
+		return "none"
+	}
+}
+
+type Facts struct {
+	LineEnding   LineEnding
+	FinalNewline bool
+	BOM          bool
+	Bytes        int
+	Lines        int
+}
+
+// Document is a file split into normalised lines. Lines alias Raw.
+type Document struct {
+	Raw   []byte
+	Lines [][]byte
+	Facts Facts
+}
+
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
+// Load splits raw on LF, strips a leading UTF-8 BOM and one trailing CR per
+// line, and does not create an empty last line for a final newline.
+func Load(raw []byte) Document {
+	body, hasBOM := bytes.CutPrefix(raw, utf8BOM)
+	var lines [][]byte
+	var lf, crlf int
+	for rest := body; len(rest) > 0; {
+		line, after, terminated := bytes.Cut(rest, []byte{'\n'})
+		if terminated {
+			if bytes.HasSuffix(line, []byte{'\r'}) {
+				crlf++
+			} else {
+				lf++
+			}
+		}
+		lines = append(lines, bytes.TrimSuffix(line, []byte{'\r'}))
+		rest = after
+	}
+
+	ending := NoLineEnding
+	switch {
+	case lf > 0 && crlf > 0:
+		ending = Mixed
+	case crlf > 0:
+		ending = CRLF
+	case lf > 0:
+		ending = LF
+	}
+
+	return Document{
+		Raw:   raw,
+		Lines: lines,
+		Facts: Facts{
+			LineEnding:   ending,
+			FinalNewline: bytes.HasSuffix(body, []byte{'\n'}),
+			BOM:          hasBOM,
+			Bytes:        len(raw),
+			Lines:        len(lines),
+		},
+	}
+}
