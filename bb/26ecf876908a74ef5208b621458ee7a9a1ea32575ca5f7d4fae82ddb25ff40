@@ -1,0 +1,45 @@
+.claude/skills/verify-gapdiff/features/screen-layout.md
+  s_a8de1e98ee57ce::t_bd2abe8195c7f6 28,31
+  s_a8de1e98ee57ce::t_48557e15f20929 1-27,29-30,32-39
+.claude/skills/verify-gapdiff/verify
+  s_a8de1e98ee57ce::t_89d2ed7a70f85c 1-120
+.claude/skills/verify-gapdiff/features/README.md
+  s_a8de1e98ee57ce::t_48557e15f20929 1-50
+.claude/skills/verify-gapdiff/features/locate-differences.md
+  s_a8de1e98ee57ce::t_48557e15f20929 1-42
+.claude/skills/verify-gapdiff/features/command-line.md
+  s_a8de1e98ee57ce::t_48557e15f20929 1-34,36-41
+  s_a8de1e98ee57ce::t_bd2abe8195c7f6 35,42
+.claude/skills/verify-gapdiff/harness/main.go
+  s_a8de1e98ee57ce::t_6fb16094f164b3 169
+  s_a8de1e98ee57ce::t_75b2a63e89eb89 1-168,170-426
+.claude/skills/verify-gapdiff/harness/go.mod
+  s_a8de1e98ee57ce::t_cebef0432714ff 6-10
+  s_a8de1e98ee57ce::t_181703a44ac04b 1-5,11-27
+.claude/skills/verify-gapdiff/features/undo-help-quit.md
+  s_a8de1e98ee57ce::t_48557e15f20929 1-42
+.claude/skills/verify-gapdiff/features/whole-file-verdict.md
+  s_a8de1e98ee57ce::t_48557e15f20929 1-37
+.claude/skills/verify-gapdiff/SKILL.md
+  s_a8de1e98ee57ce::t_4959c38055b955 1-72,75-125
+  s_a8de1e98ee57ce::t_48557e15f20929 73
+  s_a8de1e98ee57ce::t_6fb16094f164b3 74
+.claude/skills/verify-gapdiff/harness/go.sum
+  s_a8de1e98ee57ce::t_a24e3b6f2136d2 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb26ecf876908a74ef5208b621458ee7a9a1ea32575ca5f7d4fae82ddb25ff40",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
