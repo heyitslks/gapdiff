@@ -1,0 +1,337 @@
+package session_test
+
+import (
+	"bytes"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/heyitslks/gapdiff/internal/session"
+	"github.com/heyitslks/gapdiff/internal/text"
+)
+
+type hunks = []session.Hunk
+
+func numbered(n int) []string {
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i+1)
+	}
+	return lines
+}
+
+func file(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func edit(lines []string, f func([]string) []string) []string {
+	return f(slices.Clone(lines))
+}
+
+func TestOutcomes(t *testing.T) {
+	base := numbered(20)
+	modify := func(idx ...int) []string {
+		return edit(base, func(l []string) []string {
+			for _, i := range idx {
+				l[i] = "changed"
+			}
+			return l
+		})
+	}
+	tests := []struct {
+		name         string
+		a, b         string
+		outcome      session.Outcome
+		hunksA, hunk hunks
+	}{
+		{"identical", file(base), file(base), session.Identical, nil, nil},
+		{"both empty", "", "", session.Identical, nil, nil},
+		{"CRLF and LF", file(base), strings.ReplaceAll(file(base), "\n", "\r\n"), session.FormatOnly, nil, nil},
+		{"BOM", file(base), "\xEF\xBB\xBF" + file(base), session.FormatOnly, nil, nil},
+		{"missing final newline", file(base), strings.TrimSuffix(file(base), "\n"), session.FormatOnly, nil, nil},
+		{"one modified line", file(base), file(modify(9)), session.Differs, hunks{{9, 10}}, hunks{{9, 10}}},
+		{"one inserted line", file(base), file(slices.Insert(slices.Clone(base), 9, "new")), session.Differs, hunks{{9, 9}}, hunks{{9, 10}}},
+		{"one deleted line", file(base), file(slices.Delete(slices.Clone(base), 9, 10)), session.Differs, hunks{{9, 10}}, hunks{{9, 9}}},
+		{"appended lines", file(base), file(append(slices.Clone(base), "x", "y", "z")), session.Differs, hunks{{20, 20}}, hunks{{20, 23}}},
+		{"truncated file", file(base), file(base[:15]), session.Differs, hunks{{15, 20}}, hunks{{15, 15}}},
+		{"empty and non-empty", "", file(base), session.Differs, hunks{{0, 0}}, hunks{{0, 20}}},
+		{"edit at line 1", file(base), file(modify(0)), session.Differs, hunks{{0, 1}}, hunks{{0, 1}}},
+		{"edit at the last line", file(base), file(modify(19)), session.Differs, hunks{{19, 20}}, hunks{{19, 20}}},
+		{"edit at the second to last line", file(base), file(modify(18)), session.Differs, hunks{{18, 19}}, hunks{{18, 19}}},
+		{"two edits", file(base), file(modify(3, 15)), session.Differs, hunks{{3, 4}, {15, 16}}, hunks{{3, 4}, {15, 16}}},
+		{"three edits", file(base), file(modify(2, 9, 17)), session.Differs, hunks{{2, 3}, {9, 10}, {17, 18}}, hunks{{2, 3}, {9, 10}, {17, 18}}},
+		{"edits two lines apart merge", file(base), file(modify(9, 11)), session.Differs, hunks{{9, 12}}, hunks{{9, 12}}},
+		{"adjacent edits merge", file(base), file(modify(9, 10)), session.Differs, hunks{{9, 11}}, hunks{{9, 11}}},
+		{"edits three lines apart stay separate", file(base), file(modify(9, 13)), session.Differs, hunks{{9, 10}, {13, 14}}, hunks{{9, 10}, {13, 14}}},
+		{"trailing space", file(base), file(edit(base, func(l []string) []string { l[4] += " "; return l })), session.Differs, hunks{{4, 5}}, hunks{{4, 5}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := simulate(t, tt.a, tt.b)
+			if r.a.Outcome != tt.outcome || r.b.Outcome != tt.outcome {
+				t.Errorf("outcomes = %v, %v, want %v", r.a.Outcome, r.b.Outcome, tt.outcome)
+			}
+			if !reflect.DeepEqual(r.a.Hunks, tt.hunksA) {
+				t.Errorf("A hunks = %v, want %v", r.a.Hunks, tt.hunksA)
+			}
+			if !reflect.DeepEqual(r.b.Hunks, tt.hunk) {
+				t.Errorf("B hunks = %v, want %v", r.b.Hunks, tt.hunk)
+			}
+		})
+	}
+}
+
+func TestIdenticalFilesTakeOneRound(t *testing.T) {
+	r := simulate(t, file(numbered(500)), file(numbered(500)))
+	if r.a.Step != 2 {
+		t.Errorf("done at step %d, want 2", r.a.Step)
+	}
+}
+
+func TestOneEditInALargeFileTakesLogarithmicSteps(t *testing.T) {
+	base := numbered(10_000)
+	r := simulate(t, file(base), file(edit(base, func(l []string) []string { l[5000] = "changed"; return l })))
+	if !reflect.DeepEqual(r.a.Hunks, hunks{{5000, 5001}}) {
+		t.Fatalf("hunks = %v, want [{5000 5001}]", r.a.Hunks)
+	}
+	if limit := 2*14 + 6; r.a.Step > limit {
+		t.Errorf("done at step %d, want at most %d for 10000 lines", r.a.Step, limit)
+	}
+}
+
+func TestUndoReturnsToThePreviousPrompt(t *testing.T) {
+	base := numbered(60)
+	b := edit(base, func(l []string) []string {
+		l[5] = "changed"
+		l = slices.Insert(l, 30, "new 1", "new 2")
+		return slices.Delete(l, 50, 52)
+	})
+	r := simulate(t, file(base), file(b))
+	if len(r.a.Hunks) != 3 {
+		t.Fatalf("got hunks %v, want 3", r.a.Hunks)
+	}
+	for i := len(r.promptsBeforeA) - 1; i >= 0; i-- {
+		r.sa.Undo()
+		if got := r.sa.Prompt(); !reflect.DeepEqual(got, r.promptsBeforeA[i]) {
+			t.Fatalf("after undo to step %d:\n got %+v\nwant %+v", i+1, got, r.promptsBeforeA[i])
+		}
+	}
+	r.sa.Undo()
+	if got := r.sa.Prompt(); !reflect.DeepEqual(got, r.promptsBeforeA[0]) {
+		t.Fatalf("undo at step 1 changed the prompt to %+v", got)
+	}
+}
+
+func TestInputsTheRoundIgnores(t *testing.T) {
+	s := session.New(text.Load([]byte(file(numbered(10)))))
+	before := s.Prompt()
+	s.Move(3)
+	if got := s.Prompt(); !reflect.DeepEqual(got, before) {
+		t.Errorf("Move outside Realign changed the prompt to %+v", got)
+	}
+
+	s.Answer(session.Different)
+	s.Answer(session.Different)
+	s.Answer(session.Different)
+	for s.Prompt().Kind == session.Search {
+		s.Answer(session.Different)
+	}
+	realign := s.Prompt()
+	if realign.Kind != session.Realign || realign.Start != 0 {
+		t.Fatalf("got %+v, want Realign at line 0", realign)
+	}
+	s.Answer(session.Different)
+	if got := s.Prompt(); !reflect.DeepEqual(got, realign) {
+		t.Errorf("d in Realign changed the prompt to %+v", got)
+	}
+
+	s.Move(-5)
+	if got := s.Prompt().From; got != 0 {
+		t.Errorf("cursor = %d after moving above the start, want 0", got)
+	}
+	s.Move(100)
+	if got := s.Prompt().From; got != 10 {
+		t.Errorf("cursor = %d after moving past the end, want 10", got)
+	}
+
+	s.Answer(session.Same)
+	done := s.Prompt()
+	if done.Kind != session.Done {
+		t.Fatalf("got %+v, want Done", done)
+	}
+	s.Answer(session.Same)
+	s.Answer(session.Different)
+	if got := s.Prompt(); !reflect.DeepEqual(got, done) {
+		t.Errorf("a verdict in Done changed the prompt to %+v", got)
+	}
+}
+
+func TestSearchThatReachesTheEndOnBothSidesFinishes(t *testing.T) {
+	doc := text.Load([]byte(file(numbered(5))))
+	a, b := session.New(doc), session.New(doc)
+	for _, s := range []*session.Session{a, b} {
+		s.Answer(session.Different)
+		s.Answer(session.Different)
+	}
+	for range 3 {
+		pa, pb := a.Prompt(), b.Prompt()
+		if pa.Kind == session.Done {
+			break
+		}
+		if pa.Fingerprint != pb.Fingerprint {
+			t.Fatalf("identical files show different fingerprints at %+v", pa)
+		}
+		a.Answer(session.Same)
+		b.Answer(session.Same)
+	}
+	if got := a.Prompt(); got.Kind != session.Done || got.Outcome != session.FormatOnly {
+		t.Errorf("after a mistaken d on identical text, got %+v, want Done with FormatOnly", got)
+	}
+}
+
+func TestRandomEdits(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	steps, most := 0, 0
+	const cases = 2000
+	for c := range cases {
+		a, b := randomPair(rng)
+		t.Run(fmt.Sprint(c), func(t *testing.T) {
+			r := simulate(t, a, b)
+			checkResult(t, a, b, r)
+			steps += r.a.Step
+			most = max(most, r.a.Step)
+		})
+		if t.Failed() {
+			t.Fatalf("case %d failed:\nA %q\nB %q", c, a, b)
+		}
+	}
+	t.Logf("%d cases, %.1f steps on average, %d at most", cases, float64(steps)/cases, most)
+}
+
+func checkResult(t *testing.T, a, b string, r run) {
+	la, lb := text.Load([]byte(a)).Lines, text.Load([]byte(b)).Lines
+	want := session.Differs
+	switch {
+	case a == b:
+		want = session.Identical
+	case slices.EqualFunc(la, lb, bytes.Equal):
+		want = session.FormatOnly
+	}
+	if r.a.Outcome != want || r.b.Outcome != want {
+		t.Fatalf("outcomes %v and %v, want %v", r.a.Outcome, r.b.Outcome, want)
+	}
+	ha, hb := r.a.Hunks, r.b.Hunks
+	if len(ha) != len(hb) {
+		t.Fatalf("A has %d hunks, B has %d", len(ha), len(hb))
+	}
+	if (want == session.Differs) != (len(ha) > 0) {
+		t.Fatalf("outcome %v with hunks %v", want, ha)
+	}
+	checkHunks(t, ha, len(la))
+	checkHunks(t, hb, len(lb))
+	for i := range ha {
+		if lineOrEnd(la, ha[i].Start) == lineOrEnd(lb, hb[i].Start) {
+			t.Fatalf("hunk %d starts at A %d and B %d, where the files agree", i, ha[i].Start, hb[i].Start)
+		}
+	}
+	if oa, ob := outside(la, ha), outside(lb, hb); !slices.EqualFunc(oa, ob, bytes.Equal) {
+		t.Fatalf("lines outside the hunks differ:\nA %q\nB %q\nhunks A %v B %v", oa, ob, ha, hb)
+	}
+}
+
+func checkHunks(t *testing.T, hs hunks, n int) {
+	end := 0
+	for _, h := range hs {
+		if h.Start < end || h.End < h.Start || h.End > n {
+			t.Fatalf("hunks %v are out of order or out of range for %d lines", hs, n)
+		}
+		end = h.End
+	}
+}
+
+func lineOrEnd(lines [][]byte, i int) string {
+	if i >= len(lines) {
+		return "\x00end of file"
+	}
+	return string(lines[i])
+}
+
+func outside(lines [][]byte, hs hunks) [][]byte {
+	var out [][]byte
+	next := 0
+	for _, h := range hs {
+		out = append(out, lines[next:h.Start]...)
+		next = h.End
+	}
+	return append(out, lines[next:]...)
+}
+
+func randomPair(rng *rand.Rand) (string, string) {
+	pool := []string{"", "a", "b", "{", "}", "a "}
+	line := func() string {
+		if rng.IntN(2) == 0 {
+			return pool[rng.IntN(len(pool))]
+		}
+		return fmt.Sprintf("line %d", rng.IntN(1000))
+	}
+	some := func() []string {
+		l := make([]string, 1+rng.IntN(4))
+		for i := range l {
+			l[i] = line()
+		}
+		return l
+	}
+
+	a := make([]string, rng.IntN(60))
+	for i := range a {
+		a[i] = line()
+	}
+	b := slices.Clone(a)
+	for range rng.IntN(6) {
+		at := rng.IntN(len(b) + 1)
+		switch rng.IntN(5) {
+		case 0:
+			b = slices.Insert(b, at, some()...)
+		case 1:
+			b = slices.Delete(b, at, min(len(b), at+1+rng.IntN(4)))
+		case 2:
+			if at < len(b) {
+				b[at] = line()
+			}
+		case 3:
+			b = append(b, some()...)
+		case 4:
+			b = b[:at]
+		}
+	}
+	if rng.IntN(2) == 0 {
+		a, b = b, a
+	}
+	return render(rng, a), render(rng, b)
+}
+
+func render(rng *rand.Rand, lines []string) string {
+	var sb strings.Builder
+	if rng.IntN(8) == 0 {
+		sb.WriteString("\xEF\xBB\xBF")
+	}
+	crlf := rng.IntN(4)
+	for i, l := range lines {
+		sb.WriteString(l)
+		if i == len(lines)-1 && rng.IntN(6) == 0 {
+			break
+		}
+		if crlf == 0 || (crlf == 1 && rng.IntN(2) == 0) {
+			sb.WriteString("\r\n")
+		} else {
+			sb.WriteString("\n")
+		}
+	}
+	return sb.String()
+}

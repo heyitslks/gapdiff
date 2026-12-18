@@ -1,0 +1,228 @@
+package session
+
+import (
+	"slices"
+
+	"github.com/heyitslks/gapdiff/internal/fingerprint"
+	"github.com/heyitslks/gapdiff/internal/text"
+)
+
+type Verdict int
+
+const (
+	Same Verdict = iota + 1
+	Different
+)
+
+type Kind int
+
+const (
+	Bytes Kind = iota
+	Rest
+	Search
+	Realign
+	Done
+)
+
+type Outcome int
+
+const (
+	Identical Outcome = iota + 1
+	FormatOnly
+	Differs
+)
+
+// Hunk is a half-open range of this side's line indexes that differs from the
+// other side. An empty hunk means the other side has extra lines at Start.
+type Hunk struct {
+	Start, End int
+}
+
+const (
+	firstGallop = 8
+	windowLines = 3
+)
+
+type round interface{ isRound() }
+
+type bytesRound struct{}
+
+type restRound struct{ anchor int }
+
+type gallopRound struct{ anchor, lo int }
+
+type bisectRound struct{ anchor, lo, hi int }
+
+type realignRound struct{ start, cursor int }
+
+type doneRound struct{ outcome Outcome }
+
+func (bytesRound) isRound()   {}
+func (restRound) isRound()    {}
+func (gallopRound) isRound()  {}
+func (bisectRound) isRound()  {}
+func (realignRound) isRound() {}
+func (doneRound) isRound()    {}
+
+func (r gallopRound) k() int { return max(firstGallop, 2*r.lo) }
+
+func (r bisectRound) k() int { return (r.lo + r.hi) / 2 }
+
+type snapshot struct {
+	round round
+	hunks []Hunk
+}
+
+// Session is one side of a comparison. Its state is a function of its own
+// document and the verdicts it has been given.
+type Session struct {
+	doc     text.Document
+	now     snapshot
+	history []snapshot
+}
+
+func New(doc text.Document) *Session {
+	return &Session{doc: doc, now: snapshot{round: bytesRound{}}}
+}
+
+// Prompt is what one screen shows for the current step.
+type Prompt struct {
+	Kind        Kind
+	Step        int
+	Fingerprint fingerprint.Fingerprint
+	// From and To are the half-open line range the fingerprint covers. In
+	// Realign, From is the cursor.
+	From, To int
+	// Cut says the file ended before the range the round asks about.
+	Cut bool
+	// Start is the first differing line while realigning.
+	Start   int
+	Outcome Outcome
+	Hunks   []Hunk
+}
+
+func (s *Session) Prompt() Prompt {
+	p := Prompt{Step: len(s.history) + 1, Hunks: s.now.hunks}
+	lines := s.doc.Lines
+	switch r := s.now.round.(type) {
+	case bytesRound:
+		p.Kind, p.To = Bytes, len(lines)
+		p.Fingerprint = fingerprint.Bytes(s.doc.Raw)
+	case restRound:
+		p.Kind, p.From, p.To = Rest, r.anchor, len(lines)
+		p.Fingerprint = fingerprint.Rest(lines[r.anchor:])
+	case gallopRound:
+		p.Kind = Search
+		p.From, p.To, p.Cut = s.span(r.anchor, r.k())
+		p.Fingerprint = fingerprint.Prefix(lines[p.From:p.To], p.Cut)
+	case bisectRound:
+		p.Kind = Search
+		p.From, p.To, p.Cut = s.span(r.anchor, r.k())
+		p.Fingerprint = fingerprint.Prefix(lines[p.From:p.To], p.Cut)
+	case realignRound:
+		p.Kind, p.Start = Realign, r.start
+		p.From, p.To, p.Cut = s.span(r.cursor, windowLines)
+		p.Fingerprint = fingerprint.Window(lines[p.From:p.To], p.Cut)
+	case doneRound:
+		p.Kind, p.Outcome = Done, r.outcome
+	}
+	return p
+}
+
+func (s *Session) span(from, k int) (int, int, bool) {
+	n := len(s.doc.Lines)
+	return from, min(from+k, n), from+k > n
+}
+
+// Answer applies the verdict both people gave for the current step. A verdict
+// that the current round ignores does not count as a step.
+func (s *Session) Answer(v Verdict) {
+	next, ok := s.next(v)
+	if !ok {
+		return
+	}
+	s.history = append(s.history, s.now)
+	s.now = next
+}
+
+func (s *Session) next(v Verdict) (snapshot, bool) {
+	hunks := s.now.hunks
+	at := func(r round) (snapshot, bool) { return snapshot{r, hunks}, true }
+	restIdentical := func() (snapshot, bool) {
+		if len(hunks) == 0 {
+			return at(doneRound{FormatOnly})
+		}
+		return at(doneRound{Differs})
+	}
+
+	switch r := s.now.round.(type) {
+	case bytesRound:
+		if v == Same {
+			return at(doneRound{Identical})
+		}
+		return at(restRound{anchor: 0})
+
+	case restRound:
+		if v == Same {
+			return restIdentical()
+		}
+		return at(gallopRound{anchor: r.anchor})
+
+	case gallopRound:
+		k := r.k()
+		if v == Same {
+			if _, _, cut := s.span(r.anchor, k); cut {
+				return restIdentical()
+			}
+			return at(gallopRound{r.anchor, k})
+		}
+		return at(narrow(r.anchor, r.lo, k))
+
+	case bisectRound:
+		k := r.k()
+		if v == Same {
+			if _, _, cut := s.span(r.anchor, k); cut {
+				return restIdentical()
+			}
+			return at(narrow(r.anchor, k, r.hi))
+		}
+		return at(narrow(r.anchor, r.lo, k))
+
+	case realignRound:
+		if v != Same {
+			return snapshot{}, false
+		}
+		hunks = append(slices.Clip(hunks), Hunk{r.start, r.cursor})
+		if _, _, cut := s.span(r.cursor, windowLines); cut {
+			return at(doneRound{Differs})
+		}
+		return at(restRound{anchor: r.cursor})
+	}
+	return snapshot{}, false
+}
+
+func narrow(anchor, same, different int) round {
+	if different == same+1 {
+		return realignRound{start: anchor + same, cursor: anchor + same}
+	}
+	return bisectRound{anchor, same, different}
+}
+
+// Move moves the realign cursor by delta lines, between the first differing
+// line and the end of the file. Outside Realign it does nothing.
+func (s *Session) Move(delta int) {
+	r, ok := s.now.round.(realignRound)
+	if !ok {
+		return
+	}
+	r.cursor = min(max(r.cursor+delta, r.start), len(s.doc.Lines))
+	s.now = snapshot{r, s.now.hunks}
+}
+
+func (s *Session) Undo() {
+	if len(s.history) == 0 {
+		return
+	}
+	s.now = s.history[len(s.history)-1]
+	s.history = s.history[:len(s.history)-1]
+}

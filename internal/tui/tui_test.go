@@ -1,0 +1,179 @@
+package tui_test
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/heyitslks/gapdiff/internal/fingerprint"
+	"github.com/heyitslks/gapdiff/internal/text"
+	"github.com/heyitslks/gapdiff/internal/tui"
+)
+
+type screen struct {
+	t     *testing.T
+	m     tea.Model
+	w, h  int
+	lines []byte
+}
+
+func open(t *testing.T, content string, w, h int) *screen {
+	s := &screen{t: t, m: tui.New("config.txt", text.Load([]byte(content))), w: w, h: h}
+	s.m, _ = s.m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	return s
+}
+
+func (s *screen) press(keys ...string) *screen {
+	for _, k := range keys {
+		msg := tea.KeyPressMsg{Text: k, Code: []rune(k)[0]}
+		switch k {
+		case "down":
+			msg = tea.KeyPressMsg{Code: tea.KeyDown}
+		case "end":
+			msg = tea.KeyPressMsg{Code: tea.KeyEnd}
+		}
+		s.m, _ = s.m.Update(msg)
+	}
+	return s
+}
+
+func (s *screen) raw() string { return s.m.View().Content }
+
+func (s *screen) text() string { return ansi.Strip(s.raw()) }
+
+func (s *screen) contains(want ...string) {
+	s.t.Helper()
+	got := s.text()
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			s.t.Errorf("screen lacks %q:\n%s", w, got)
+		}
+	}
+}
+
+func (s *screen) fits() {
+	s.t.Helper()
+	lines := strings.Split(s.raw(), "\n")
+	if len(lines) > s.h {
+		s.t.Errorf("%d lines on a %d line terminal", len(lines), s.h)
+	}
+	for i, l := range lines {
+		if w := ansi.StringWidth(l); w > s.w {
+			s.t.Errorf("line %d is %d columns on a %d column terminal: %q", i, w, s.w, ansi.Strip(l))
+		}
+	}
+}
+
+func spaced(s string) string { return strings.Join(strings.Split(strings.ToUpper(s), ""), " ") }
+
+func lines(n int) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString("line ")
+		b.WriteString(strings.Repeat("x", i%7))
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
+	content := "hello\n"
+	fp := fingerprint.Bytes([]byte(content))
+	s := open(t, content, 80, 24)
+	s.contains("Step 1", "Whole file, exact bytes", spaced(fp.Colour.String()), spaced(fp.Words[0]), spaced(fp.Words[2]), "s same", "d different")
+	if strings.Contains(s.text(), "u undo") {
+		t.Errorf("step 1 offers undo:\n%s", s.text())
+	}
+}
+
+func TestSameOnTheFirstStepEndsIdentical(t *testing.T) {
+	s := open(t, "hello\n", 80, 24).press("s")
+	s.contains("Step 2", "I D E N T I C A L", "u undo", "q quit")
+	if r := s.m.(tui.Model).Result(); r != "config.txt: identical on both machines\n" {
+		t.Errorf("result = %q", r)
+	}
+	s.press("u").contains("Step 1", "Whole file, exact bytes")
+}
+
+func TestRealignMovesTheCursor(t *testing.T) {
+	s := open(t, lines(30), 80, 24).press("d", "d", "d", "d", "d", "d")
+	s.contains("Move to where both files agree again", "j/k move", "▶  1  line")
+	s.press("j", "down")
+	s.contains("≠  1  line", "≠  2  line", "▶  3  line", "│  4  line", "│  5  line", "   6  line")
+	if strings.Contains(s.text(), "d different") {
+		t.Errorf("realign offers d:\n%s", s.text())
+	}
+	s.press("end").contains("▶     (end of file)")
+	s.press("s").contains("D I F F E R E N T", "Lines 1 to 30", "n/p browse")
+	if r := s.m.(tui.Model).Result(); r != "config.txt: differs in 1 place\n  Lines 1 to 30\n" {
+		t.Errorf("result = %q", r)
+	}
+}
+
+func TestRealignKeepsTheFirstDifferingLineInViewOn60x16(t *testing.T) {
+	s := open(t, lines(30), 60, 16).press("d", "d", "s", "d", "s", "d", "d")
+	s.contains("▶ 13  line")
+	s.press("j", "j", "j")
+	s.contains("≠ 13  line", "≠ 15  line", "▶ 16  line", "│ 18  line")
+	s.fits()
+}
+
+func TestFormatOnlyShowsFacts(t *testing.T) {
+	s := open(t, "a\r\nb\r\n", 80, 24).press("d", "s")
+	s.contains("S A M E", "Line endings     CRLF", "Final newline    yes", "Byte order mark  no", "Size             6 bytes")
+	want := "config.txt: same lines, different format\n  Line endings     CRLF\n  Final newline    yes\n" +
+		"  Byte order mark  no\n  Size             6 bytes\n  Lines            2\n"
+	if r := s.m.(tui.Model).Result(); r != want {
+		t.Errorf("result = %q, want %q", r, want)
+	}
+}
+
+func TestControlBytesInTheFileAreShownNotSent(t *testing.T) {
+	s := open(t, "\x1b[2J\x07\x00ok\t\x9b\xe2\x80\xae \n", 80, 24).press("d", "d", "d", "d", "d", "d")
+	s.contains(`^[[2J^G^@ok→   \x9B<U+202E>·`)
+	raw := s.raw()
+	for _, bad := range []string{"\x1b[2J", "\x07", "\x00", "\x9b", "\u202e"} {
+		if strings.Contains(raw, bad) {
+			t.Errorf("screen sends %q to the terminal", bad)
+		}
+	}
+}
+
+func TestFileNameReachesTitleAndResultWithoutControlBytes(t *testing.T) {
+	m := tui.New("a\tb\x1b]0;x\x07.txt", text.Load([]byte("x\n")))
+	next, _ := m.Update(tea.KeyPressMsg{Text: "s", Code: 's'})
+	m = next.(tui.Model)
+	for what, got := range map[string]string{"title": m.View().WindowTitle, "result": m.Result()} {
+		for _, bad := range []string{"\x1b", "\x07", "\t"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("%s %q contains %q", what, got, bad)
+			}
+		}
+	}
+	if want := "a→   b^[]0;x^G.txt: identical on both machines\n"; m.Result() != want {
+		t.Errorf("result = %q, want %q", m.Result(), want)
+	}
+}
+
+func TestEveryRoundFitsSmallTerminals(t *testing.T) {
+	sizes := [][2]int{{60, 16}, {80, 24}, {120, 40}, {20, 5}}
+	walks := map[string][]string{
+		"bytes":   nil,
+		"rest":    {"d"},
+		"search":  {"d", "d"},
+		"realign": {"d", "d", "d", "d", "d", "d", "j", "j"},
+		"differs": {"d", "d", "d", "d", "d", "d", "j", "s", "d", "d", "d", "d", "d", "d", "j", "s", "d", "d", "d", "d", "d", "j", "s"},
+		"help":    {"d", "d", "d", "d", "d", "d", "?"},
+	}
+	for name, keys := range walks {
+		for _, size := range sizes {
+			s := open(t, lines(200)+strings.Repeat("long ", 100)+"\n", size[0], size[1]).press(keys...)
+			s.fits()
+			if size[1] >= 16 && !strings.Contains(s.text(), "q quit") {
+				t.Errorf("%s at %v hides the footer:\n%s", name, size, s.text())
+			}
+		}
+	}
+}

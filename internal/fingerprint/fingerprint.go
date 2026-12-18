@@ -1,0 +1,129 @@
+package fingerprint
+
+import (
+	"crypto/sha256"
+	_ "embed"
+	"encoding/binary"
+	"hash"
+	"strings"
+)
+
+type Colour uint8
+
+const (
+	Red Colour = iota
+	Orange
+	Yellow
+	Green
+	Cyan
+	Blue
+	Purple
+	Pink
+)
+
+var colours = [8]struct {
+	name string
+	hex  string
+	dark bool
+}{
+	Red:    {"red", "#E6194B", true},
+	Orange: {"orange", "#F58231", false},
+	Yellow: {"yellow", "#FFE119", false},
+	Green:  {"green", "#3CB44B", false},
+	Cyan:   {"cyan", "#42D4F4", false},
+	Blue:   {"blue", "#4363D8", true},
+	Purple: {"purple", "#911EB4", true},
+	Pink:   {"pink", "#F032E6", false},
+}
+
+func (c Colour) String() string { return colours[c].name }
+
+// Hex is the colour's fixed RGB value as #RRGGBB.
+func (c Colour) Hex() string { return colours[c].hex }
+
+// Dark reports whether white text reads better than black on this colour.
+func (c Colour) Dark() bool { return colours[c].dark }
+
+// Fingerprint is what two people compare: one of 8 colours and 3 of 2048
+// words, 36 bits of a SHA-256 digest.
+type Fingerprint struct {
+	Colour Colour
+	Words  [3]string
+}
+
+func (f Fingerprint) String() string {
+	return f.Colour.String() + " " + strings.Join(f.Words[:], " ")
+}
+
+//go:embed bip39_english.txt
+var wordlist string
+
+var words = strings.Fields(wordlist)
+
+func Bytes(raw []byte) Fingerprint {
+	h := start("bytes")
+	item(h, raw)
+	return finish(h)
+}
+
+// Rest fingerprints all lines from an anchor to the end of the file.
+func Rest(lines [][]byte) Fingerprint {
+	h := start("rest")
+	items(h, lines)
+	return finish(h)
+}
+
+// Prefix fingerprints up to k lines after an anchor. cut says that the file
+// ended before k lines.
+func Prefix(lines [][]byte, cut bool) Fingerprint {
+	h := start("prefix")
+	flag(h, cut)
+	items(h, lines)
+	return finish(h)
+}
+
+// Window fingerprints the realign window at a cursor. cut says that the file
+// ended inside the window.
+func Window(lines [][]byte, cut bool) Fingerprint {
+	h := start("window")
+	flag(h, cut)
+	items(h, lines)
+	return finish(h)
+}
+
+func start(domain string) hash.Hash {
+	h := sha256.New()
+	item(h, []byte("gapdiff "+domain))
+	return h
+}
+
+func flag(h hash.Hash, b bool) {
+	if b {
+		h.Write([]byte{1})
+	} else {
+		h.Write([]byte{0})
+	}
+}
+
+func items(h hash.Hash, lines [][]byte) {
+	for _, l := range lines {
+		item(h, l)
+	}
+}
+
+func item(h hash.Hash, b []byte) {
+	h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(b))))
+	h.Write(b)
+}
+
+func finish(h hash.Hash) Fingerprint {
+	v := binary.BigEndian.Uint64(h.Sum(nil))
+	return Fingerprint{
+		Colour: Colour(v >> 61),
+		Words: [3]string{
+			words[v>>50&0x7FF],
+			words[v>>39&0x7FF],
+			words[v>>28&0x7FF],
+		},
+	}
+}
