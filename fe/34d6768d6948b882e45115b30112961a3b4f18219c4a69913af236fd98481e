@@ -1,0 +1,38 @@
+internal/fingerprint/fingerprint_test.go
+  s_a8de1e98ee57ce::t_7f7c115e752920 1-91
+internal/fingerprint/bip39_english.NOTICE
+  s_a8de1e98ee57ce::t_851318d7bc6f95 1-25
+internal/fingerprint/bip39_english.txt
+  s_a8de1e98ee57ce::t_a4d5dde25fabd6 1-2048
+internal/fingerprint/wordlist_test.go
+  s_a8de1e98ee57ce::t_db5c3e0c96678f 1-18
+internal/fingerprint/fingerprint.go
+  s_a8de1e98ee57ce::t_831d052cba4bfa 1-62,63-129
+internal/session/session.go
+  s_a8de1e98ee57ce::t_94f4690e8c2174 1-203,207,209-228
+  s_a8de1e98ee57ce::t_49cab3c8add6e2 204-206,208
+internal/session/simulator_test.go
+  s_a8de1e98ee57ce::t_49cab3c8add6e2 14-16,42
+  s_a8de1e98ee57ce::t_8f6c053ce31bb6 30
+  s_a8de1e98ee57ce::t_2d992afde7a131 1-13,17-29,31-41,43-80
+internal/session/session_test.go
+  s_a8de1e98ee57ce::t_8951bd6bc8cf18 97-107
+  s_a8de1e98ee57ce::t_49cab3c8add6e2 119,121-122,126
+  s_a8de1e98ee57ce::t_f1155efed44b6c 1-96,108-118,120,123-125,127-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe34d6768d6948b882e45115b30112961a3b4f18219c4a69913af236fd98481e",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
