@@ -1,0 +1,120 @@
+#!/bin/sh
+# Verification helper for gapdiff. See SKILL.md next to this file.
+set -eu
+
+skill=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$skill/../../.." && pwd)
+root=${GAPDIFF_VERIFY_DIR:-${TMPDIR:-/tmp}/gapdiff-verify}
+root=${root%/}
+work=$root/work
+evidence=$root/evidence
+bin=$work/bin/gapdiff
+harness=$work/bin/harness
+fixtures=$work/fixtures
+
+stamp() {
+	(cd "$repo" && git rev-parse HEAD && git diff HEAD -- . ':!.claude' | shasum | cut -d' ' -f1)
+}
+
+usage() {
+	cat <<EOF
+usage: verify <command>
+
+  build                          build gapdiff and the harness, write fixtures
+  doctor                         read-only check that the build matches the tree
+  pair <name> <fileA> <fileB> [cols rows]
+                                 play two people on two files, default 80 24
+  keys <name> <file> <cols> <rows> [key ...]
+                                 drive one instance with a key list
+  clean                          remove the build and fixtures, keep evidence
+
+work:     $work
+evidence: $evidence
+EOF
+}
+
+need_build() {
+	if [ ! -x "$bin" ] || [ ! -x "$harness" ]; then
+		echo "not built. Run: $0 build" >&2
+		exit 1
+	fi
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+build)
+	mkdir -p "$work/bin" "$fixtures" "$evidence"
+	(cd "$repo" && CGO_ENABLED=0 go build -o "$bin" .)
+	(cd "$skill/harness" && go build -o "$harness" .)
+	stamp >"$work/stamp"
+
+	awk 'BEGIN { for (i = 1; i <= 90; i++) printf "section%d.key%d = value-%d\n", int((i - 1) / 10), i, i }' >"$fixtures/base.conf"
+	awk 'NR == 12 { print "section1.key12 = CHANGED"; next }
+	     NR == 61 { next }
+	     NR == 75 { print $0 " "; next }
+	     { print }
+	     NR == 40 { print "# added 1"; print "# added 2"; print "# added 3" }' "$fixtures/base.conf" >"$fixtures/edited.conf"
+	awk '{ printf "%s\r\n", $0 }' "$fixtures/base.conf" >"$fixtures/crlf.conf"
+	cp "$fixtures/base.conf" "$fixtures/same.conf"
+	echo "built $bin"
+	echo "fixtures in $fixtures"
+	;;
+
+doctor)
+	ok=0
+	say() { echo "$1"; }
+	if [ -x "$bin" ]; then say "ok    gapdiff binary $bin"; else say "FAIL  no gapdiff binary, run: $0 build"; ok=1; fi
+	if [ -x "$harness" ]; then say "ok    harness binary $harness"; else say "FAIL  no harness binary, run: $0 build"; ok=1; fi
+	if [ -f "$work/stamp" ] && [ "$(cat "$work/stamp")" = "$(stamp)" ]; then
+		say "ok    build matches the working tree"
+	else
+		say "FAIL  build is older than the working tree, run: $0 build"; ok=1
+	fi
+	if [ -x "$bin" ] && "$bin" --version >/dev/null 2>&1; then say "ok    $("$bin" --version)"; else say "FAIL  gapdiff --version did not run"; ok=1; fi
+	for f in base edited crlf same; do
+		[ -f "$fixtures/$f.conf" ] || { say "FAIL  fixture $f.conf is missing, run: $0 build"; ok=1; }
+	done
+	[ $ok -eq 0 ] && say "ok    fixtures present"
+	exit $ok
+	;;
+
+pair)
+	need_build
+	[ $# -ge 3 ] || { usage >&2; exit 2; }
+	name=$1 a=$2 b=$3 cols=${4:-80} rows=${5:-24}
+	out=$evidence/$name
+	rm -rf "$out"
+	mkdir -p "$out"
+	diff "$a" "$b" | grep -E '^[0-9]' >"$out/diff-says.txt" || true
+	"$harness" pair "$bin" "$a" "$b" "$cols" "$rows" "$out"
+	echo "--- diff says (A-range, a/c/d, B-range)"
+	cat "$out/diff-says.txt"
+	echo "--- A printed"
+	grep -v '^[[:space:]]*$' "$out/after-quit-A.txt"
+	echo "--- B printed"
+	grep -v '^[[:space:]]*$' "$out/after-quit-B.txt"
+	;;
+
+keys)
+	need_build
+	[ $# -ge 4 ] || { usage >&2; exit 2; }
+	name=$1 file=$2 cols=$3 rows=$4
+	shift 4
+	out=$evidence/$name
+	rm -rf "$out"
+	"$harness" keys "$bin" "$file" "$cols" "$rows" "$out" "$@"
+	;;
+
+clean)
+	rm -rf "$work"
+	echo "removed $work"
+	echo "kept    $evidence"
+	;;
+
+*)
+	usage
+	[ -z "$cmd" ] || exit 2
+	;;
+esac
