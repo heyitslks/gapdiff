@@ -1,0 +1,23 @@
+internal/tui/tui_test.go
+  s_a8de1e98ee57ce::t_2de7275db869b3 136-151
+internal/tui/view.go
+  s_a8de1e98ee57ce::t_2de7275db869b3 29,115-116,340
+internal/tui/model.go
+  s_a8de1e98ee57ce::t_7a77d59ab32c1b 21,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e75655eac9c7d0ddc101480aea1aef52fd5e175ca48c0cb34859411cfdc58ad",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
