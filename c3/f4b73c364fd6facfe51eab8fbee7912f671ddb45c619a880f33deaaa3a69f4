@@ -1,0 +1,34 @@
+internal/tui/view.go
+  s_a8de1e98ee57ce::t_0c2ea3d06210e2 46,48
+  s_a8de1e98ee57ce::t_a4148ffadb47de 81
+  s_a8de1e98ee57ce::t_6a8aa1dd643c54 98
+  s_a8de1e98ee57ce::t_bd136ce1769b98 210-212,214-215,217,224-239,241-253,255-269,271-286,288-291,293-294,296,298-306,308,311-323
+  s_a8de1e98ee57ce::t_47c35f63917ba7 287
+  s_a8de1e98ee57ce::t_933b3d3c9ebb3d 192
+  s_a8de1e98ee57ce::t_e1ec2d4daf1910 5
+  s_a8de1e98ee57ce::t_b7d0e7a1bf3fc1 166-167,172-174,176,178,181,190,194
+  s_a8de1e98ee57ce::t_fc4e2251fba8bf 240,254
+  s_a8de1e98ee57ce::t_a141f9c5ddc7db 324
+internal/tui/tui_test.go
+  s_a8de1e98ee57ce::t_1246aa0c66e99b 58-67
+  s_a8de1e98ee57ce::t_771d460996e74d 108-115,118-159
+  s_a8de1e98ee57ce::t_3c417db32665bf 102
+  s_a8de1e98ee57ce::t_04686e4cc612b4 5
+  s_a8de1e98ee57ce::t_86c43eb2295a2f 116-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3f4b73c364fd6facfe51eab8fbee7912f671ddb45c619a880f33deaaa3a69f4",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
