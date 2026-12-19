@@ -28,17 +28,22 @@ func open(t *testing.T, content string, w, h int) *screen {
 	return s
 }
 
+var namedKeys = map[string]rune{
+	"up": tea.KeyUp, "down": tea.KeyDown, "home": tea.KeyHome, "end": tea.KeyEnd,
+	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "enter": tea.KeyEnter, "esc": tea.KeyEscape,
+}
+
+func keyPress(k string) tea.KeyPressMsg {
+	if code, ok := namedKeys[k]; ok {
+		return tea.KeyPressMsg{Code: code}
+	}
+	r, _ := utf8.DecodeRuneInString(k)
+	return tea.KeyPressMsg{Text: k, Code: r}
+}
+
 func (s *screen) press(keys ...string) *screen {
 	for _, k := range keys {
-		r, _ := utf8.DecodeRuneInString(k)
-		msg := tea.KeyPressMsg{Text: k, Code: r}
-		switch k {
-		case "down":
-			msg = tea.KeyPressMsg{Code: tea.KeyDown}
-		case "end":
-			msg = tea.KeyPressMsg{Code: tea.KeyEnd}
-		}
-		s.m, _ = s.m.Update(msg)
+		s.m, _ = s.m.Update(keyPress(k))
 	}
 	return s
 }
