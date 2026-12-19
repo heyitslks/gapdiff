@@ -1,0 +1,25 @@
+.claude/skills/verify-gapdiff/verify
+  s_a8de1e98ee57ce::t_b35596f80466b4 27-28,102-136
+  s_a8de1e98ee57ce::t_aafc377f415cfe 137-138
+.claude/skills/verify-gapdiff/features/locate-differences.md
+  s_a8de1e98ee57ce::t_4224debe0823ef 29
+.claude/skills/verify-gapdiff/SKILL.md
+  s_a8de1e98ee57ce::t_4224debe0823ef 57-63,109
+  s_a8de1e98ee57ce::t_d9cee14fdc9a5f 110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a95e1930e54a863ccae3f73c6d1654c7283265eedacace244c921a82eeadbe0a",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
