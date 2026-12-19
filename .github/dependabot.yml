@@ -1,0 +1,43 @@
+# Weekly updates, each at least a week old, grouped into one pull request per
+# module. The commit prefixes follow the conventional commits that
+# release-please reads: an update of gapdiff's own modules is "deps", which
+# makes a patch release, and the test harness and the workflows are not.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go:
+        patterns: ["*"]
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: gomod
+    directory: /.claude/skills/verify-gapdiff/harness
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      harness:
+        patterns: ["*"]
+    commit-message:
+      prefix: test
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope
