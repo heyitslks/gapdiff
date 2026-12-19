@@ -1,0 +1,21 @@
+scripts/build.sh
+  s_a8de1e98ee57ce::t_0236f452550ce5 19
+.claude/skills/prove-session/prove
+  s_a8de1e98ee57ce::t_0236f452550ce5 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac1118f6db6da3421be7144ed73edcb9e2770875bb2dc06a5663fe81f9b5cbaf",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
