@@ -131,14 +131,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # prove compares the covered files with the sync commit, so it
-          # needs the history.
-          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+
+      - name: The covered files are the ones the check was confirmed for
+        run: .claude/skills/prove-session/prove stale
 
       - name: Every property holds in every scope
         run: .claude/skills/prove-session/prove
