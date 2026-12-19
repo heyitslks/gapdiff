@@ -149,6 +149,43 @@ jobs:
       - name: The check catches every planted break
         run: .claude/skills/prove-session/prove breaks
 
+  fuzz:
+    name: Fuzz every target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      FUZZ_FAILURES: /tmp/gapdiff-fuzz-failures
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Fuzz each target for 30 seconds
+        run: scripts/fuzz.sh 30s
+
+      - name: Collect the inputs that failed
+        # go test writes a failing input to the package's testdata/fuzz.
+        # Committed there, it runs in every go test from then on.
+        if: failure()
+        run: |
+          mkdir -p "$FUZZ_FAILURES"
+          git ls-files --others --exclude-standard -z -- '*/testdata/fuzz/*' |
+            xargs -0 -r cp --parents -t "$FUZZ_FAILURES"
+
+      - name: Upload the inputs that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures
+          path: /tmp/gapdiff-fuzz-failures/
+          retention-days: 14
+
   drive:
     name: Drive the binary
     runs-on: ubuntu-24.04
@@ -282,7 +319,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [lint, test, protocol, drive, build, reproducible, workflows]
+    needs: [lint, test, protocol, fuzz, drive, build, reproducible, workflows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

@@ -203,7 +203,7 @@ To build for another platform, set `GOOS` and `GOARCH`:
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o gapdiff .
 ```
 
-`scripts/check.sh` runs `gofmt`, `go vet` and the tests, checks that `THIRD_PARTY_NOTICES` is current, builds the binary with the release settings, and fails if the binary links code from Go's `net` package. CI also runs golangci-lint with [.golangci.yml](.golangci.yml), govulncheck, the tests with the race detector on Linux, macOS and Windows, and the protocol and terminal checks in `.claude/skills`.
+`scripts/check.sh` runs `gofmt`, `go vet` and the tests, checks that `THIRD_PARTY_NOTICES` is current, builds the binary with the release settings, and fails if the binary links code from Go's `net` package. CI also runs golangci-lint with [.golangci.yml](.golangci.yml), govulncheck, the tests with the race detector on Linux, macOS and Windows, and the protocol and terminal checks in `.claude/skills`. The fuzz targets feed arbitrary files, file names, keys and terminal sizes to the code. `go test` runs only their seed inputs, and `scripts/fuzz.sh` and CI fuzz each target for 30 seconds.
 
 `THIRD_PARTY_NOTICES` holds the license files of every module linked into the release binaries, at the versions in `go.sum`. After you add, remove or update a module, regenerate it and commit the result:
 
