@@ -187,7 +187,10 @@ func (m Model) body(w, rows int) []string {
 			above = append(m.places(rows/3), "")
 		}
 	}
-	return append(above, m.pane(m.fileView(rows-len(above)), w, rows-len(above))...)
+	// On a short terminal the facts or places can fill every row, and the
+	// file gets none.
+	fileRows := max(rows-len(above), 0)
+	return append(above, m.pane(m.fileView(fileRows), w, fileRows)...)
 }
 
 var helpText = []string{
