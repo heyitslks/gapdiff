@@ -15,6 +15,10 @@ if [ $# -ne 2 ]; then
 fi
 version=${1#v}
 out=$2
+case $out in
+/*) ;;
+*) out=$PWD/$out ;;
+esac
 cd "$(dirname "$0")/.."
 
 if [ -d "$out" ] && [ -n "$(ls -A "$out")" ]; then
