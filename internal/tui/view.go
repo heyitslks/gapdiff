@@ -127,36 +127,26 @@ func rangeQuestion(p session.Prompt) string {
 	return q
 }
 
+// block paints the fingerprint's colour behind its three words, or shows the
+// outcome once the comparison is done.
 func (m Model) block(w, height int) []string {
 	p := m.prompt
-	style := outcome
-	var title, sub string
-	if p.Kind == session.Done {
-		title = map[session.Outcome]string{
-			session.Identical:  "IDENTICAL",
-			session.FormatOnly: "SAME TEXT, DIFFERENT FORMAT",
-			session.Differs:    "DIFFERENT",
-		}[p.Outcome]
-		title = spaced(title, w)
-	} else {
+	style, label := outcome, map[session.Outcome]string{
+		session.Identical:  "IDENTICAL",
+		session.FormatOnly: "SAME TEXT, DIFFERENT FORMAT",
+		session.Differs:    "DIFFERENT",
+	}[p.Outcome]
+	if p.Kind != session.Done {
 		c := p.Fingerprint.Colour
 		fg := lipgloss.Color("#000000")
 		if c.Dark() {
 			fg = lipgloss.Color("#FFFFFF")
 		}
 		style = lipgloss.NewStyle().Bold(true).Background(lipgloss.Color(c.Hex())).Foreground(fg)
-		title = spaced(strings.ToUpper(c.String()), w)
-		sub = spaced(strings.ToUpper(strings.Join(p.Fingerprint.Words[:], " ")), w)
+		label = strings.ToUpper(strings.Join(p.Fingerprint.Words[:], " "))
 	}
-	content := []string{title, "", sub}
-	if sub == "" {
-		content = []string{title}
-	} else if height < 5 {
-		content = []string{title, sub}
-	}
-	above := max(0, height-len(content)) / 2
-	rows := make([]string, max(height, len(content)))
-	copy(rows[above:], content)
+	rows := make([]string, max(height, 1))
+	rows[(len(rows)-1)/2] = spaced(label, w)
 	style = style.Width(w).Align(lipgloss.Center)
 	for i, r := range rows {
 		rows[i] = style.Render(ansi.Truncate(r, w, ""))

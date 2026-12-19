@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -82,9 +83,20 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	content := "hello\n"
 	fp := fingerprint.Bytes([]byte(content))
 	s := open(t, content, 80, 24)
-	s.contains("Step 1", "Whole file, exact bytes", spaced(fp.Colour.String()), spaced(fp.Words[0]), spaced(fp.Words[2]), "s same", "d different")
+	s.contains("Step 1", "Whole file, exact bytes", spaced(strings.Join(fp.Words[:], " ")), "s same", "d different")
 	if strings.Contains(s.text(), "u undo") {
 		t.Errorf("step 1 offers undo:\n%s", s.text())
+	}
+	name := fp.Colour.String()
+	for _, shown := range []string{spaced(name), strings.ToUpper(name), name} {
+		if strings.Contains(s.text(), shown) {
+			t.Errorf("screen names the colour as %q:\n%s", shown, s.text())
+		}
+	}
+	var r, g, b int
+	fmt.Sscanf(fp.Colour.Hex(), "#%02x%02x%02x", &r, &g, &b)
+	if bg := fmt.Sprintf("48;2;%d;%d;%dm", r, g, b); !strings.Contains(s.raw(), bg) {
+		t.Errorf("block is not painted %s, no %q in:\n%q", fp.Colour.Hex(), bg, s.raw())
 	}
 }
 
