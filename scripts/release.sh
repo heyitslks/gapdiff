@@ -28,7 +28,7 @@ fi
 
 # Build with exactly the toolchain that go.mod names, downloading it if the
 # go on PATH is another version.
-GOTOOLCHAIN=$(sed -n 's/^toolchain //p' go.mod)
+GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod)
 export GOTOOLCHAIN
 
 mkdir -p "$out"

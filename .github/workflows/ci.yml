@@ -22,7 +22,7 @@ defaults:
     shell: bash
 
 env:
-  # Use exactly the Go that setup-go installed from go.mod's toolchain line,
+  # Use exactly the Go that setup-go installed from go.mod's go line,
   # and never download another.
   GOTOOLCHAIN: local
 

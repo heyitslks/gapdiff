@@ -1,6 +1,6 @@
 module verifygapdiff
 
-go 1.27.1
+go 1.27.5
 
 require (
 	github.com/charmbracelet/x/vt v0.1.2
