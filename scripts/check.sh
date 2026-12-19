@@ -16,6 +16,9 @@ go vet ./...
 echo "go test"
 go test ./...
 
+echo "THIRD_PARTY_NOTICES is current"
+go run ./scripts/notices -check
+
 echo "build like a release, without package net"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

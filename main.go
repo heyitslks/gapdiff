@@ -3,6 +3,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -28,7 +30,36 @@ words. Read them to each other. Both press s if they match, d if not.
 Options:
   -h, --help   show this help
   --version    print the version
+  --licenses   print the licenses of gapdiff and of the code it contains
 `
+
+// The licenses of everything in the binary. People often copy only the
+// binary across an airgap, so it carries them itself.
+var (
+	//go:embed LICENSE
+	license string
+	//go:embed internal/fingerprint/bip39_english.NOTICE
+	wordListNotice string
+	//go:embed THIRD_PARTY_NOTICES
+	thirdPartyNotices string
+)
+
+// licenses is what --licenses prints: one part per file, each under a title.
+func licenses() string {
+	var b strings.Builder
+	for i, part := range []struct{ title, text string }{
+		{"gapdiff, under the Apache License 2.0", license},
+		{"The BIP 39 English word list in gapdiff, under the MIT License", wordListNotice},
+		{"The code from other projects in gapdiff", thirdPartyNotices},
+	} {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		rule := strings.Repeat("=", 80) + "\n"
+		fmt.Fprintf(&b, "%s%s\n%s\n%s", rule, part.title, rule, part.text)
+	}
+	return b.String()
+}
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -39,6 +70,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() {}
 	showVersion := flags.Bool("version", false, "")
+	showLicenses := flags.Bool("licenses", false, "")
 	err := flags.Parse(args)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
@@ -48,6 +80,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	case *showVersion:
 		return say(stdout, "gapdiff "+version()+"\n")
+	case *showLicenses:
+		return say(stdout, licenses())
 	case flags.NArg() != 1:
 		_, _ = fmt.Fprint(stderr, "gapdiff: give exactly one file\n\n", usage)
 		return 2

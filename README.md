@@ -59,7 +59,7 @@ One changed line takes 8 answers at line 1 and 28 answers at line 10,000 of a 10
 
 ## Install
 
-Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license and the word list notice.
+Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license, the word list notice and `THIRD_PARTY_NOTICES`, the licenses of the code from other projects in the binary.
 
 | Platform | Archive |
 | --- | --- |
@@ -203,7 +203,15 @@ To build for another platform, set `GOOS` and `GOARCH`:
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o gapdiff .
 ```
 
-`scripts/check.sh` runs `gofmt`, `go vet` and the tests, builds the binary with the release settings, and fails if the binary links code from Go's `net` package. CI also runs golangci-lint with [.golangci.yml](.golangci.yml), govulncheck, the tests with the race detector on Linux, macOS and Windows, and the protocol and terminal checks in `.claude/skills`.
+`scripts/check.sh` runs `gofmt`, `go vet` and the tests, checks that `THIRD_PARTY_NOTICES` is current, builds the binary with the release settings, and fails if the binary links code from Go's `net` package. CI also runs golangci-lint with [.golangci.yml](.golangci.yml), govulncheck, the tests with the race detector on Linux, macOS and Windows, and the protocol and terminal checks in `.claude/skills`.
+
+`THIRD_PARTY_NOTICES` holds the license files of every module linked into the release binaries, at the versions in `go.sum`. After you add, remove or update a module, regenerate it and commit the result:
+
+```sh
+go run ./scripts/notices
+```
+
+CI fails while the file is out of date, so a Dependabot update of a module fails until someone runs that command on its branch.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
@@ -219,4 +227,16 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-gapdiff is licensed under the Apache License 2.0. See [LICENSE](LICENSE). The BIP 39 English word list in `internal/fingerprint` is under the MIT License. See [the word list notice](internal/fingerprint/bip39_english.NOTICE).
+gapdiff is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
+
+The binary also contains code and data from other projects, under their own licenses:
+
+- The BIP 39 English word list in `internal/fingerprint`, under the MIT License. See [the word list notice](internal/fingerprint/bip39_english.NOTICE).
+- The Go standard library and runtime, under Go's BSD 3-clause license.
+- The Go modules that draw the terminal screen, each under the MIT License or the BSD 3-clause license.
+
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) holds the copyright notice and license text of the Go standard library and of each module. Every release archive holds that file and the word list notice next to `LICENSE`. The binary carries all three as well, so a copy of the binary alone still has them:
+
+```sh
+gapdiff --licenses
+```

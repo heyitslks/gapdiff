@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,6 +29,7 @@ func TestRunWithoutStartingTheScreen(t *testing.T) {
 		{"help", []string{"--help"}, 0, "Usage: gapdiff <file>", ""},
 		{"short help", []string{"-h"}, 0, "Usage: gapdiff <file>", ""},
 		{"version", []string{"--version"}, 0, "gapdiff ", ""},
+		{"licenses", []string{"--licenses"}, 0, "gapdiff, under the Apache License 2.0", ""},
 		{"no file", nil, 2, "", "give exactly one file"},
 		{"two files", []string{"a", "b"}, 2, "", "give exactly one file"},
 		{"unknown flag", []string{"--color"}, 2, "", "flag provided but not defined: -color"},
@@ -61,10 +63,37 @@ type brokenPipe struct{}
 func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
 func TestFailedWriteToStdoutExitsOne(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"--version"}} {
+	for _, args := range [][]string{{"--help"}, {"--version"}, {"--licenses"}} {
 		var stderr bytes.Buffer
 		if code := run(args, brokenPipe{}, &stderr); code != 1 {
 			t.Errorf("%v with a broken stdout: exit code = %d, want 1", args, code)
 		}
+	}
+}
+
+// --licenses prints the three license files that ship next to the binary,
+// whole and in this order, so the binary alone carries them.
+func TestLicensesPrintsEveryLicenseFileInTheArchive(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--licenses"}, &stdout, &stderr); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if stderr.Len() > 0 {
+		t.Errorf("stderr = %q, want nothing", stderr.String())
+	}
+	rest := stdout.String()
+	for _, name := range []string{"LICENSE", "internal/fingerprint/bip39_english.NOTICE", "THIRD_PARTY_NOTICES"} {
+		file, err := fs.ReadFile(os.DirFS("."), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, after, found := strings.Cut(rest, string(file))
+		if !found {
+			t.Fatalf("stdout does not hold %s after the files before it", name)
+		}
+		rest = after
+	}
+	if rest != "" {
+		t.Errorf("stdout ends with %q after THIRD_PARTY_NOTICES, want nothing", rest)
 	}
 }

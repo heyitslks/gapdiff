@@ -32,9 +32,10 @@ import (
 
 const module = "github.com/heyitslks/gapdiff"
 
-// docs go into every archive next to the binary. The word list notice is
-// there because the binary embeds the word list.
-var docs = []string{"LICENSE", "README.md", "internal/fingerprint/bip39_english.NOTICE"}
+// docs go into every archive next to the binary. The word list notice and
+// the third-party notices are there because the binary contains that code
+// and data, and their licenses require the notices to go with every copy.
+var docs = []string{"LICENSE", "README.md", "THIRD_PARTY_NOTICES", "internal/fingerprint/bip39_english.NOTICE"}
 
 // target is one platform's archive.
 type target struct {
