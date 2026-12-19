@@ -56,17 +56,17 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 	case "u":
 		m.session.Undo()
 	case "j", "down", "n":
-		m.move(1)
+		m = m.move(1)
 	case "k", "up", "p":
-		m.move(-1)
+		m = m.move(-1)
 	case "pgdown":
-		m.move(page)
+		m = m.move(page)
 	case "pgup":
-		m.move(-page)
+		m = m.move(-page)
 	case "G", "end":
-		m.move(end)
+		m = m.move(end)
 	case "g", "home":
-		m.move(-end)
+		m = m.move(-end)
 	}
 	step := m.prompt.Step
 	m.prompt = m.session.Prompt()
@@ -76,10 +76,11 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) move(delta int) {
+func (m Model) move(delta int) Model {
 	if m.prompt.Kind == session.Done {
 		m.hunk = min(max(m.hunk+delta, 0), max(len(m.prompt.Hunks)-1, 0))
-		return
+		return m
 	}
 	m.session.Move(delta)
+	return m
 }
