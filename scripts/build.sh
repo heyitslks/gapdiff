@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 
 # Fix every setting that changes the binary, so that the same commit and Go
 # version give the same bytes on any machine.
-export GOOS="$1" GOARCH="$2" CGO_ENABLED=0 GOFLAGS= GOWORK=off GOEXPERIMENT= GOAMD64=v1 GOARM64=v8.0
+export GOOS="$1" GOARCH="$2" CGO_ENABLED=0 GOFLAGS='' GOWORK=off GOEXPERIMENT='' GOAMD64=v1 GOARM64=v8.0
 binary=$3/gapdiff
 [ "$GOOS" = windows ] && binary=$3/gapdiff.exe
 

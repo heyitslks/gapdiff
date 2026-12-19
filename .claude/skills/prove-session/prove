@@ -8,6 +8,7 @@ cd "$repo"
 sync=$(cat "$skill/sync-commit")
 
 stale() {
+	# shellcheck disable=SC2046 # covered lists one path per line, none with spaces.
 	changed=$(git diff --name-only "$sync" -- $(cat "$skill/covered"))
 	if [ -z "$changed" ]; then
 		echo "in step: the covered files are unchanged since sync commit $(git rev-parse --short "$sync")"
