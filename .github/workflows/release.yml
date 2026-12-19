@@ -1,0 +1,136 @@
+# Cut releases with release-please.
+#
+# Every push to main updates the release pull request. Merging that pull
+# request makes the next run tag the merge commit and create a draft
+# release. The same run then builds, attests and signs the archives through
+# build.yml, uploads them to the draft, downloads them again, verifies them
+# the way a user would, and only then publishes the release.
+#
+# All of it runs in this one workflow run, because a tag that GITHUB_TOKEN
+# pushes starts no other workflow.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# No job of a release may restore or save an Actions cache, so that nothing a
+# cache holds can reach the release. build.yml inherits this.
+cache-mode: none
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release-please:
+    name: Release please
+    if: github.repository == 'heyitslks/gapdiff'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the release branch, create the tag and the draft release
+      pull-requests: write # open and update the release pull request
+      issues: write # label the release pull request
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      pr: ${{ steps.release.outputs.pr }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  release-pr-ci:
+    # A pull request that GITHUB_TOKEN opens or updates starts no
+    # pull_request workflow, so the release pull request would never get its
+    # required CI check. A workflow_dispatch is the one event GITHUB_TOKEN may
+    # start, so this job runs CI on the release branch instead.
+    name: Run CI on the release pull request
+    needs: release-please
+    if: needs.release-please.outputs.pr != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # start ci.yml on the release branch
+    steps:
+      - name: Start CI on the release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.release-please.outputs.pr }}
+        run: |
+          branch=$(jq -r .headBranchName <<<"$PR")
+          if [[ ! $branch =~ ^release-please--[A-Za-z0-9_./-]+$ ]]; then
+            echo "::error::'$branch' is not a release-please branch"
+            exit 1
+          fi
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+
+  build:
+    name: Build
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: read # check out the tag
+      id-token: write # sign the attestations, in build.yml's attest job only
+      attestations: write # store the attestations, in build.yml's attest job only
+    # A reusable workflow called with ./ runs from this run's commit, not
+    # from the checkout, and the attestations' signer identity for such a
+    # call, build.yml@refs/heads/main, is the documented one that users
+    # verify against. The newer $/ syntax is not yet known to actionlint.
+    uses: ./.github/workflows/build.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+
+  publish:
+    name: Verify and publish
+    needs: [release-please, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload the assets to the draft release and publish it
+      attestations: read # fetch the attestations to verify them
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+
+      - name: Download the release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: assets
+
+      - name: Upload them to the draft release
+        run: gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Download them from the draft release
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Verify the downloaded assets online
+        run: scripts/verify-release.sh "$TAG" downloaded
+
+      - name: Verify the downloaded assets offline, from the bundles
+        run: |
+          gh attestation trusted-root >"$RUNNER_TEMP/trusted_root.jsonl"
+          scripts/verify-release.sh "$TAG" downloaded "$RUNNER_TEMP/trusted_root.jsonl"
+
+      - name: Publish the release
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

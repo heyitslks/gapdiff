@@ -1,0 +1,220 @@
+# Build, attest and sign the release archives for one tag. release.yml calls
+# it after release-please has created the tag and a draft release.
+#
+# It is a reusable workflow so that the build is isolated from the workflow
+# that triggers it, which GitHub documents as the requirement for SLSA v1.0
+# Build Level 3. The build job cannot request a signing certificate: only
+# the attest job has id-token: write, and it runs no code from the
+# repository. The attestations name this file as the signer workflow.
+name: Build release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag to build, v<major>.<minor>.<patch>.
+        required: true
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read # check out the tag
+    outputs:
+      sums: ${{ steps.build.outputs.sums }}
+    steps:
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag '$TAG' is not v<major>.<minor>.<patch>"
+            exit 1
+          fi
+
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Check the tag is the commit this run was started for
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::the tag points at $head, but this run is for $GITHUB_SHA"
+            exit 1
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # A release builds from a clean module cache, so that no cache
+          # written by an earlier run can change what goes into it.
+          cache: false
+
+      - name: Build the archives
+        id: build
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          scripts/release.sh "$TAG" dist
+          cat dist/SHA256SUMS
+          echo "sums=$(sha256sum dist/SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+
+      - name: Upload the archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  sbom:
+    name: SBOM
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    env:
+      SYFT_VERSION: 1.57.2
+    steps:
+      - name: Download the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Check the archives are the ones the build job made
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          echo "$SUMS  dist/SHA256SUMS" | sha256sum -c
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Install syft, checking its release signature
+        run: |
+          mkdir -p "$RUNNER_TEMP/syft"
+          cd "$RUNNER_TEMP/syft"
+          base=https://github.com/anchore/syft/releases/download/v$SYFT_VERSION
+          for f in "syft_${SYFT_VERSION}_checksums.txt" "syft_${SYFT_VERSION}_checksums.txt.sigstore.json" "syft_${SYFT_VERSION}_linux_amd64.tar.gz"; do
+            curl -fsSL --retry 3 -o "$f" "$base/$f"
+          done
+          cosign verify-blob "syft_${SYFT_VERSION}_checksums.txt" \
+            --bundle "syft_${SYFT_VERSION}_checksums.txt.sigstore.json" \
+            --certificate-identity https://github.com/anchore/syft/.github/workflows/release.yaml@refs/heads/main \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          sha256sum -c --ignore-missing "syft_${SYFT_VERSION}_checksums.txt"
+          tar -xzf "syft_${SYFT_VERSION}_linux_amd64.tar.gz" syft
+          echo "$RUNNER_TEMP/syft" >>"$GITHUB_PATH"
+
+      - name: Write the SBOM of the six binaries
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=${TAG#v}
+          mkdir -p "binaries/gapdiff_$version" sbom
+          for a in dist/*.tar.gz; do tar -xzf "$a" -C "binaries/gapdiff_$version"; done
+          for z in dist/*.zip; do unzip -q "$z" -d "binaries/gapdiff_$version"; done
+          syft scan "dir:binaries/gapdiff_$version" \
+            --source-name gapdiff --source-version "$version" \
+            -o "spdx-json=sbom/gapdiff_${version}_sbom.spdx.json"
+          jq -r '.spdxVersion' "sbom/gapdiff_${version}_sbom.spdx.json"
+
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    name: Attest and sign
+    needs: [build, sbom]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # read the repository's visibility for the attestation
+      id-token: write # get a Sigstore signing certificate for this workflow
+      attestations: write # store the attestations on GitHub
+    steps:
+      - name: Download the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Download the SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
+
+      - name: Check the archives are the ones the build job made
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          echo "$SUMS  dist/SHA256SUMS" | sha256sum -c
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Attest build provenance
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          # Every published file but the signatures, so that a user can
+          # check any one of them, the SBOM included.
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS
+            sbom/gapdiff_*_sbom.spdx.json
+
+      - name: Attest the SBOM
+        id: sbom
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS
+          sbom-path: sbom/gapdiff_*_sbom.spdx.json
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign SHA256SUMS
+        run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+
+      - name: Collect the release assets
+        env:
+          TAG: ${{ inputs.tag }}
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
+          SBOM_BUNDLE: ${{ steps.sbom.outputs.bundle-path }}
+        run: |
+          version=${TAG#v}
+          cp "$PROVENANCE" "dist/gapdiff_${version}_provenance.sigstore.json"
+          cp "$SBOM_BUNDLE" "dist/gapdiff_${version}_sbom.sigstore.json"
+          cp "sbom/gapdiff_${version}_sbom.spdx.json" dist/
+          ls -l dist
+
+      - name: Upload the release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
