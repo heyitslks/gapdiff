@@ -23,10 +23,10 @@ Preconditions:
 - `file $W/fixtures/crlf.conf` mentions `CRLF line terminators`.
 
 - **Identical files.** Run `verify pair identical $W/fixtures/base.conf $W/fixtures/same.conf`. The first line reads `done at step 2` with exit codes `0 and 0`. Both printed results read `<name>: identical on both machines`. `$E/identical/transcript.txt` has one step line, a `bytes` round with equal fingerprints and `-> s`.
-- **Identical result screen.** Read `$E/identical/done-A.txt`. It shows `Result`, `The file is byte for byte the same on both machines.` and `I D E N T I C A L`.
+- **Identical result screen.** Read `$E/identical/done-A.txt`. It shows `Result`, `The file is byte for byte the same on both machines.` and `I D E N T I C A L`. Under the block it shows lines 1 to 14 of the file with no marks.
 - **Format only.** Run `verify pair format $W/fixtures/base.conf $W/fixtures/crlf.conf`. The first line reads `done at step 3`. The transcript shows step 1 `bytes` with different fingerprints and `-> d`, then step 2 `rest` with equal fingerprints and `-> s`.
 - **Format facts differ per side.** Read the printed results. Side A lists `Line endings     LF` and `Size             2322 bytes`. Side B lists `Line endings     CRLF` and `Size             2412 bytes`. Both list `Lines            90`.
-- **Format result screen.** Read `$E/format/done-B.txt`. It shows `Same lines. Compare the format facts with the other screen.` above the same facts table.
+- **Format result screen.** Read `$E/format/done-B.txt`. It shows `Same lines. Compare the format facts with the other screen.` above the same facts table, and lines 1 to 8 of the file under the table.
 - **Other format differences.** Build two more files and drive each against `base.conf`. Run `printf '\357\273\277' | cat - $W/fixtures/base.conf > $W/fixtures/bom.conf` and `verify pair format-bom $W/fixtures/base.conf $W/fixtures/bom.conf`. Side B lists `Byte order mark  yes`. Run `printf %s "$(cat $W/fixtures/base.conf)" > $W/fixtures/nonl.conf` and `verify pair format-nonl $W/fixtures/base.conf $W/fixtures/nonl.conf`. Side B lists `Final newline    no`. Both end at step 3.
 
 ## Gotchas
