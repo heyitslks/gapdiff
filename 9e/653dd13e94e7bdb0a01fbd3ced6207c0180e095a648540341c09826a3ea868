@@ -1,0 +1,21 @@
+internal/tui/testdata/fuzz/FuzzScreen/1e8bb340025f4187
+  s_a60e46a319e7e2::t_52eaec0d85e54f 1-6
+internal/tui/view.go
+  s_a60e46a319e7e2::t_d468b02a237b74 190-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e653dd13e94e7bdb0a01fbd3ced6207c0180e095a648540341c09826a3ea868",
+  "prompts": {},
+  "sessions": {
+    "s_a60e46a319e7e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6b59a54-0ecd-4cdf-ae17-ded3a376b4ca",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
