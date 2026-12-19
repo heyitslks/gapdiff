@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -54,6 +55,16 @@ func (s *screen) contains(want ...string) {
 	}
 }
 
+func (s *screen) lacks(unwanted ...string) {
+	s.t.Helper()
+	got := s.text()
+	for _, u := range unwanted {
+		if strings.Contains(got, u) {
+			s.t.Errorf("screen shows %q:\n%s", u, got)
+		}
+	}
+}
+
 func (s *screen) fits() {
 	s.t.Helper()
 	lines := strings.Split(s.raw(), "\n")
@@ -88,15 +99,63 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 		t.Errorf("step 1 offers undo:\n%s", s.text())
 	}
 	name := fp.Colour.String()
-	for _, shown := range []string{spaced(name), strings.ToUpper(name), name} {
-		if strings.Contains(s.text(), shown) {
-			t.Errorf("screen names the colour as %q:\n%s", shown, s.text())
-		}
-	}
+	s.lacks(spaced(name), strings.ToUpper(name), name)
 	var r, g, b int
 	fmt.Sscanf(fp.Colour.Hex(), "#%02x%02x%02x", &r, &g, &b)
 	if bg := fmt.Sprintf("48;2;%d;%d;%dm", r, g, b); !strings.Contains(s.raw(), bg) {
 		t.Errorf("block is not painted %s, no %q in:\n%q", fp.Colour.Hex(), bg, s.raw())
+	}
+	s.contains("│ 1  hello", "(end of file)")
+}
+
+func TestEveryRoundBeforeARealignShowsTheLinesBehindTheFingerprint(t *testing.T) {
+	s := open(t, lines(30), 80, 24)
+	s.contains("│  1  line", "│ 14  line")
+	s.press("d").contains("Every line", "│  1  line", "│ 14  line")
+	s.press("d").contains("Lines 1 to 8", "│  1  line", "│  8  line", "   9  line")
+	s.press("s").contains("Lines 1 to 16", "│  8  line", "│ 16  line", "  17  line", "  21  line")
+	s.lacks("│  7  line")
+}
+
+func TestAFoundPlaceStaysMarkedInTheRoundsAfterIt(t *testing.T) {
+	s := open(t, lines(30), 80, 24).press("d", "d", "d", "d", "d", "d", "j", "j", "j", "s")
+	s.contains("Everything from line 4 on", "≠  2  line", "≠  3  line", "│  4  line", "│ 15  line")
+	s.press("d").contains("Lines 4 to 11", "≠  3  line", "│  4  line", "│ 11  line", "  12  line")
+}
+
+func TestLinesOnlyTheOtherSideHasGetARowOfTheirOwn(t *testing.T) {
+	extra := "+ the other side has extra lines here\n│  1  line"
+	s := open(t, lines(30), 80, 24).press("d", "d", "d", "d", "d", "d", "s")
+	s.contains("Every line", extra)
+	s.press("s").contains("Before line 1, the other side has extra lines", "+ the other side has extra lines here\n   1  line")
+}
+
+func TestTheResultMarksEveryPlaceAndShowsTheSelectedOne(t *testing.T) {
+	s := open(t, lines(30), 80, 24).press("d", "d", "d", "d", "d", "d", "j", "s", "d", "s", "d", "s", "s", "s", "j", "j", "s", "s")
+	s.contains("› 1  Line 1", "  2  Lines 17 to 18", "≠  1  line", "   2  line")
+	s.press("n").contains("› 2  Lines 17 to 18", "  16  line", "≠ 17  line", "≠ 18  line", "  19  line")
+	s.lacks("≠  1  line")
+}
+
+func TestEveryRoundShowsFiveFileLinesOn60x16(t *testing.T) {
+	file := regexp.MustCompile(`(?m)^[│▶≠ ] +\d+  line`)
+	walks := map[string]struct {
+		content string
+		keys    []string
+	}{
+		"bytes":       {lines(30), nil},
+		"rest":        {lines(30), []string{"d"}},
+		"search":      {lines(30), []string{"d", "d"}},
+		"realign":     {lines(30), []string{"d", "d", "d", "d", "d", "d", "j"}},
+		"differs":     {lines(30), []string{"d", "d", "d", "d", "d", "d", "j", "s", "d", "s", "d", "s", "s", "s", "j", "j", "s", "s"}},
+		"identical":   {lines(30), []string{"s"}},
+		"format only": {strings.ReplaceAll(lines(30), "\n", "\r\n"), []string{"d", "s"}},
+	}
+	for name, walk := range walks {
+		s := open(t, walk.content, 60, 16).press(walk.keys...)
+		if n := len(file.FindAllString(s.text(), -1)); n < 5 {
+			t.Errorf("%s shows %d file lines on 60x16:\n%s", name, n, s.text())
+		}
 	}
 }
 

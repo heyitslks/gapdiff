@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -42,12 +43,9 @@ func (m Model) render() string {
 
 	top := gap([]string{m.header(w)})
 	top = gap(append(top, m.question()...))
-	height := 5
+	height := 3
 	if compact {
-		height = 4
-	}
-	if m.body(w, h) == nil {
-		height = max(height, min(11, h-len(top)-2))
+		height = 1
 	}
 	top = gap(append(top, m.block(w, height)...))
 
@@ -80,7 +78,7 @@ func (m Model) header(w int) string {
 
 func (m Model) question() []string {
 	p := m.prompt
-	compare := "Both press s if the two screens match, d if not."
+	compare := "Both press s if the colour and words match, d if not."
 	switch p.Kind {
 	case session.Bytes:
 		return []string{bold.Render("Whole file, exact bytes"), faint.Render(compare)}
@@ -97,7 +95,7 @@ func (m Model) question() []string {
 	case session.Realign:
 		return []string{
 			bold.Render("Move to where both files agree again"),
-			faint.Render("Both move j/k until the screens match, then both press s."),
+			faint.Render("Both move j/k until colour and words match, then press s."),
 		}
 	}
 	switch p.Outcome {
@@ -165,36 +163,36 @@ func spaced(s string, w int) string {
 	return s
 }
 
+// body fills the rows under the block: the help, or this side's file with
+// the format facts or the list of places above it on a result.
 func (m Model) body(w, rows int) []string {
 	if m.help {
 		return helpText
 	}
-	switch m.prompt.Kind {
-	case session.Realign:
-		return m.realignView(w, rows)
-	case session.Done:
-		switch m.prompt.Outcome {
+	var above []string
+	if p := m.prompt; p.Kind == session.Done {
+		switch p.Outcome {
 		case session.FormatOnly:
-			return m.facts()
+			above = append(m.facts(), "")
 		case session.Differs:
-			return m.hunksView(w, rows)
+			above = append(m.places(rows/3), "")
 		}
 	}
-	return nil
+	return append(above, m.pane(m.fileView(rows-len(above)), w, rows-len(above))...)
 }
 
 var helpText = []string{
 	bold.Render("The one rule: both people press the same key."),
 	"",
-	"Read the colour and the three words to each other.",
 	"  s  both screens show the same colour and words",
 	"  d  the screens differ",
 	"  u  undo the last step after a wrong key",
+	"The colour is a quick first check. The three words decide.",
 	"Check that both screens show the same step number.",
-	"Line numbers can differ between the screens. That is fine.",
+	"The file lines can differ between screens. That is fine.",
 	"",
+	"│ marks lines behind the colour and words, ▶ the cursor.",
 	"≠ marks lines on this side that differ.",
-	"▶ and │ mark the three lines behind the colour and words.",
 }
 
 func (m Model) facts() []string {
@@ -209,64 +207,120 @@ func (m Model) facts() []string {
 	}
 }
 
-func (m Model) realignView(w, rows int) []string {
-	p := m.prompt
-	n := len(m.doc.Lines)
-	cursor := p.From
-	top := max(0, cursor-rows/3)
-	if s := max(0, p.Start-2); cursor-s <= rows-3 {
-		top = min(top, s)
-	}
-	top = min(top, max(0, n+1-rows))
-
-	var out []string
-	for i := top; i <= n && len(out) < rows; i++ {
-		mark := " "
-		switch {
-		case i == cursor:
-			mark = "▶"
-		case i > cursor && i < p.To:
-			mark = "│"
-		case i >= p.Start && i < cursor:
-			mark = differs.Render("≠")
-		}
-		out = append(out, m.lineRow(mark, i, i >= cursor && i < max(p.To, cursor+1), w))
-	}
-	return out
-}
-
-func (m Model) hunksView(w, rows int) []string {
+// places lists at most rows of the places that differ, around the selected
+// one.
+func (m Model) places(rows int) []string {
 	hs := m.prompt.Hunks
-	listRows := min(len(hs), max(1, rows/3))
-	first := min(max(0, m.hunk-listRows/2), len(hs)-listRows)
+	rows = min(len(hs), max(1, rows))
+	first := min(max(0, m.hunk-rows/2), len(hs)-rows)
 	var out []string
-	for i := first; i < first+listRows; i++ {
+	for i := first; i < first+rows; i++ {
 		mark := "  "
 		if i == m.hunk {
 			mark = bold.Render("› ")
 		}
 		out = append(out, fmt.Sprintf("%s%d  %s", mark, i+1, describe(hs[i])))
 	}
-	out = append(out, "")
-
-	h := hs[m.hunk]
-	extra := differs.Render("+ the other side has extra lines here")
-	from, to := max(0, h.Start-2), min(len(m.doc.Lines), h.End+2)
-	for i := from; i < to; i++ {
-		if i == h.Start && h.Start == h.End {
-			out = append(out, extra)
-		}
-		mark := " "
-		if i >= h.Start && i < h.End {
-			mark = differs.Render("≠")
-		}
-		out = append(out, m.lineRow(mark, i, false, w))
-	}
-	if h.Start == h.End && h.Start >= to {
-		out = append(out, extra)
-	}
-	return out[:min(len(out), rows)]
+	return out
 }
+
+// fileView is what the file pane shows for one prompt: which of this side's
+// lines the colour and words stand for, and which differ.
+type fileView struct {
+	covered session.Hunk   // the lines behind the colour and words, marked │
+	cursor  bool           // covered.Start is the realign cursor, marked ▶
+	differ  []session.Hunk // marked ≠, an empty one stands for lines only the other side has
+	top     int            // the line the pane starts at
+	focus   int            // a line the pane must show
+}
+
+// fileView decides what a pane of rows lines shows for the current prompt.
+func (m Model) fileView(rows int) fileView {
+	p := m.prompt
+	v := fileView{covered: session.Hunk{Start: p.From, End: p.To}, differ: p.Hunks}
+	switch p.Kind {
+	case session.Rest:
+		v.top, v.focus = p.From-2, p.From
+	case session.Search:
+		// The range from two lines above it. A range too long for the pane
+		// keeps its end two thirds down, where the search moves it.
+		v.top, v.focus = p.From-2, p.To
+		if p.To-v.top >= rows {
+			v.top = p.To - 2*rows/3
+		}
+	case session.Realign:
+		// The cursor a third down, or higher to keep the first differing line
+		// in view while the three lines behind the fingerprint still fit.
+		v.cursor = true
+		if p.From > p.Start {
+			v.differ = append(slices.Clip(p.Hunks), session.Hunk{Start: p.Start, End: p.From})
+		}
+		v.top, v.focus = p.From-rows/3, p.From
+		if s := max(0, p.Start-2); p.From-s <= rows-3 {
+			v.top = min(v.top, s)
+		}
+	case session.Done:
+		if p.Outcome == session.Differs {
+			h := p.Hunks[m.hunk]
+			v.top, v.focus = h.Start-2, h.Start
+		}
+	}
+	return v
+}
+
+// pane draws v in rows lines: one row per line, one for the end of the file,
+// and one above each place where the other side has extra lines.
+func (m Model) pane(v fileView, w, rows int) []string {
+	type row struct {
+		line  int
+		extra bool
+	}
+	extra := map[int]bool{}
+	for _, h := range v.differ {
+		if h.Start == h.End {
+			extra[h.Start] = true
+		}
+	}
+	var all []row
+	top, focus := 0, 0
+	for i := 0; i <= len(m.doc.Lines); i++ {
+		if i == max(v.top, 0) {
+			top = len(all)
+		}
+		if extra[i] {
+			all = append(all, row{i, true})
+		}
+		if i == v.focus {
+			focus = len(all)
+		}
+		all = append(all, row{line: i})
+	}
+	top = max(0, min(max(top, focus-rows+1), len(all)-rows))
+
+	var out []string
+	for _, r := range all[top:min(top+max(rows, 0), len(all))] {
+		if r.extra {
+			out = append(out, differs.Render("+ the other side has extra lines here"))
+			continue
+		}
+		out = append(out, m.lineRow(v.mark(r.line), r.line, inside(v.covered, r.line), w))
+	}
+	return out
+}
+
+func (v fileView) mark(i int) string {
+	switch {
+	case v.cursor && i == v.covered.Start:
+		return "▶"
+	case inside(v.covered, i):
+		return "│"
+	case slices.ContainsFunc(v.differ, func(h session.Hunk) bool { return inside(h, i) }):
+		return differs.Render("≠")
+	}
+	return " "
+}
+
+func inside(h session.Hunk, i int) bool { return i >= h.Start && i < h.End }
 
 func (m Model) lineRow(mark string, i int, highlight bool, w int) string {
 	n := len(m.doc.Lines)
