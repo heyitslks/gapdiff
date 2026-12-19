@@ -1,9 +1,14 @@
+// Package text loads a file as the lines gapdiff compares, and records the
+// format facts that the line comparison ignores.
 package text
 
 import "bytes"
 
+// LineEnding is the line break a file's lines end in.
 type LineEnding int
 
+// NoLineEnding means no line ends in a line break, and Mixed means some end
+// in LF and some in CRLF.
 const (
 	NoLineEnding LineEnding = iota
 	LF
@@ -24,6 +29,8 @@ func (e LineEnding) String() string {
 	}
 }
 
+// Facts describe a file's format and size, the things a line comparison
+// ignores.
 type Facts struct {
 	LineEnding   LineEnding
 	FinalNewline bool

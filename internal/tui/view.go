@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,6 +25,7 @@ var (
 
 const compactBelow = 24
 
+// View draws the screen for the current prompt.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
@@ -53,7 +55,7 @@ func (m Model) render() string {
 	if rows := h - len(top) - 1; rows > 0 {
 		body = m.body(w, rows)
 	}
-	lines := append(top, body...)
+	lines := slices.Concat(top, body)
 	if len(lines) > h-1 {
 		lines = lines[:max(h-1, 0)]
 	}
@@ -84,9 +86,10 @@ func (m Model) question() []string {
 		return []string{bold.Render("Whole file, exact bytes"), faint.Render(compare)}
 	case session.Rest:
 		q := fmt.Sprintf("Everything from line %d on", p.From+1)
-		if p.From == 0 {
+		switch p.From {
+		case 0:
 			q = "Every line, ignoring line endings, BOM and final newline"
-		} else if p.From == p.To {
+		case p.To:
 			q = fmt.Sprintf("Everything after line %d, where this file ends", p.From)
 		}
 		return []string{bold.Render(q), faint.Render(compare)}
@@ -97,24 +100,28 @@ func (m Model) question() []string {
 			bold.Render("Move to where both files agree again"),
 			faint.Render("Both move j/k until colour and words match, then press s."),
 		}
+	case session.Done:
+		// The result, below.
 	}
 	switch p.Outcome {
 	case session.Identical:
 		return []string{bold.Render("Result"), faint.Render("The file is byte for byte the same on both machines.")}
 	case session.FormatOnly:
 		return []string{bold.Render("Result"), faint.Render("Same lines. Compare the format facts with the other screen.")}
+	case session.Differs:
+		// The list of places, below.
 	}
 	return []string{bold.Render("Result"), faint.Render(fmt.Sprintf("This file differs in %s. Browse them with n and p.", plural(len(p.Hunks), "place")))}
 }
 
 func rangeQuestion(p session.Prompt) string {
 	var q string
-	switch {
-	case p.To == 0:
+	switch p.To {
+	case 0:
 		return "The first lines, but this file is empty"
-	case p.To == p.From:
+	case p.From:
 		return fmt.Sprintf("The lines after line %d, where this file ends", p.From)
-	case p.To == p.From+1:
+	case p.From + 1:
 		q = fmt.Sprintf("Line %d", p.From+1)
 	default:
 		q = fmt.Sprintf("Lines %d to %d", p.From+1, p.To)
@@ -172,6 +179,8 @@ func (m Model) body(w, rows int) []string {
 	var above []string
 	if p := m.prompt; p.Kind == session.Done {
 		switch p.Outcome {
+		case session.Identical:
+			// Only the file.
 		case session.FormatOnly:
 			above = append(m.facts(), "")
 		case session.Differs:
@@ -203,7 +212,7 @@ func (m Model) facts() []string {
 		"Final newline    " + yes[f.FinalNewline],
 		"Byte order mark  " + yes[f.BOM],
 		"Size             " + plural(f.Bytes, "byte"),
-		"Lines            " + fmt.Sprint(f.Lines),
+		"Lines            " + strconv.Itoa(f.Lines),
 	}
 }
 
@@ -239,6 +248,8 @@ func (m Model) fileView(rows int) fileView {
 	p := m.prompt
 	v := fileView{covered: session.Hunk{Start: p.From, End: p.To}, differ: p.Hunks}
 	switch p.Kind {
+	case session.Bytes:
+		// The file from its first line.
 	case session.Rest:
 		v.top, v.focus = p.From-2, p.From
 	case session.Search:
@@ -324,7 +335,7 @@ func inside(h session.Hunk, i int) bool { return i >= h.Start && i < h.End }
 
 func (m Model) lineRow(mark string, i int, highlight bool, w int) string {
 	n := len(m.doc.Lines)
-	digits := len(fmt.Sprint(n))
+	digits := len(strconv.Itoa(n))
 	if i == n {
 		return fmt.Sprintf("%s %*s  %s", mark, digits, "", faint.Render("(end of file)"))
 	}
@@ -340,7 +351,7 @@ func (m Model) lineRow(mark string, i int, highlight bool, w int) string {
 
 func describe(h session.Hunk) string {
 	switch {
-	case h.Start == h.End && h.Start == 0:
+	case h.Start == 0 && h.End == 0:
 		return "Before line 1, the other side has extra lines"
 	case h.Start == h.End:
 		return fmt.Sprintf("After line %d, the other side has extra lines", h.Start)

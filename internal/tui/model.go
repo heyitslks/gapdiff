@@ -1,3 +1,5 @@
+// Package tui is gapdiff's terminal screen: it shows each prompt of a
+// session and turns key presses into answers.
 package tui
 
 import (
@@ -7,6 +9,7 @@ import (
 	"github.com/heyitslks/gapdiff/internal/text"
 )
 
+// Model is the Bubble Tea model for one side of a comparison.
 type Model struct {
 	name    string
 	doc     text.Document
@@ -18,13 +21,16 @@ type Model struct {
 	hunk    int
 }
 
+// New starts a comparison of doc, shown under fileName.
 func New(fileName string, doc text.Document) Model {
 	s := session.New(doc)
 	return Model{name: fileName, doc: doc, session: s, prompt: s.Prompt(), width: 80, height: 24}
 }
 
+// Init starts no command. The first screen needs only the prompt.
 func (m Model) Init() tea.Cmd { return nil }
 
+// Update handles a key press or a new terminal size.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -50,17 +56,17 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 	case "u":
 		m.session.Undo()
 	case "j", "down", "n":
-		m.move(1)
+		m = m.move(1)
 	case "k", "up", "p":
-		m.move(-1)
+		m = m.move(-1)
 	case "pgdown":
-		m.move(page)
+		m = m.move(page)
 	case "pgup":
-		m.move(-page)
+		m = m.move(-page)
 	case "G", "end":
-		m.move(end)
+		m = m.move(end)
 	case "g", "home":
-		m.move(-end)
+		m = m.move(-end)
 	}
 	step := m.prompt.Step
 	m.prompt = m.session.Prompt()
@@ -70,10 +76,11 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) move(delta int) {
+func (m Model) move(delta int) Model {
 	if m.prompt.Kind == session.Done {
 		m.hunk = min(max(m.hunk+delta, 0), max(len(m.prompt.Hunks)-1, 0))
-		return
+		return m
 	}
 	m.session.Move(delta)
+	return m
 }

@@ -1,3 +1,5 @@
+// Command gapdiff compares a text file across an airgap. Two people run it
+// on their own copies and read a colour and three words to each other.
 package main
 
 import (
@@ -40,31 +42,38 @@ func run(args []string, stdout, stderr io.Writer) int {
 	err := flags.Parse(args)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
-		fmt.Fprint(stdout, usage)
-		return 0
+		return say(stdout, usage)
 	case err != nil:
-		fmt.Fprint(stderr, usage)
+		_, _ = fmt.Fprint(stderr, usage)
 		return 2
 	case *showVersion:
-		fmt.Fprintln(stdout, "gapdiff", version())
-		return 0
+		return say(stdout, "gapdiff "+version()+"\n")
 	case flags.NArg() != 1:
-		fmt.Fprint(stderr, "gapdiff: give exactly one file\n\n", usage)
+		_, _ = fmt.Fprint(stderr, "gapdiff: give exactly one file\n\n", usage)
 		return 2
 	}
 
 	path := flags.Arg(0)
 	doc, err := load(path)
 	if err != nil {
-		fmt.Fprintln(stderr, "gapdiff:", err)
+		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return 1
 	}
 	final, err := tea.NewProgram(tui.New(filepath.Base(path), doc)).Run()
 	if err != nil {
-		fmt.Fprintln(stderr, "gapdiff:", err)
+		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return 1
 	}
-	fmt.Fprint(stdout, final.(tui.Model).Result())
+	return say(stdout, final.(tui.Model).Result()) //nolint:forcetypeassert // tui.Model.Update only returns a tui.Model, so a panic here is a bug in tui.
+}
+
+// say writes what the user asked for to stdout. A failed write, such as to a
+// full disk, exits 1, because the user did not get it. Messages to stderr are
+// written with nowhere left to report a failure.
+func say(stdout io.Writer, s string) int {
+	if _, err := io.WriteString(stdout, s); err != nil {
+		return 1
+	}
 	return 0
 }
 
@@ -80,7 +89,7 @@ func load(path string) (text.Document, error) {
 	case !info.Mode().IsRegular():
 		return text.Document{}, fmt.Errorf("%q is not a regular file", path)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: reading the file named on the command line is the program's job.
 	if err != nil {
 		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
 	}

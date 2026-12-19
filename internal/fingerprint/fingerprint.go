@@ -1,3 +1,5 @@
+// Package fingerprint turns a file, or a range of its lines, into a colour
+// and three words that two people can compare by reading them out.
 package fingerprint
 
 import (
@@ -8,8 +10,10 @@ import (
 	"strings"
 )
 
+// Colour is one of the 8 fingerprint colours.
 type Colour uint8
 
+// The 8 fingerprint colours.
 const (
 	Red Colour = iota
 	Orange
@@ -60,6 +64,7 @@ var wordlist string
 
 var words = strings.Fields(wordlist)
 
+// Bytes fingerprints a whole file byte for byte.
 func Bytes(raw []byte) Fingerprint {
 	h := start("bytes")
 	item(h, raw)

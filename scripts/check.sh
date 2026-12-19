@@ -16,16 +16,9 @@ go vet ./...
 echo "go test"
 go test ./...
 
-echo "build with CGO_ENABLED=0"
+echo "build like a release, without package net"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-CGO_ENABLED=0 go build -o "$out/gapdiff" .
-
-echo "no net package"
-if go list -deps . | grep -qx net; then
-	echo "gapdiff depends on package net through:"
-	go list -deps -f '{{.ImportPath}}: {{join .Imports " "}}' . | grep -E '(^| )net( |$)'
-	exit 1
-fi
+scripts/build.sh "$(go env GOOS)" "$(go env GOARCH)" "$out"
 
 echo "ok"

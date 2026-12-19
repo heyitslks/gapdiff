@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -33,7 +35,8 @@ func TestRunWithoutStartingTheScreen(t *testing.T) {
 		{"directory", []string{dir}, 1, "", "is a directory, give a file"},
 		{"device", []string{os.DevNull}, 1, "", "is not a regular file"},
 	}
-	if os.Geteuid() != 0 {
+	// Windows still reads a file with mode 0, and root reads any file.
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		tests = append(tests, invocation{"unreadable file", []string{unreadable}, 1, "", `secret.txt": cannot read: permission denied`})
 	}
 	for _, tt := range tests {
@@ -50,5 +53,18 @@ func TestRunWithoutStartingTheScreen(t *testing.T) {
 				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.stderr)
 			}
 		})
+	}
+}
+
+type brokenPipe struct{}
+
+func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+func TestFailedWriteToStdoutExitsOne(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"--version"}} {
+		var stderr bytes.Buffer
+		if code := run(args, brokenPipe{}, &stderr); code != 1 {
+			t.Errorf("%v with a broken stdout: exit code = %d, want 1", args, code)
+		}
 	}
 }

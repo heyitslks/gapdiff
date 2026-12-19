@@ -5,15 +5,25 @@ set -eu
 skill=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$skill/../../.." && pwd)
 cd "$repo"
-sync=$(cat "$skill/sync-commit")
+# confirmed holds one "<git blob hash> <path>" line per covered file, as the
+# files were when someone last confirmed that the check describes them.
+current() {
+	while read -r path; do
+		echo "$(git hash-object "$path") $path"
+	done <"$skill/covered"
+}
 
 stale() {
-	changed=$(git diff --name-only "$sync" -- $(cat "$skill/covered"))
+	if [ -s "$skill/confirmed" ]; then
+		changed=$(current | grep -v -x -F -f "$skill/confirmed" | cut -d' ' -f2- || true)
+	else
+		changed=$(cat "$skill/covered")
+	fi
 	if [ -z "$changed" ]; then
-		echo "in step: the covered files are unchanged since sync commit $(git rev-parse --short "$sync")"
+		echo "in step: the covered files are as they were when the check was last confirmed"
 		return 0
 	fi
-	echo "NEEDS A LOOK: these covered files changed since sync commit $(git rev-parse --short "$sync"):"
+	echo "NEEDS A LOOK: these covered files changed since the check was last confirmed:"
 	echo "$changed" | sed 's/^/  /'
 	echo "Read 'When the covered code changes' in $skill/SKILL.md before trusting a pass."
 	return 1
@@ -38,11 +48,15 @@ check)
 stale)
 	stale
 	;;
+confirm)
+	current >"$skill/confirmed"
+	stale
+	;;
 breaks)
 	go run "$skill/mutants.go"
 	;;
 *)
-	echo "usage: prove [check|stale|breaks]" >&2
+	echo "usage: prove [check|stale|confirm|breaks]" >&2
 	exit 2
 	;;
 esac

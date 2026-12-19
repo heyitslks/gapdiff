@@ -54,7 +54,13 @@ verify pair <name> <fileA> <fileB> [cols rows]
 
 The harness plays both people. Each round it reads the three words off both screens, and the colour from the background of the cells behind them. It presses `s` on both if colour and words match, `d` on both if not. In a realign round it walks each cursor from the first differing line to the end of the file, reads every fingerprint, and moves both cursors to the closest pair that matches. It stops when both screens show `Result`, saves them, presses `q`, and saves what each process printed. It exits 1 with both screens on stderr if the two sides ever show different step numbers or round kinds. The default size is 80 by 24.
 
-After the drive the helper prints what `diff` says about the two files, then what side A and side B printed. Compare them by eye. See [features/locate-differences.md](features/locate-differences.md) for how to read `diff` ranges against gapdiff's.
+After the drive the helper prints what `diff` says about the two files, then what side A and side B printed. See [features/locate-differences.md](features/locate-differences.md) for how to read `diff` ranges against gapdiff's.
+
+```sh
+verify agree <name>
+```
+
+`agree` does that comparison for a finished `pair` drive. It turns every range line of `diff-says.txt` into the line each side should print, and checks that each side printed `differs in N places` with exactly those lines in that order. It prints one `ok` or `FAIL` line per side, with a `diff -u` of the lines that differ, and exits 1 on any `FAIL`. It holds only where `diff` and gapdiff should agree: files whose lines differ in content, with every two differences at least three lines apart. CI runs it on the locate journey.
 
 **One person, a fixed key list.** Use it for behaviour that needs no partner: undo, help, cursor limits, layout at a size, quitting.
 
@@ -99,6 +105,8 @@ Every drive writes to `$GAPDIFF_VERIFY_DIR/evidence/<name>/`. A second drive wit
 - `done-A.txt`, `done-B.txt`: the result screens.
 - `after-quit-A.txt`, `after-quit-B.txt`: what each process printed after `q`.
 - `diff-says.txt`: the range lines from `diff fileA fileB`.
+
+`agree` adds `expected-A.txt` and `expected-B.txt`, the place lines it derived from `diff-says.txt`.
 
 `keys` writes `NN-<key>.txt` for the screen after each key, `after-quit.txt`, and `transcript.txt`.
 

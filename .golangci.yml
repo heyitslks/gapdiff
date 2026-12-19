@@ -1,0 +1,97 @@
+# golangci-lint v2. CI runs the version pinned in .github/workflows/ci.yml.
+# Nothing is excluded by path or by text. A finding is fixed, or silenced at
+# its line with //nolint:<linter> // <reason>.
+version: "2"
+
+run:
+  # Lint the exhaustive protocol check too. It only builds with this tag.
+  build-tags:
+    - exhaustive
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    # Bugs and unsafe code.
+    - asasalint
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - durationcheck
+    - errchkjson
+    - errorlint
+    - exhaustive
+    - fatcontext
+    - forcetypeassert
+    - gocheckcompilerdirectives
+    - gochecksumtype
+    - gosec
+    - makezero
+    - nilerr
+    - nilnesserr
+    - nilnil
+    - noctx
+    - reassign
+    - recvcheck
+    - wastedassign
+    # Clearer or more idiomatic code.
+    - dupword
+    - errname
+    - exptostd
+    - gocritic
+    - goprintffuncname
+    - intrange
+    - mirror
+    - misspell
+    - modernize
+    - nakedret
+    - nolintlint
+    - perfsprint
+    - predeclared
+    - revive
+    - thelper
+    - tparallel
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - usetesting
+  settings:
+    exhaustive:
+      # A switch that returns from every case needs a default to end the
+      # function, so an explicit default counts as handling the rest.
+      default-signifies-exhaustive: true
+    govet:
+      enable-all: true
+      disable:
+        # Reordering fields by size breaks their grouping by meaning, to save
+        # a few bytes on structs that exist once per key press.
+        - fieldalignment
+    gocritic:
+      # Every diagnostic and performance check, and the default style checks.
+      enabled-tags:
+        - diagnostic
+        - performance
+      disabled-checks:
+        # Bubble Tea passes models by value, and Model is the receiver of
+        # every method, so a large value receiver is the design.
+        - hugeParam
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    # The presets excuse known false positives in bulk. Opt out of all of them.
+    presets: []
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/heyitslks/gapdiff
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

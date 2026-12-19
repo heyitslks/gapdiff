@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -116,10 +117,10 @@ func TestUndoReturnsToThePreviousPrompt(t *testing.T) {
 	if len(r.a.Hunks) != 3 {
 		t.Fatalf("got hunks %v, want 3", r.a.Hunks)
 	}
-	for i := len(r.promptsBeforeA) - 1; i >= 0; i-- {
+	for i, want := range slices.Backward(r.promptsBeforeA) {
 		r.sa.Undo()
-		if got := r.sa.Prompt(); !reflect.DeepEqual(got, r.promptsBeforeA[i]) {
-			t.Fatalf("after undo to step %d:\n got %+v\nwant %+v", i+1, got, r.promptsBeforeA[i])
+		if got := r.sa.Prompt(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("after undo to step %d:\n got %+v\nwant %+v", i+1, got, want)
 		}
 	}
 	r.sa.Undo()
@@ -196,12 +197,12 @@ func TestSearchThatReachesTheEndOnBothSidesFinishes(t *testing.T) {
 }
 
 func TestRandomEdits(t *testing.T) {
-	rng := rand.New(rand.NewPCG(1, 2))
+	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
 	steps, most := 0, 0
 	const cases = 2000
 	for c := range cases {
 		a, b := randomPair(rng)
-		t.Run(fmt.Sprint(c), func(t *testing.T) {
+		t.Run(strconv.Itoa(c), func(t *testing.T) {
 			r := simulate(t, a, b)
 			checkResult(t, a, b, r)
 			steps += r.a.Step
@@ -215,6 +216,7 @@ func TestRandomEdits(t *testing.T) {
 }
 
 func checkResult(t *testing.T, a, b string, r run) {
+	t.Helper()
 	la, lb := text.Load([]byte(a)).Lines, text.Load([]byte(b)).Lines
 	want := session.Differs
 	switch {
@@ -246,6 +248,7 @@ func checkResult(t *testing.T, a, b string, r run) {
 }
 
 func checkHunks(t *testing.T, hs hunks, n int) {
+	t.Helper()
 	end := 0
 	for _, h := range hs {
 		if h.Start < end || h.End < h.Start || h.End > n {

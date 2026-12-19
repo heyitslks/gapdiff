@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.12.0/schemas/config.json",
+  "packages": {
+    ".": {
+      "release-type": "go",
+      "package-name": "gapdiff",
+      "initial-version": "0.1.0",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true,
+      "bump-minor-pre-major": true,
+      "draft": true,
+      "force-tag-creation": true,
+      "changelog-path": "CHANGELOG.md"
+    }
+  },
+  "signoff": "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+}

@@ -24,6 +24,8 @@ usage: verify <command>
   doctor                         read-only check that the build matches the tree
   pair <name> <fileA> <fileB> [cols rows]
                                  play two people on two files, default 80 24
+  agree <name>                   check that both sides of pair <name>
+                                 printed the places diff finds
   keys <name> <file> <cols> <rows> [key ...]
                                  drive one instance with a key list
   clean                          remove the build and fixtures, keep evidence
@@ -95,6 +97,43 @@ pair)
 	grep -v '^[[:space:]]*$' "$out/after-quit-A.txt"
 	echo "--- B printed"
 	grep -v '^[[:space:]]*$' "$out/after-quit-B.txt"
+	;;
+
+agree)
+	[ $# -eq 1 ] || { usage >&2; exit 2; }
+	out=$evidence/$1
+	[ -f "$out/diff-says.txt" ] || { echo "no pair evidence in $out. Run: $0 pair $1 <fileA> <fileB>" >&2; exit 1; }
+	n=$(grep -c . "$out/diff-says.txt" || true)
+	places="$n places"
+	[ "$n" -eq 1 ] && places="1 place"
+	ok=0
+	for side in A B; do
+		# Turn each diff range line, such as 40a41,43, into the line side
+		# A or B prints for it. a adds lines only B has, d deletes lines
+		# only A has, c changes lines on both.
+		awk -v side=$side '{
+			match($0, /[acd]/)
+			op = substr($0, RSTART, 1)
+			range = side == "A" ? substr($0, 1, RSTART - 1) : substr($0, RSTART + 1)
+			gap = side == "A" ? op == "a" : op == "d"
+			n = split(range, r, ",")
+			lo = r[1]
+			hi = n == 2 ? r[2] : r[1]
+			if (gap && lo == 0) print "  Before line 1, the other side has extra lines"
+			else if (gap) print "  After line " lo ", the other side has extra lines"
+			else if (lo == hi) print "  Line " lo
+			else print "  Lines " lo " to " hi
+		}' "$out/diff-says.txt" >"$out/expected-$side.txt"
+		printed=$(grep -v '^[[:space:]]*$' "$out/after-quit-$side.txt" || true)
+		if printf '%s\n' "$printed" | head -n 1 | grep -q ": differs in $places\$" &&
+			printf '%s\n' "$printed" | tail -n +2 | diff -u "$out/expected-$side.txt" -; then
+			echo "ok    side $side printed the $places diff finds"
+		else
+			echo "FAIL  side $side printed other places than diff. Expected: differs in $places, then $out/expected-$side.txt"
+			ok=1
+		fi
+	done
+	exit $ok
 	;;
 
 keys)

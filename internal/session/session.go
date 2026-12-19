@@ -1,3 +1,5 @@
+// Package session holds one side of a comparison: the round it is in, the
+// places found so far, and the steps that undo goes back through.
 package session
 
 import (
@@ -7,15 +9,22 @@ import (
 	"github.com/heyitslks/gapdiff/internal/text"
 )
 
+// Verdict is what both people answer at one step.
 type Verdict int
 
+// Same says the two screens show the same colour and words, Different says
+// they do not.
 const (
 	Same Verdict = iota + 1
 	Different
 )
 
+// Kind is the kind of round a prompt belongs to.
 type Kind int
 
+// Bytes compares the whole file byte for byte, Rest every line from a point
+// on, Search a range of lines, and Realign the lines at the cursor. Done
+// shows the result.
 const (
 	Bytes Kind = iota
 	Rest
@@ -24,8 +33,11 @@ const (
 	Done
 )
 
+// Outcome is the result of a finished comparison.
 type Outcome int
 
+// Identical means the bytes match, FormatOnly that the lines match and the
+// bytes do not, and Differs that some lines differ.
 const (
 	Identical Outcome = iota + 1
 	FormatOnly
@@ -81,6 +93,7 @@ type Session struct {
 	history []snapshot
 }
 
+// New starts a comparison of doc at its first step, the bytes round.
 func New(doc text.Document) *Session {
 	return &Session{doc: doc, now: snapshot{round: bytesRound{}}}
 }
@@ -101,6 +114,7 @@ type Prompt struct {
 	Hunks   []Hunk
 }
 
+// Prompt is what the screen shows at the current step.
 func (s *Session) Prompt() Prompt {
 	p := Prompt{Step: len(s.history) + 1, Hunks: s.now.hunks}
 	lines := s.doc.Lines
@@ -219,6 +233,7 @@ func (s *Session) Move(delta int) {
 	s.now = snapshot{r, s.now.hunks}
 }
 
+// Undo goes back one step. At the first step it does nothing.
 func (s *Session) Undo() {
 	if len(s.history) == 0 {
 		return

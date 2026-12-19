@@ -1,0 +1,294 @@
+# Test, lint and build every push to main and every pull request. The last
+# job, CI, passes only if every other job passed, so it is the one check a
+# branch rule needs to require.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # release.yml starts this on the release-please branch, because a pull
+  # request that GITHUB_TOKEN updates starts no pull_request run.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Use exactly the Go that setup-go installed from go.mod's go line,
+  # and never download another.
+  GOTOOLCHAIN: local
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .claude/skills/verify-gapdiff/harness/go.sum
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+
+      - name: go.mod and go.sum are tidy
+        run: |
+          go mod tidy -diff
+          (cd .claude/skills/verify-gapdiff/harness && go mod tidy -diff)
+
+      - name: Downloaded modules match go.sum
+        run: |
+          go mod verify
+          (cd .claude/skills/verify-gapdiff/harness && go mod verify)
+
+      - name: govulncheck
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+          (cd .claude/skills/verify-gapdiff/harness && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...)
+
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck scripts/*.sh .claude/skills/verify-gapdiff/verify .claude/skills/prove-session/prove
+
+  test:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .claude/skills/verify-gapdiff/harness/go.sum
+
+      - name: Test with the race detector, in random order
+        run: go test -race -shuffle=on -count=1 -covermode=atomic -coverprofile=coverage.out ./...
+
+      - name: Report coverage
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          {
+            echo '### Coverage'
+            echo '```'
+            go tool cover -func=coverage.out | tail -n 1
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage
+        if: matrix.os == 'ubuntu-24.04'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.out
+          retention-days: 14
+
+      - name: Vet and build the verify harness
+        # The harness drives gapdiff through a pseudo-terminal, which
+        # creack/pty does not offer on Windows.
+        if: runner.os != 'Windows'
+        working-directory: .claude/skills/verify-gapdiff/harness
+        run: |
+          go vet ./...
+          go build ./...
+
+  protocol:
+    name: Prove the comparison protocol
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: The covered files are the ones the check was confirmed for
+        run: .claude/skills/prove-session/prove stale
+
+      - name: Every property holds in every scope
+        run: .claude/skills/prove-session/prove
+
+      - name: The check catches every planted break
+        run: .claude/skills/prove-session/prove breaks
+
+  drive:
+    name: Drive the binary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GAPDIFF_VERIFY_DIR: /tmp/gapdiff-verify
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .claude/skills/verify-gapdiff/harness/go.sum
+
+      - name: Build gapdiff and the harness
+        run: |
+          .claude/skills/verify-gapdiff/verify build
+          .claude/skills/verify-gapdiff/verify doctor
+
+      - name: Two people locate the differences
+        run: |
+          fixtures=$GAPDIFF_VERIFY_DIR/work/fixtures
+          .claude/skills/verify-gapdiff/verify pair locate "$fixtures/base.conf" "$fixtures/edited.conf"
+
+      - name: Both sides printed the places diff finds
+        run: .claude/skills/verify-gapdiff/verify agree locate
+
+      - name: Upload the evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drive-evidence
+          path: /tmp/gapdiff-verify/evidence/
+          retention-days: 14
+
+  build:
+    name: Release build on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the six archives like a release
+        # release.sh takes its version from a tag on the commit. This tag
+        # exists only in this job's checkout.
+        run: |
+          git tag v0.0.0-ci
+          scripts/release.sh v0.0.0-ci dist
+          cat dist/SHA256SUMS
+
+      - name: Upload SHA256SUMS
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sums-${{ matrix.os }}
+          path: dist/SHA256SUMS
+          retention-days: 7
+
+  reproducible:
+    name: Every host built the same bytes
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sums-*
+          path: sums
+
+      - name: Compare SHA256SUMS from Linux, macOS and Windows
+        run: |
+          files=(sums/*/SHA256SUMS)
+          sha256sum "${files[@]}"
+          if [ "${#files[@]}" -ne 3 ]; then
+            echo "::error::expected SHA256SUMS from 3 hosts, got ${#files[@]}"
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            if ! cmp -s "${files[0]}" "$f"; then
+              diff "${files[0]}" "$f"
+              exit 1
+            fi
+          done
+
+  workflows:
+    name: Lint the workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: actionlint
+        # actionlint 1.7.12, the latest, predates the cache-mode key that
+        # GitHub added in September 2026. Only that finding is ignored.
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore 'unexpected key "cache-mode"'
+
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          persona: pedantic
+          advanced-security: false
+          annotations: true
+
+  ci:
+    name: CI
+    if: always()
+    needs: [lint, test, protocol, drive, build, reproducible, workflows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

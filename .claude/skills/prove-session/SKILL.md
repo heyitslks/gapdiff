@@ -19,7 +19,7 @@ Run this from the repository root:
 .claude/skills/prove-session/prove stale
 ```
 
-It compares the covered files with the sync commit. The covered files are listed in `.claude/skills/prove-session/covered`:
+It compares the covered files with their recorded contents. The covered files are listed in `.claude/skills/prove-session/covered`:
 
 | File | What the check relies on |
 | --- | --- |
@@ -27,7 +27,7 @@ It compares the covered files with the sync commit. The covered files are listed
 | `internal/fingerprint/fingerprint.go` | `Bytes`, `Rest`, `Prefix`, `Window`, and how `items` and `item` feed the hash |
 | `internal/text/text.go` | `Load` and how it splits lines, strips CR and BOM, and treats the final newline |
 
-The sync commit is in `.claude/skills/prove-session/sync-commit`. It is the last commit at which someone confirmed that the check describes these files.
+`.claude/skills/prove-session/confirmed` records the git blob hash of each covered file as it was when someone last confirmed that the check describes it. It records contents and not a commit, because this repository squash-merges and a branch commit does not survive the merge. CI runs `prove stale` and fails while a covered file differs from the record.
 
 A change to `internal/tui` or `main.go` does not touch this check. Use the `verify-gapdiff` skill for those.
 
@@ -128,14 +128,14 @@ Each property P0 to P7 has at least one break. When you add a property, add a br
 ## When the covered code changes
 
 1. Run `prove stale` to see which covered files changed.
-2. Read the diff of those files against the sync commit and compare it with the table in "Does your change touch it". If a new exported function, a new round type, or a new input to a fingerprint appeared, the checker does not exercise it until you extend `exhaustive_test.go`.
+2. Read the diff of those files against `origin/main` and compare it with the table in "Does your change touch it". If a new exported function, a new round type, or a new input to a fingerprint appeared, the checker does not exercise it until you extend `exhaustive_test.go`.
 3. Run `prove`. Handle any failure as described above.
 4. Run `prove breaks`. Fix every line that is not `caught`.
-5. Only then move the sync commit forward: commit the change, then write that commit's full hash into `.claude/skills/prove-session/sync-commit`. Never move it to make `NEEDS A LOOK` go away without doing steps 2 to 4.
+5. Only then run `prove confirm`, which rewrites `confirmed` from the files as they are now, and commit it with the change. Never run it to make `NEEDS A LOOK` go away without doing steps 2 to 4.
 
 ## Files
 
-- `prove`: the runner. `prove`, `prove stale`, `prove breaks`.
+- `prove`: the runner. `prove`, `prove stale`, `prove confirm`, `prove breaks`.
 - `mutants.go`: the eleven breaks, each with the property it targets and a sentence saying what it breaks.
-- `covered`, `sync-commit`: the coverage record.
+- `covered`, `confirmed`: the coverage record.
 - `internal/session/exhaustive_test.go`: the checker. Property IDs in its failure messages match the table above.

@@ -1,7 +1,7 @@
 package fingerprint_test
 
 import (
-	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
@@ -58,7 +58,7 @@ func TestEveryColourAndManyWordsAppear(t *testing.T) {
 	colours := map[fingerprint.Colour]bool{}
 	words := map[string]bool{}
 	for i := range 4000 {
-		fp := fingerprint.Rest(lines(fmt.Sprint(i)))
+		fp := fingerprint.Rest(lines(strconv.Itoa(i)))
 		colours[fp.Colour] = true
 		for _, w := range fp.Words {
 			words[w] = true

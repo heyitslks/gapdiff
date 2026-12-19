@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -15,13 +16,13 @@ import (
 )
 
 type screen struct {
-	t     *testing.T
-	m     tea.Model
-	w, h  int
-	lines []byte
+	t    *testing.T
+	m    tea.Model
+	w, h int
 }
 
 func open(t *testing.T, content string, w, h int) *screen {
+	t.Helper()
 	s := &screen{t: t, m: tui.New("config.txt", text.Load([]byte(content))), w: w, h: h}
 	s.m, _ = s.m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return s
@@ -29,7 +30,8 @@ func open(t *testing.T, content string, w, h int) *screen {
 
 func (s *screen) press(keys ...string) *screen {
 	for _, k := range keys {
-		msg := tea.KeyPressMsg{Text: k, Code: []rune(k)[0]}
+		r, _ := utf8.DecodeRuneInString(k)
+		msg := tea.KeyPressMsg{Text: k, Code: r}
 		switch k {
 		case "down":
 			msg = tea.KeyPressMsg{Code: tea.KeyDown}
@@ -42,6 +44,15 @@ func (s *screen) press(keys ...string) *screen {
 }
 
 func (s *screen) raw() string { return s.m.View().Content }
+
+func (s *screen) result() string {
+	s.t.Helper()
+	m, ok := s.m.(tui.Model)
+	if !ok {
+		s.t.Fatalf("Update returned a %T, want a tui.Model", s.m)
+	}
+	return m.Result()
+}
 
 func (s *screen) text() string { return ansi.Strip(s.raw()) }
 
@@ -101,7 +112,9 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	name := fp.Colour.String()
 	s.lacks(spaced(name), strings.ToUpper(name), name)
 	var r, g, b int
-	fmt.Sscanf(fp.Colour.Hex(), "#%02x%02x%02x", &r, &g, &b)
+	if _, err := fmt.Sscanf(fp.Colour.Hex(), "#%02x%02x%02x", &r, &g, &b); err != nil {
+		t.Fatalf("colour %s: %v", fp.Colour.Hex(), err)
+	}
 	if bg := fmt.Sprintf("48;2;%d;%d;%dm", r, g, b); !strings.Contains(s.raw(), bg) {
 		t.Errorf("block is not painted %s, no %q in:\n%q", fp.Colour.Hex(), bg, s.raw())
 	}
@@ -162,7 +175,7 @@ func TestEveryRoundShowsFiveFileLinesOn60x16(t *testing.T) {
 func TestSameOnTheFirstStepEndsIdentical(t *testing.T) {
 	s := open(t, "hello\n", 80, 24).press("s")
 	s.contains("Step 2", "I D E N T I C A L", "u undo", "q quit")
-	if r := s.m.(tui.Model).Result(); r != "config.txt: identical on both machines\n" {
+	if r := s.result(); r != "config.txt: identical on both machines\n" {
 		t.Errorf("result = %q", r)
 	}
 	s.press("u").contains("Step 1", "Whole file, exact bytes")
@@ -177,8 +190,8 @@ func TestRealignMovesTheCursor(t *testing.T) {
 		t.Errorf("realign offers d:\n%s", s.text())
 	}
 	s.press("end").contains("▶     (end of file)")
-	s.press("s").contains("D I F F E R E N T", "Lines 1 to 30", "n/p browse")
-	if r := s.m.(tui.Model).Result(); r != "config.txt: differs in 1 place\n  Lines 1 to 30\n" {
+	s.press("s").contains(spaced("DIFFERENT"), "Lines 1 to 30", "n/p browse")
+	if r := s.result(); r != "config.txt: differs in 1 place\n  Lines 1 to 30\n" {
 		t.Errorf("result = %q", r)
 	}
 }
@@ -196,7 +209,7 @@ func TestFormatOnlyShowsFacts(t *testing.T) {
 	s.contains("S A M E", "Line endings     CRLF", "Final newline    yes", "Byte order mark  no", "Size             6 bytes")
 	want := "config.txt: same lines, different format\n  Line endings     CRLF\n  Final newline    yes\n" +
 		"  Byte order mark  no\n  Size             6 bytes\n  Lines            2\n"
-	if r := s.m.(tui.Model).Result(); r != want {
+	if r := s.result(); r != want {
 		t.Errorf("result = %q, want %q", r, want)
 	}
 }
@@ -215,7 +228,10 @@ func TestControlBytesInTheFileAreShownNotSent(t *testing.T) {
 func TestFileNameReachesTitleAndResultWithoutControlBytes(t *testing.T) {
 	m := tui.New("a\tb\x1b]0;x\x07.txt", text.Load([]byte("x\n")))
 	next, _ := m.Update(tea.KeyPressMsg{Text: "s", Code: 's'})
-	m = next.(tui.Model)
+	m, ok := next.(tui.Model)
+	if !ok {
+		t.Fatalf("Update returned a %T, want a tui.Model", next)
+	}
 	for what, got := range map[string]string{"title": m.View().WindowTitle, "result": m.Result()} {
 		for _, bad := range []string{"\x1b", "\x07", "\t"} {
 			if strings.Contains(got, bad) {

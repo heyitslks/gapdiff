@@ -57,6 +57,138 @@ The first step compares the raw bytes. The second step compares all lines, ignor
 
 One changed line takes 8 answers at line 1 and 28 answers at line 10,000 of a 10,000-line file. Four differences in a 90-line config file took 34 answers.
 
+## Install
+
+Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license and the word list notice.
+
+| Platform | Archive |
+| --- | --- |
+| Linux, x86-64 | `gapdiff_<version>_linux_amd64.tar.gz` |
+| Linux, ARM64 | `gapdiff_<version>_linux_arm64.tar.gz` |
+| macOS, Intel | `gapdiff_<version>_darwin_amd64.tar.gz` |
+| macOS, Apple silicon | `gapdiff_<version>_darwin_arm64.tar.gz` |
+| Windows, x86-64 | `gapdiff_<version>_windows_amd64.zip` |
+| Windows, ARM64 | `gapdiff_<version>_windows_arm64.zip` |
+
+Use the same gapdiff version on both machines.
+
+## Verify a release
+
+GitHub Actions builds every release from its tag, in [build.yml](.github/workflows/build.yml), and signs what it builds with [Sigstore](https://www.sigstore.dev/). A signature names the workflow that made it and is recorded in Sigstore's public transparency log. There is no long-lived signing key that could leak. Each release has these files next to the archives:
+
+| File | What it is |
+| --- | --- |
+| `SHA256SUMS` | The SHA-256 of every archive. |
+| `SHA256SUMS.sigstore.json` | A cosign signature of `SHA256SUMS`. |
+| `gapdiff_<version>_provenance.sigstore.json` | [SLSA](https://slsa.dev/) build provenance for every archive, `SHA256SUMS` and the SBOM. It records the repository, the commit, the workflow and the runner. |
+| `gapdiff_<version>_sbom.spdx.json` | The SBOM: every Go module in each binary, in SPDX. |
+| `gapdiff_<version>_sbom.sigstore.json` | An attestation that the SBOM describes every archive. |
+
+The build runs in a reusable workflow, apart from the workflow that starts it and from the job that signs. GitHub documents this setup as meeting [SLSA v1.0 Build Level 3](https://docs.github.com/en/actions/concepts/security/artifact-attestations). A valid signature proves that a file came out of `build.yml` in `heyitslks/gapdiff`, run on a GitHub-hosted runner for a push to `main`. It says nothing about bugs in the code.
+
+The examples use version 0.1.0 on Linux. Change the file names for your version and platform.
+
+### With network
+
+With the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`:
+
+```sh
+gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
+  --repo heyitslks/gapdiff \
+  --signer-workflow heyitslks/gapdiff/.github/workflows/build.yml \
+  --source-ref refs/heads/main \
+  --deny-self-hosted-runners
+```
+
+It prints `Verification succeeded!` and exits 0 only if GitHub holds a provenance attestation for exactly this file, signed by that workflow.
+
+### On an airgapped machine
+
+On a machine with network, download the archive and `gapdiff_0.1.0_provenance.sigstore.json`, and write the current Sigstore keys to a file:
+
+```sh
+gh attestation trusted-root > trusted_root.jsonl
+```
+
+`trusted_root.jsonl` holds the keys of Sigstore's public instance and of GitHub's instance, fetched and checked through their [TUF](https://theupdateframework.io/) repositories. It is what the offline check trusts, so take it only from `gh attestation trusted-root`, never from the release or from anyone who could change the release. Sigstore rotates its keys a few times a year, so write a fresh one each time you bring a new release across.
+
+Copy the three files and `gh`, which is one binary, to the airgapped machine. There, with no login:
+
+```sh
+gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
+  --bundle gapdiff_0.1.0_provenance.sigstore.json \
+  --custom-trusted-root trusted_root.jsonl \
+  --repo heyitslks/gapdiff \
+  --signer-workflow heyitslks/gapdiff/.github/workflows/build.yml \
+  --source-ref refs/heads/main \
+  --deny-self-hosted-runners
+```
+
+A bundle names the repository by the name it had when it was signed. To rule out a later repository with the same name, check the repository's numeric ID too. This prints `1502344089`:
+
+```sh
+gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
+  --bundle gapdiff_0.1.0_provenance.sigstore.json \
+  --custom-trusted-root trusted_root.jsonl \
+  --repo heyitslks/gapdiff \
+  --signer-workflow heyitslks/gapdiff/.github/workflows/build.yml \
+  --format json --jq '.[].verificationResult.signature.certificate.sourceRepositoryIdentifier'
+```
+
+### With cosign
+
+[cosign](https://github.com/sigstore/cosign) v3 checks the signature of `SHA256SUMS`, and `SHA256SUMS` then checks the archives:
+
+```sh
+cosign verify-blob SHA256SUMS \
+  --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/heyitslks/gapdiff/.github/workflows/build.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+cosign can check the provenance of one archive as well:
+
+```sh
+cosign verify-blob-attestation gapdiff_0.1.0_linux_amd64.tar.gz \
+  --bundle gapdiff_0.1.0_provenance.sigstore.json \
+  --new-bundle-format \
+  --type https://slsa.dev/provenance/v1 \
+  --certificate-identity https://github.com/heyitslks/gapdiff/.github/workflows/build.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Offline, add `--trusted-root sigstore_root.json` to both cosign commands. cosign takes one root, the line of `trusted_root.jsonl` for Sigstore's public instance:
+
+```sh
+grep -F '"https://fulcio.sigstore.dev"' trusted_root.jsonl > sigstore_root.json
+```
+
+On macOS, use `shasum -a 256` for `sha256sum`. On Windows, compare the output of `Get-FileHash gapdiff_0.1.0_windows_amd64.zip` in PowerShell with the line for that file in `SHA256SUMS`.
+
+### Every file at once
+
+[scripts/verify-release.sh](scripts/verify-release.sh) runs all of the checks above on a folder that holds a whole release. The release workflow runs it on the uploaded files, online and offline, before it publishes a release.
+
+```sh
+scripts/verify-release.sh 0.1.0 ~/Downloads/gapdiff-0.1.0                      # online
+scripts/verify-release.sh 0.1.0 ~/Downloads/gapdiff-0.1.0 trusted_root.jsonl   # offline
+```
+
+### Rebuild a release
+
+The release build is reproducible. The same tag gives the same archives, byte for byte, on Linux, macOS and Windows, and CI checks that on every change. To rebuild a release and compare it with the published one:
+
+```sh
+git clone https://github.com/heyitslks/gapdiff
+cd gapdiff
+git checkout v0.1.0
+scripts/release.sh 0.1.0 /tmp/gapdiff-0.1.0
+diff /tmp/gapdiff-0.1.0/SHA256SUMS ~/Downloads/SHA256SUMS
+```
+
+`scripts/release.sh` needs a clean checkout of the tag, and Go, which downloads the exact toolchain that `go.mod` names.
+
 ## Build
 
 You need Go 1.27 or later.
@@ -71,9 +203,9 @@ To build for another platform, set `GOOS` and `GOARCH`:
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o gapdiff .
 ```
 
-Use the same gapdiff version on both machines.
+`scripts/check.sh` runs `gofmt`, `go vet` and the tests, builds the binary with the release settings, and fails if the binary links code from Go's `net` package. CI also runs golangci-lint with [.golangci.yml](.golangci.yml), govulncheck, the tests with the race detector on Linux, macOS and Windows, and the protocol and terminal checks in `.claude/skills`.
 
-`scripts/check.sh` runs `gofmt`, `go vet` and the tests, builds the binary with `CGO_ENABLED=0`, and fails if the binary depends on Go's `net` package.
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Limits
 
