@@ -238,7 +238,9 @@ func checkResult(t *testing.T, a, b string, r run) {
 	checkHunks(t, ha, len(la))
 	checkHunks(t, hb, len(lb))
 	for i := range ha {
-		if lineOrEnd(la, ha[i].Start) == lineOrEnd(lb, hb[i].Start) {
+		lineA, inA := lineAt(la, ha[i].Start)
+		lineB, inB := lineAt(lb, hb[i].Start)
+		if inA == inB && bytes.Equal(lineA, lineB) {
 			t.Fatalf("hunk %d starts at A %d and B %d, where the files agree", i, ha[i].Start, hb[i].Start)
 		}
 	}
@@ -258,11 +260,11 @@ func checkHunks(t *testing.T, hs hunks, n int) {
 	}
 }
 
-func lineOrEnd(lines [][]byte, i int) string {
+func lineAt(lines [][]byte, i int) ([]byte, bool) {
 	if i >= len(lines) {
-		return "\x00end of file"
+		return nil, false
 	}
-	return string(lines[i])
+	return lines[i], true
 }
 
 func outside(lines [][]byte, hs hunks) [][]byte {
