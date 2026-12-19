@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -34,7 +35,8 @@ func TestRunWithoutStartingTheScreen(t *testing.T) {
 		{"directory", []string{dir}, 1, "", "is a directory, give a file"},
 		{"device", []string{os.DevNull}, 1, "", "is not a regular file"},
 	}
-	if os.Geteuid() != 0 {
+	// Windows still reads a file with mode 0, and root reads any file.
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		tests = append(tests, invocation{"unreadable file", []string{unreadable}, 1, "", `secret.txt": cannot read: permission denied`})
 	}
 	for _, tt := range tests {

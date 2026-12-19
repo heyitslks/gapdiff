@@ -49,11 +49,11 @@ var exOutcomes = map[session.Outcome]string{session.Identical: "identical", sess
 
 var exVerdicts = map[session.Verdict]string{session.Same: "s", session.Different: "d"}
 
-func exFail(property, format string, args ...any) {
+func exFailf(property, format string, args ...any) {
 	panic(exViolation{property, fmt.Sprintf(format, args...)})
 }
 
-func (p *exPair) note(format string, args ...any) {
+func (p *exPair) notef(format string, args ...any) {
 	p.trail = append(p.trail, fmt.Sprintf(format, args...))
 }
 
@@ -76,11 +76,11 @@ func (p *exPair) see(doc text.Document, pr session.Prompt) {
 		return
 	}
 	if pr.From < 0 || pr.From > pr.To || pr.To > len(doc.Lines) {
-		exFail("P7", "prompt covers lines %d to %d of a %d-line file", pr.From, pr.To, len(doc.Lines))
+		exFailf("P7", "prompt covers lines %d to %d of a %d-line file", pr.From, pr.To, len(doc.Lines))
 	}
 	k, c := exSeenKey{pr.Kind, pr.Fingerprint}, exContent(doc, pr)
 	if old, ok := p.seen[k]; ok && old != c {
-		exFail("P0", "two different contents show %s: %q and %q", pr.Fingerprint, old, c)
+		exFailf("P0", "two different contents show %s: %q and %q", pr.Fingerprint, old, c)
 	}
 	p.seen[k] = c
 }
@@ -114,10 +114,10 @@ func (p *exPair) explore(anchorA, anchorB int) {
 	for {
 		pa, pb := p.a.Prompt(), p.b.Prompt()
 		if pa.Kind != pb.Kind || pa.Step != pb.Step {
-			exFail("P1", "side A is at step %d in a %s round, side B at step %d in a %s round", pa.Step, exKinds[pa.Kind], pb.Step, exKinds[pb.Kind])
+			exFailf("P1", "side A is at step %d in a %s round, side B at step %d in a %s round", pa.Step, exKinds[pa.Kind], pb.Step, exKinds[pb.Kind])
 		}
 		if pa.Step > exStepCap {
-			exFail("P2", "still running at step %d", pa.Step)
+			exFailf("P2", "still running at step %d", pa.Step)
 		}
 		p.see(p.docA, pa)
 		p.see(p.docB, pb)
@@ -131,12 +131,14 @@ func (p *exPair) explore(anchorA, anchorB int) {
 			return
 		case session.Rest:
 			anchorA, anchorB = pa.From, pb.From
+		case session.Bytes, session.Search:
+			// Answered below.
 		}
 		v := session.Different
 		if pa.Fingerprint == pb.Fingerprint {
 			v = session.Same
 		}
-		p.note("step %d, %s round: A shows lines %d to %d, B shows lines %d to %d, both press %s", pa.Step, exKinds[pa.Kind], pa.From+1, pa.To, pb.From+1, pb.To, exVerdicts[v])
+		p.notef("step %d, %s round: A shows lines %d to %d, B shows lines %d to %d, both press %s", pa.Step, exKinds[pa.Kind], pa.From+1, pa.To, pb.From+1, pb.To, exVerdicts[v])
 		p.a.Answer(v)
 		p.b.Answer(v)
 	}
@@ -145,15 +147,15 @@ func (p *exPair) explore(anchorA, anchorB int) {
 func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 	d := pa.Start - anchorA
 	if pb.Start-anchorB != d {
-		exFail("P3", "search stopped %d lines after the anchor on side A and %d on side B", d, pb.Start-anchorB)
+		exFailf("P3", "search stopped %d lines after the anchor on side A and %d on side B", d, pb.Start-anchorB)
 	}
 	if !exEqualLines(p.docA.Lines[anchorA:pa.Start], p.docB.Lines[anchorB:pb.Start]) {
-		exFail("P3", "search skipped a difference before A line %d, B line %d", pa.Start+1, pb.Start+1)
+		exFailf("P3", "search skipped a difference before A line %d, B line %d", pa.Start+1, pb.Start+1)
 	}
 	la, okA := exLine(p.docA, pa.Start)
 	lb, okB := exLine(p.docB, pb.Start)
 	if okA == okB && la == lb {
-		exFail("P3", "search stopped at A line %d, B line %d, which do not differ", pa.Start+1, pb.Start+1)
+		exFailf("P3", "search stopped at A line %d, B line %d, which do not differ", pa.Start+1, pb.Start+1)
 	}
 
 	step := pa.Step
@@ -165,7 +167,7 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 		for at := -1; ; s.Move(1) {
 			pr := s.Prompt()
 			if pr.Step != step || pr.Kind != session.Realign {
-				exFail("P7", "moving the cursor changed the step to %d", pr.Step)
+				exFailf("P7", "moving the cursor changed the step to %d", pr.Step)
 			}
 			if pr.From == at {
 				return fps
@@ -188,7 +190,7 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 			exMoveTo(p.b, pb.Start, pb.Start+j)
 			beforeA, beforeB := p.a.Prompt(), p.b.Prompt()
 			mark := len(p.trail)
-			p.note("step %d: realign, A cursor at line %d, B cursor at line %d, both press s", step, pa.Start+i+1, pb.Start+j+1)
+			p.notef("step %d: realign, A cursor at line %d, B cursor at line %d, both press s", step, pa.Start+i+1, pb.Start+j+1)
 			p.a.Answer(session.Same)
 			p.b.Answer(session.Same)
 			p.explore(anchorA, anchorB)
@@ -199,13 +201,13 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 				p.b.Undo()
 			}
 			if !reflect.DeepEqual(p.a.Prompt(), beforeA) || !reflect.DeepEqual(p.b.Prompt(), beforeB) {
-				exFail("P6", "undo back to step %d did not restore the screen", step)
+				exFailf("P6", "undo back to step %d did not restore the screen", step)
 			}
 			p.trail = p.trail[:mark]
 		}
 	}
 	if choices == 0 {
-		exFail("P5", "no cursor pair makes the screens match at step %d", step)
+		exFailf("P5", "no cursor pair makes the screens match at step %d", step)
 	}
 }
 
@@ -220,34 +222,34 @@ func (p *exPair) checkDone(pa, pb session.Prompt) {
 		want = session.FormatOnly
 	}
 	if pa.Outcome != want || pb.Outcome != want {
-		exFail("P3", "result is %q on side A and %q on side B, the files call for %q", exOutcomes[pa.Outcome], exOutcomes[pb.Outcome], exOutcomes[want])
+		exFailf("P3", "result is %q on side A and %q on side B, the files call for %q", exOutcomes[pa.Outcome], exOutcomes[pb.Outcome], exOutcomes[want])
 	}
 	if want != session.Differs {
 		if len(pa.Hunks)+len(pb.Hunks) != 0 {
-			exFail("P4", "result %q lists differing places", exOutcomes[want])
+			exFailf("P4", "result %q lists differing places", exOutcomes[want])
 		}
 		return
 	}
 	if len(pa.Hunks) != len(pb.Hunks) || len(pa.Hunks) == 0 {
-		exFail("P4", "side A lists %d places, side B lists %d", len(pa.Hunks), len(pb.Hunks))
+		exFailf("P4", "side A lists %d places, side B lists %d", len(pa.Hunks), len(pb.Hunks))
 	}
 	posA, posB := 0, 0
 	for i := range pa.Hunks {
 		ha, hb := pa.Hunks[i], pb.Hunks[i]
 		if ha.Start < posA || ha.End < ha.Start || ha.End > len(p.docA.Lines) ||
 			hb.Start < posB || hb.End < hb.Start || hb.End > len(p.docB.Lines) {
-			exFail("P4", "place %d is out of order or out of range: A %v, B %v", i+1, ha, hb)
+			exFailf("P4", "place %d is out of order or out of range: A %v, B %v", i+1, ha, hb)
 		}
 		if ha.Start == ha.End && hb.Start == hb.End {
-			exFail("P4", "place %d is empty on both sides", i+1)
+			exFailf("P4", "place %d is empty on both sides", i+1)
 		}
 		if !exEqualLines(p.docA.Lines[posA:ha.Start], p.docB.Lines[posB:hb.Start]) {
-			exFail("P4", "lines before place %d differ but are not reported: A %d..%d, B %d..%d", i+1, posA+1, ha.Start, posB+1, hb.Start)
+			exFailf("P4", "lines before place %d differ but are not reported: A %d..%d, B %d..%d", i+1, posA+1, ha.Start, posB+1, hb.Start)
 		}
 		posA, posB = ha.End, hb.End
 	}
 	if !exEqualLines(p.docA.Lines[posA:], p.docB.Lines[posB:]) {
-		exFail("P4", "lines after the last place differ but are not reported: A from %d, B from %d", posA+1, posB+1)
+		exFailf("P4", "lines after the last place differ but are not reported: A from %d, B from %d", posA+1, posB+1)
 	}
 }
 
@@ -279,10 +281,10 @@ func exCheckPair(t *testing.T, seen map[exSeenKey]string, tot *exTotals, fileA, 
 	rawA, rawB := fileA.raw, fileB.raw
 	docA, docB := text.Load(rawA), text.Load(rawB)
 	for _, f := range []struct {
-		file exFile
-		doc  text.Document
-	}{{fileA, docA}, {fileB, docB}} {
-		if !exReadsAs(f.doc, f.file.lines) {
+		file *exFile
+		doc  *text.Document
+	}{{&fileA, &docA}, {&fileB, &docB}} {
+		if !exReadsAs(*f.doc, f.file.lines) {
 			t.Fatalf("\nP3 VIOLATED: a file is read as different lines than it holds\nfile: %q\nholds: %q\nread as: %q\n", f.file.raw, f.file.lines, f.doc.Lines)
 		}
 	}
@@ -507,12 +509,12 @@ func TestExhaustiveAnyKeys(t *testing.T) {
 	sequences := 0
 	for _, raw := range exSoloFiles() {
 		for _, prefix := range []string{"", "dddddd"} {
-			for n := 0; n <= maxKeys; n++ {
+			for n := range maxKeys + 1 {
 				seq := make([]byte, n)
 				var walk func(i int)
 				walk = func(i int) {
 					if i < n {
-						for k := 0; k < len(alphabet); k++ {
+						for k := range len(alphabet) {
 							seq[i] = alphabet[k]
 							walk(i + 1)
 						}
@@ -521,12 +523,12 @@ func TestExhaustiveAnyKeys(t *testing.T) {
 					sequences++
 					keys := prefix + string(seq)
 					exSolo(t, raw, keys, func(s *session.Session, doc text.Document) {
-						for k := 0; k < len(keys); k++ {
+						for k := range len(keys) {
 							exPress(s, keys[k])
 						}
 						pr := s.Prompt()
 						if pr.Step < 1 || pr.From < 0 || pr.From > pr.To || pr.To > len(doc.Lines) {
-							exFail("P7", "screen at step %d covers lines %d to %d of a %d-line file", pr.Step, pr.From, pr.To, len(doc.Lines))
+							exFailf("P7", "screen at step %d covers lines %d to %d of a %d-line file", pr.Step, pr.From, pr.To, len(doc.Lines))
 						}
 					})
 				}
@@ -542,9 +544,9 @@ func TestExhaustiveAnyKeys(t *testing.T) {
 func TestExhaustiveSearchEnds(t *testing.T) {
 	const answers = 16
 	for _, raw := range exSoloFiles() {
-		for bits := 0; bits < 1<<answers; bits++ {
+		for bits := range 1 << answers {
 			keys := []byte("dd")
-			for i := 0; i < answers; i++ {
+			for i := range answers {
 				keys = append(keys, "sd"[bits>>i&1])
 			}
 			exSolo(t, raw, string(keys), func(s *session.Session, _ text.Document) {
@@ -555,7 +557,7 @@ func TestExhaustiveSearchEnds(t *testing.T) {
 					exPress(s, k)
 				}
 				if s.Prompt().Kind == session.Search {
-					exFail("P2", "still searching after %d answers", answers)
+					exFailf("P2", "still searching after %d answers", answers)
 				}
 			})
 		}

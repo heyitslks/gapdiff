@@ -1,6 +1,7 @@
 package session_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
@@ -16,15 +17,15 @@ type run struct {
 	promptsBeforeA []session.Prompt
 }
 
-func simulate(t testing.TB, fileA, fileB string) run {
-	t.Helper()
+func simulate(tb testing.TB, fileA, fileB string) run {
+	tb.Helper()
 	a := session.New(text.Load([]byte(fileA)))
 	b := session.New(text.Load([]byte(fileB)))
 	var r run
 	for range maxSteps {
 		pa, pb := a.Prompt(), b.Prompt()
 		if pa.Kind != pb.Kind || pa.Step != pb.Step {
-			t.Fatalf("out of step: A is %v at step %d, B is %v at step %d", pa.Kind, pa.Step, pb.Kind, pb.Step)
+			tb.Fatalf("out of step: A is %v at step %d, B is %v at step %d", pa.Kind, pa.Step, pb.Kind, pb.Step)
 		}
 		if pa.Kind == session.Done {
 			r.a, r.b, r.sa = pa, pb, a
@@ -43,7 +44,7 @@ func simulate(t testing.TB, fileA, fileB string) run {
 		a.Answer(v)
 		b.Answer(v)
 	}
-	t.Fatalf("no result after %d steps", maxSteps)
+	tb.Fatalf("no result after %d steps", maxSteps)
 	return r
 }
 
@@ -67,8 +68,8 @@ func windows(s *session.Session) []fingerprint.Fingerprint {
 
 func closestMatch(a, b []fingerprint.Fingerprint) (int, int) {
 	first := map[fingerprint.Fingerprint]int{}
-	for j := len(b) - 1; j >= 0; j-- {
-		first[b[j]] = j
+	for j, fp := range slices.Backward(b) {
+		first[fp] = j
 	}
 	bi, bj := -1, -1
 	for i, fp := range a {
