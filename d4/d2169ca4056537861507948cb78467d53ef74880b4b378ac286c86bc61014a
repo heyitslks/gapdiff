@@ -1,0 +1,20 @@
+.github/workflows/build.yml
+  s_a8de1e98ee57ce::t_f25a3c743a18d9 33,37,45,186,196
+  s_a8de1e98ee57ce::t_55740089270597 129,131-137,206,210-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4d2169ca4056537861507948cb78467d53ef74880b4b378ac286c86bc61014a",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
