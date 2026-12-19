@@ -1,0 +1,21 @@
+.claude/skills/verify-gapdiff/harness/go.mod
+  s_a8de1e98ee57ce::t_2b8b7a0f92c06c 26
+.claude/skills/verify-gapdiff/harness/go.sum
+  s_a8de1e98ee57ce::t_11a7d73eb0ffb8 37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de8fa2c00044774d52d8a8750710de142eb1793ef5a9110bad47ba46d7b2248b",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
