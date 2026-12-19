@@ -1,0 +1,32 @@
+internal/tui/tui_test.go
+  s_a8de1e98ee57ce::t_73e91578be3a73 8,19-21,25,33-34,115-117
+  s_a8de1e98ee57ce::t_85ba68267bb56c 48-56,178,193-194,212,231-234
+internal/session/exhaustive_test.go
+  s_a8de1e98ee57ce::t_99cf183f6b05df 287
+  s_a8de1e98ee57ce::t_93ea7c0b012728 526
+  s_a8de1e98ee57ce::t_f26259e2a960cf 52,56,79,83,117,120,134-135,141,150,153,158,170,193,204,210,225,229,234,241,244,247,252,284-286,512,517,531,547,549,560
+main_test.go
+  s_a8de1e98ee57ce::t_4e3cc601179f60 8,38-39
+internal/fingerprint/fingerprint_test.go
+  s_a8de1e98ee57ce::t_e671208f70e3b3 4,61
+internal/session/session_test.go
+  s_a8de1e98ee57ce::t_100ca0b08fbe20 9,120,122-123,205,219,251
+internal/session/simulator_test.go
+  s_a8de1e98ee57ce::t_061613b0c06785 4,20-21,28,47,71-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "63723c4fc272641386e92ebabc42698b29d9d8687d9c3a5f32432540532ed840",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
