@@ -1,0 +1,25 @@
+.claude/skills/verify-gapdiff/harness/go.mod
+  s_a8de1e98ee57ce::t_ef99d5a0c96ae2 3
+go.mod
+  s_a8de1e98ee57ce::t_ef99d5a0c96ae2 3
+.github/workflows/ci.yml
+  s_a8de1e98ee57ce::t_ef99d5a0c96ae2 25
+scripts/release.sh
+  s_a8de1e98ee57ce::t_ef99d5a0c96ae2 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "59775524ccd9455faf8455f346311c462eb5dd8a29af2e9b6a22327c6cb655fb",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
