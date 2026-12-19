@@ -59,7 +59,7 @@ One changed line takes 8 answers at line 1 and 28 answers at line 10,000 of a 10
 
 ## Install
 
-Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license and the word list notice.
+Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license, the word list notice and `THIRD_PARTY_NOTICES`, the licenses of the code from other projects in the binary.
 
 | Platform | Archive |
 | --- | --- |
