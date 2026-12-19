@@ -8,6 +8,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"io"
 	"os"
 	"os/exec"
@@ -88,6 +89,18 @@ func (t *term) screen() string {
 	return t.emu.String()
 }
 
+// read parses the screen text together with the colours of its cells.
+func (t *term) read() screen {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return parse(t.emu.String(), func(x, y int) (bg, fg color.Color) {
+		if c := t.emu.CellAt(x, y); c != nil {
+			return c.Style.Bg, c.Style.Fg
+		}
+		return nil, nil
+	})
+}
+
 func (t *term) press(k string) {
 	t.keys++
 	if _, err := t.pty.Write([]byte(k)); err != nil {
@@ -99,13 +112,11 @@ func (t *term) waitFor(what string, ok func(screen) bool) screen {
 	deadline := time.Now().Add(10 * time.Second)
 	last := ""
 	for time.Now().Before(deadline) {
-		raw := t.screen()
-		if raw == last {
-			if s := parse(raw); ok(s) {
-				return s
-			}
+		s := t.read()
+		if s.raw == last && ok(s) {
+			return s
 		}
-		last = raw
+		last = s.raw
 		time.Sleep(25 * time.Millisecond)
 	}
 	fail("%s: timed out waiting for %s. Screen:\n%s", t.name, what, t.screen())
@@ -114,16 +125,16 @@ func (t *term) waitFor(what string, ok func(screen) bool) screen {
 
 // quiet waits until the screen has not changed for 200ms or the process has
 // exited, whichever comes first.
-func (t *term) quiet() string {
+func (t *term) quiet() screen {
 	deadline := time.Now().Add(5 * time.Second)
-	last, same := t.screen(), 0
+	last, same := t.read(), 0
 	for time.Now().Before(deadline) && same < 8 {
 		time.Sleep(25 * time.Millisecond)
-		raw := t.screen()
-		if raw == last {
+		s := t.read()
+		if s.raw == last.raw {
 			same++
 		} else {
-			last, same = raw, 0
+			last, same = s, 0
 		}
 	}
 	return last
@@ -133,15 +144,24 @@ type screen struct {
 	raw         string
 	step        int
 	kind        string
-	fingerprint string
+	fingerprint string // the block's colour and three words, "" if it shows none
+	block       string // how the block's cells are painted, for the transcript
 	cursor      int
+	home        bool // the realign cursor is on the first line that differs
 }
 
 var (
-	stepRe   = regexp.MustCompile(`Step (\d+)`)
+	stepRe   = regexp.MustCompile(`Step (\d+)\s*$`)
 	cursorRe = regexp.MustCompile(`^▶\s+(\d+|\(end of file\))`)
 	gapRe    = regexp.MustCompile(`\s{3,}`)
-	colours  = map[string]bool{"RED": true, "ORANGE": true, "YELLOW": true, "GREEN": true, "CYAN": true, "BLUE": true, "PURPLE": true, "PINK": true}
+	// Three words in spaced capitals. File lines never match: they start
+	// with a gutter and a line number.
+	wordsRe = regexp.MustCompile(`^\s*[A-Z]( [A-Z])*(   [A-Z]( [A-Z])*){2}\s*$`)
+	// The eight fingerprint colours, named the way a person would say them.
+	colours = map[string]string{
+		"#E6194B": "RED", "#F58231": "ORANGE", "#FFE119": "YELLOW", "#3CB44B": "GREEN",
+		"#42D4F4": "CYAN", "#4363D8": "BLUE", "#911EB4": "PURPLE", "#F032E6": "PINK",
+	}
 )
 
 const endOfFile = 1 << 30
@@ -154,43 +174,87 @@ func unspace(s string) string {
 	return strings.Join(words, " ")
 }
 
-func parse(raw string) screen {
-	s := screen{raw: raw, cursor: -1}
-	if m := stepRe.FindStringSubmatch(raw); m != nil {
-		s.step, _ = strconv.Atoi(m[1])
-	}
-	lines := strings.Split(raw, "\n")
-	for i, l := range lines {
+func hex(c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("#%02X%02X%02X", r>>8, g>>8, b>>8)
+}
+
+// question names the round from the first line under the header that holds
+// text. File lines lower on the screen can start with the same words.
+func question(lines []string) string {
+	for _, l := range lines[1:] {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
 		switch {
 		case strings.HasPrefix(l, "Whole file, exact bytes"):
-			s.kind = "bytes"
+			return "bytes"
 		case strings.HasPrefix(l, "Every"):
-			s.kind = "rest"
+			return "rest"
 		case strings.HasPrefix(l, "Line"), strings.HasPrefix(l, "The lines after"), strings.HasPrefix(l, "The first lines"):
-			if s.kind == "" {
-				s.kind = "search"
-			}
+			return "search"
 		case strings.HasPrefix(l, "Move to where both files agree again"):
-			s.kind = "realign"
+			return "realign"
 		case strings.HasPrefix(l, "Result"):
-			s.kind = "done"
+			return "done"
 		}
+		return ""
+	}
+	return ""
+}
+
+func parse(raw string, cell func(x, y int) (bg, fg color.Color)) screen {
+	s := screen{raw: raw, cursor: -1}
+	lines := strings.Split(raw, "\n")
+	if m := stepRe.FindStringSubmatch(lines[0]); m != nil {
+		s.step, _ = strconv.Atoi(m[1])
+	}
+	s.kind = question(lines)
+	for y, l := range lines {
 		if m := cursorRe.FindStringSubmatch(l); m != nil {
 			s.cursor = endOfFile
 			if n, err := strconv.Atoi(m[1]); err == nil {
 				s.cursor = n
 			}
+			// Lines between the first differing line and the cursor carry ≠,
+			// so the cursor is home when the line above it does not.
+			s.home = y == 0 || !strings.HasPrefix(lines[y-1], "≠")
 		}
-		if colours[unspace(l)] && s.fingerprint == "" {
-			for _, next := range lines[i+1:] {
-				if strings.TrimSpace(next) != "" {
-					s.fingerprint = unspace(l) + " " + unspace(next)
-					break
-				}
-			}
+		if wordsRe.MatchString(l) && s.fingerprint == "" {
+			s.fingerprint, s.block = block(lines, y, cell)
 		}
 	}
 	return s
+}
+
+// block reads the fingerprint off the words on row y and the colour of the
+// cells behind them, and describes how the block is painted.
+func block(lines []string, y int, cell func(x, y int) (bg, fg color.Color)) (fingerprint, painted string) {
+	words := unspace(lines[y])
+	x := len(lines[y]) - len(strings.TrimLeft(lines[y], " "))
+	pad, _ := cell(0, y)
+	bg, fg := cell(x, y)
+	if pad == nil || bg == nil || fg == nil {
+		return "NO-COLOUR " + words, words + " has NO background colour"
+	}
+	name := colours[hex(bg)]
+	if name == "" {
+		name = hex(bg)
+	}
+	top, bottom := y, y
+	for top > 0 && same(cell, top-1, bg) {
+		top--
+	}
+	for bottom < len(lines)-1 && same(cell, bottom+1, bg) {
+		bottom++
+	}
+	return name + " " + words, fmt.Sprintf("%s on %s, rows %d to %d, column 0 background %s, text cell background %s, text %s",
+		words, name, top+1, bottom+1, hex(pad), hex(bg), hex(fg))
+}
+
+func same(cell func(x, y int) (bg, fg color.Color), y int, want color.Color) bool {
+	bg, _ := cell(0, y)
+	return bg != nil && hex(bg) == hex(want)
 }
 
 func both(a, b *term, k string) {
@@ -208,7 +272,7 @@ func settle(a, b *term, step int) (screen, screen) {
 func home(t *term) screen {
 	t.press("g")
 	return t.waitFor("cursor at start", func(s screen) bool {
-		return s.kind == "realign" && s.cursor >= 0 && s.fingerprint != "" && !strings.Contains(s.raw, "≠")
+		return s.kind == "realign" && s.cursor >= 0 && s.fingerprint != "" && s.home
 	})
 }
 
@@ -250,24 +314,8 @@ func writer(out string) func(name, s string) {
 }
 
 func blockColours(t *term, transcript *strings.Builder) {
-	for y, l := range strings.Split(t.screen(), "\n") {
-		if !colours[unspace(l)] {
-			continue
-		}
-		t.mu.Lock()
-		pad := t.emu.CellAt(0, y)
-		c := t.emu.CellAt(len(l)-len(strings.TrimLeft(l, " ")), y)
-		t.mu.Unlock()
-		if pad.Style.Bg == nil || c.Style.Bg == nil || c.Style.Fg == nil {
-			fmt.Fprintf(transcript, "%s block: %s has NO background colour\n", t.name, unspace(l))
-			return
-		}
-		pr, pg, pb, _ := pad.Style.Bg.RGBA()
-		r, g, bl, _ := c.Style.Bg.RGBA()
-		fr, fg, fb, _ := c.Style.Fg.RGBA()
-		fmt.Fprintf(transcript, "%s block: %s, column 0 background #%02X%02X%02X, text cell background #%02X%02X%02X, text #%02X%02X%02X\n",
-			t.name, unspace(l), pr>>8, pg>>8, pb>>8, r>>8, g>>8, bl>>8, fr>>8, fg>>8, fb>>8)
-		return
+	if s := t.read(); s.block != "" {
+		fmt.Fprintf(transcript, "%s block: %s\n", t.name, s.block)
 	}
 }
 
@@ -362,10 +410,9 @@ func keys(bin, file string, w, h int, out string, list []string) {
 	t := start("solo", bin, file, w, h)
 	var transcript strings.Builder
 	record := func(i int, label string) {
-		raw := t.quiet()
-		s := parse(raw)
+		s := t.quiet()
 		name := fmt.Sprintf("%02d-%s.txt", i, strings.NewReplacer("+", "", "?", "help", "/", "").Replace(label))
-		write(name, raw)
+		write(name, s.raw)
 		line := fmt.Sprintf("%-14s step %-3d %-8s %s", name, s.step, s.kind, s.fingerprint)
 		if s.cursor == endOfFile {
 			line += "  cursor at end of file"
@@ -375,6 +422,7 @@ func keys(bin, file string, w, h int, out string, list []string) {
 		fmt.Println(line)
 		fmt.Fprintln(&transcript, line)
 	}
+	t.waitFor("the first screen", func(s screen) bool { return s.step > 0 })
 	record(0, "start")
 	for i, k := range list {
 		if t.exited() {
