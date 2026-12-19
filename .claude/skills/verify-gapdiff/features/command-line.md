@@ -1,11 +1,12 @@
 # Command line
 
-`gapdiff <file>` takes exactly one file. `--help` and `--version` print and exit. A wrong argument prints a one-line reason to stderr and exits non-zero without starting the screen.
+`gapdiff <file>` takes exactly one file. `--help`, `--version` and `--licenses` print and exit. A wrong argument prints a one-line reason to stderr and exits non-zero without starting the screen.
 
 ## Sub-features
 
 - `cli-help` prints the usage to stdout and exits 0 for `-h` and `--help`.
 - `cli-version` prints `gapdiff <version>` and exits 0.
+- `cli-licenses` prints gapdiff's license, the word list notice and the third-party notices to stdout and exits 0.
 - `cli-arg-count` exits 2 with `gapdiff: give exactly one file` and the usage for zero or two arguments.
 - `cli-unknown-flag` exits 2 and names the flag.
 - `cli-missing-file` exits 1 with `gapdiff: "<path>": no such file`.
@@ -26,6 +27,7 @@ Preconditions:
 - **Capture pattern.** Run each case as `$G <args> >$E/cli/<id>.out 2>$E/cli/<id>.err; echo $? >$E/cli/<id>.code`. The three files are the proof.
 - **Help.** Run with `--help`, then with `-h`. Code `0`. Stdout starts with `Usage: gapdiff <file>`. Stderr is empty.
 - **Version.** Run with `--version`. Code `0`. Stdout is one line starting with `gapdiff `.
+- **Licenses.** Run with `--licenses`. Code `0`. Stderr is empty. Stdout has three parts, each a line of 80 `=`, a title, another line of 80 `=`, an empty line and then one file of the checkout, whole: `LICENSE` under `gapdiff, under the Apache License 2.0`, `internal/fingerprint/bip39_english.NOTICE` under `The BIP 39 English word list in gapdiff, under the MIT License`, and `THIRD_PARTY_NOTICES` under `The code from other projects in gapdiff`. An empty line separates the parts. `grep -c '^-\{80\}$'` gives the same count on stdout as on `THIRD_PARTY_NOTICES`, two lines per module license.
 - **No argument.** Run with no arguments. Code `2`. Stderr starts with `gapdiff: give exactly one file` and includes the usage. Stdout is empty.
 - **Two arguments.** Run with `a b`. Code `2` and the same stderr.
 - **Unknown flag.** Run with `--bogus`. Code `2`. Stderr contains `-bogus`.
