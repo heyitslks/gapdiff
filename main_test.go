@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,5 +51,18 @@ func TestRunWithoutStartingTheScreen(t *testing.T) {
 				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.stderr)
 			}
 		})
+	}
+}
+
+type brokenPipe struct{}
+
+func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+func TestFailedWriteToStdoutExitsOne(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"--version"}} {
+		var stderr bytes.Buffer
+		if code := run(args, brokenPipe{}, &stderr); code != 1 {
+			t.Errorf("%v with a broken stdout: exit code = %d, want 1", args, code)
+		}
 	}
 }
