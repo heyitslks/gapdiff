@@ -55,6 +55,9 @@ jobs:
           go mod tidy -diff
           (cd .claude/skills/verify-gapdiff/harness && go mod tidy -diff)
 
+      - name: THIRD_PARTY_NOTICES matches the modules in the binaries
+        run: go run ./scripts/notices -check
+
       - name: Downloaded modules match go.sum
         run: |
           go mod verify
