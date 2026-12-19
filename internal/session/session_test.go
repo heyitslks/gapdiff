@@ -197,7 +197,7 @@ func TestSearchThatReachesTheEndOnBothSidesFinishes(t *testing.T) {
 }
 
 func TestRandomEdits(t *testing.T) {
-	rng := rand.New(rand.NewPCG(1, 2))
+	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
 	steps, most := 0, 0
 	const cases = 2000
 	for c := range cases {

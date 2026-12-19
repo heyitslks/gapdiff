@@ -64,7 +64,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return 1
 	}
-	return say(stdout, final.(tui.Model).Result())
+	return say(stdout, final.(tui.Model).Result()) //nolint:forcetypeassert // tui.Model.Update only returns a tui.Model, so a panic here is a bug in tui.
 }
 
 // say writes what the user asked for to stdout. A failed write, such as to a
@@ -89,7 +89,7 @@ func load(path string) (text.Document, error) {
 	case !info.Mode().IsRegular():
 		return text.Document{}, fmt.Errorf("%q is not a regular file", path)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: reading the file named on the command line is the program's job.
 	if err != nil {
 		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
 	}
