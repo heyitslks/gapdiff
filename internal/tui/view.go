@@ -24,6 +24,7 @@ var (
 
 const compactBelow = 24
 
+// View draws the screen for the current prompt.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
