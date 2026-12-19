@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/heyitslks/gapdiff/compare/v0.1.1...v0.1.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **tui:** stop a panic on short terminals, found by new fuzz targets ([#9](https://github.com/heyitslks/gapdiff/issues/9)) ([a265ccd](https://github.com/heyitslks/gapdiff/commit/a265ccd2b3334ca93d85a76fe8e173d0a15ba9397d6ba0a0d60d628a01feefe3))
+
 ## [0.1.1](https://github.com/heyitslks/gapdiff/compare/v0.1.0...v0.1.1) (2026-12-19)
 
 
