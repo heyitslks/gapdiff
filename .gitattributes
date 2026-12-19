@@ -1,0 +1,4 @@
+# Check out every file byte for byte, with no line ending conversion. The
+# tests embed files and compare bytes, and a release must build the same
+# archives on Windows as on Linux and macOS.
+* -text
