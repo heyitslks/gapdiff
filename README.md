@@ -16,7 +16,7 @@ gapdiff asks a series of short questions about parts of the file. Each screen sh
 	gapdiff service.conf
 	```
 
-2. Read the colour and the three words on your screen to the other person.
+2. Read the three words on your screen to the other person. The colour behind them is a quick first check.
 3. If both screens show the same colour and words, both press `s`. If they differ, both press `d`.
 4. Repeat until both screens show the result.
 
