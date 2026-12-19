@@ -1,0 +1,29 @@
+scripts/notices/main_test.go
+  s_a8de1e98ee57ce::t_a2cfe67e7a1d35 22,31
+  s_a8de1e98ee57ce::t_355c2650cd67fd 1-21,23-30,32-108
+scripts/notices/main.go
+  s_a8de1e98ee57ce::t_37243e6af8be45 1-26,28-54,57-124,126-127,138-140,142-171,173-237,239-250,266-268,270-278
+  s_a8de1e98ee57ce::t_32f2609bd7640a 27,172
+  s_a8de1e98ee57ce::t_a2cfe67e7a1d35 55-56
+  s_a8de1e98ee57ce::t_e5de2c9968f705 125,128-137,141,252-265
+  s_a8de1e98ee57ce::t_e0e0bfadfe9966 238,251,269
+THIRD_PARTY_NOTICES
+  s_a8de1e98ee57ce::t_aadffddd502b3a 5-6
+  s_a8de1e98ee57ce::t_e5de2c9968f705 1-4,7-516
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "44554cb45e2db6784c4650a8e65d3518cbdb3c12bd815868fa6f15e8ef3efd9c",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
