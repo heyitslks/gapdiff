@@ -1,0 +1,25 @@
+.github/workflows/scorecard.yml
+  s_a8de1e98ee57ce::t_de78e459a55a91 1-52
+.github/workflows/dependency-review.yml
+  s_a8de1e98ee57ce::t_de78e459a55a91 1-23
+.github/workflows/codeql.yml
+  s_a8de1e98ee57ce::t_de78e459a55a91 1-55
+.github/dependabot.yml
+  s_a8de1e98ee57ce::t_de78e459a55a91 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52d9c9d6a012eb14db4a34deba29c387a5b795ba05902ff2f6f3b4de728ad3ba",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
