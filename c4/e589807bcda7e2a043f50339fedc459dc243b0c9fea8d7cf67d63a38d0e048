@@ -1,0 +1,33 @@
+scripts/verify-release.sh
+  s_a8de1e98ee57ce::t_fdd1f8d2936bd9 72-77
+  s_a8de1e98ee57ce::t_a02960c1cb7228 1-29,33-52,57,62-71,78-110
+  s_a8de1e98ee57ce::t_3a565e2f21cbad 30-32,53-56,58-61
+release-please-config.json
+  s_a8de1e98ee57ce::t_2c052102cb8d29 1-17
+.release-please-manifest.json
+  s_a8de1e98ee57ce::t_2c052102cb8d29 1
+.github/workflows/release.yml
+  s_a8de1e98ee57ce::t_2d12138656f9d1 44,60,69-76
+  s_a8de1e98ee57ce::t_de78e459a55a91 19-22
+  s_a8de1e98ee57ce::t_61b11276798945 1-18,23-43,45-59,61-68,77-85,91-136
+  s_a8de1e98ee57ce::t_108f3302387131 86-90
+.github/workflows/build.yml
+  s_a8de1e98ee57ce::t_e491779b02852f 178-179,184
+  s_a8de1e98ee57ce::t_237e34b8d9830d 1-177,180-183,185-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4e589807bcda7e2a043f50339fedc459dc243b0c9fea8d7cf67d63a38d0e048",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
