@@ -1,0 +1,20 @@
+.github/workflows/ci.yml
+  s_a8de1e98ee57ce::t_0c17c7208f7a1a 1-237,247-294
+  s_a8de1e98ee57ce::t_7237b19ab5cc29 238-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06f89a58822f76a90d2fab8ad2b3c4b25d52b6e46e2f0c3e9fa7b339458c715f",
+  "prompts": {},
+  "sessions": {
+    "s_a8de1e98ee57ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c4121a1-823d-4566-9fdd-09862508df98",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
