@@ -230,7 +230,7 @@ go run ./scripts/notices
 
 CI fails while the file is out of date, so a Dependabot update of a module fails until someone runs that command on its branch.
 
-To report a security problem, see [SECURITY.md](SECURITY.md).
+To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Limits
 
