@@ -30,9 +30,11 @@ jobs:
     permissions:
       contents: read # check out the tag
     outputs:
+      version: ${{ steps.tag.outputs.version }}
       sums: ${{ steps.build.outputs.sums }}
     steps:
       - name: Check the tag
+        id: tag
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -40,6 +42,7 @@ jobs:
             echo "::error::tag '$TAG' is not v<major>.<minor>.<patch>"
             exit 1
           fi
+          echo "version=${TAG#v}" >>"$GITHUB_OUTPUT"
 
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,16 +126,15 @@ jobs:
 
       - name: Write the SBOM of the six binaries
         env:
-          TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          version=${TAG#v}
-          mkdir -p "binaries/gapdiff_$version" sbom
-          for a in dist/*.tar.gz; do tar -xzf "$a" -C "binaries/gapdiff_$version"; done
-          for z in dist/*.zip; do unzip -q "$z" -d "binaries/gapdiff_$version"; done
-          syft scan "dir:binaries/gapdiff_$version" \
-            --source-name gapdiff --source-version "$version" \
-            -o "spdx-json=sbom/gapdiff_${version}_sbom.spdx.json"
-          jq -r '.spdxVersion' "sbom/gapdiff_${version}_sbom.spdx.json"
+          mkdir -p "binaries/gapdiff_$VERSION" sbom
+          for a in dist/*.tar.gz; do tar -xzf "$a" -C "binaries/gapdiff_$VERSION"; done
+          for z in dist/*.zip; do unzip -q "$z" -d "binaries/gapdiff_$VERSION"; done
+          syft scan "dir:binaries/gapdiff_$VERSION" \
+            --source-name gapdiff --source-version "$VERSION" \
+            -o "spdx-json=sbom/gapdiff_${VERSION}_sbom.spdx.json"
+          jq -r '.spdxVersion' "sbom/gapdiff_${VERSION}_sbom.spdx.json"
 
       - name: Upload the SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -181,7 +183,7 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/SHA256SUMS
-            sbom/gapdiff_*_sbom.spdx.json
+            sbom/gapdiff_${{ needs.build.outputs.version }}_sbom.spdx.json
 
       - name: Attest the SBOM
         id: sbom
@@ -191,7 +193,7 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/SHA256SUMS
-          sbom-path: sbom/gapdiff_*_sbom.spdx.json
+          sbom-path: sbom/gapdiff_${{ needs.build.outputs.version }}_sbom.spdx.json
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -201,14 +203,13 @@ jobs:
 
       - name: Collect the release assets
         env:
-          TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
           PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
           SBOM_BUNDLE: ${{ steps.sbom.outputs.bundle-path }}
         run: |
-          version=${TAG#v}
-          cp "$PROVENANCE" "dist/gapdiff_${version}_provenance.sigstore.json"
-          cp "$SBOM_BUNDLE" "dist/gapdiff_${version}_sbom.sigstore.json"
-          cp "sbom/gapdiff_${version}_sbom.spdx.json" dist/
+          cp "$PROVENANCE" "dist/gapdiff_${VERSION}_provenance.sigstore.json"
+          cp "$SBOM_BUNDLE" "dist/gapdiff_${VERSION}_sbom.sigstore.json"
+          cp "sbom/gapdiff_${VERSION}_sbom.spdx.json" dist/
           ls -l dist
 
       - name: Upload the release assets
