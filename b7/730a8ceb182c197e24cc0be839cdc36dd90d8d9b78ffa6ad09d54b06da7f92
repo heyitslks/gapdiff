@@ -1,0 +1,20 @@
+internal/session/session_test.go
+  s_a60e46a319e7e2::t_c0477c8198e83e 263,265,267
+  s_a60e46a319e7e2::t_1d5b776a4ec718 241-243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b7730a8ceb182c197e24cc0be839cdc36dd90d8d9b78ffa6ad09d54b06da7f92",
+  "prompts": {},
+  "sessions": {
+    "s_a60e46a319e7e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6b59a54-0ecd-4cdf-ae17-ded3a376b4ca",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
