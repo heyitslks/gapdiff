@@ -1,0 +1,19 @@
+internal/text/fuzz_test.go
+  s_a60e46a319e7e2::t_e18fdc52e4ff1e 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "39e57f119cf43021c42368020783c3556b2f3ed316e28685234b813b922ea5c3",
+  "prompts": {},
+  "sessions": {
+    "s_a60e46a319e7e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6b59a54-0ecd-4cdf-ae17-ded3a376b4ca",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
