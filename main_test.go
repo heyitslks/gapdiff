@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/heyitslks/gapdiff/internal/text"
 )
 
 func TestRunWithoutStartingTheScreen(t *testing.T) {
@@ -40,6 +43,10 @@ func TestRunWithoutStartingTheScreen(t *testing.T) {
 	// Windows still reads a file with mode 0, and root reads any file.
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		tests = append(tests, invocation{"unreadable file", []string{unreadable}, 1, "", `secret.txt": cannot read: permission denied`})
+	}
+	// Windows reports a path through a file as a path that does not exist.
+	if runtime.GOOS != "windows" {
+		tests = append(tests, invocation{"path through a file", []string{filepath.Join(unreadable, "x")}, 1, "", `x": not a directory`})
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,5 +102,23 @@ func TestLicensesPrintsEveryLicenseFileInTheArchive(t *testing.T) {
 	}
 	if rest != "" {
 		t.Errorf("stdout ends with %q after THIRD_PARTY_NOTICES, want nothing", rest)
+	}
+}
+
+func TestLoadReadsTheLinesAndFormatOfTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.txt")
+	if err := os.WriteFile(path, []byte("\xEF\xBB\xBFa\r\nb\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%q", doc.Lines); got != `["a" "b"]` {
+		t.Errorf("lines = %s, want [\"a\" \"b\"]", got)
+	}
+	want := text.Facts{LineEnding: text.Mixed, FinalNewline: true, BOM: true, Bytes: 8, Lines: 2}
+	if doc.Facts != want {
+		t.Errorf("facts = %+v, want %+v", doc.Facts, want)
 	}
 }
