@@ -199,6 +199,24 @@ func TestSearchThatReachesTheEndOnBothSidesFinishes(t *testing.T) {
 	}
 }
 
+// A mistaken d on a range past the end of both files narrows the search to a
+// range that still runs past the end, and s there finishes it.
+func TestBisectThatReachesTheEndOnBothSidesFinishes(t *testing.T) {
+	doc := text.Load([]byte(file(numbered(10))))
+	a, b := session.New(doc), session.New(doc)
+	for _, v := range []session.Verdict{session.Different, session.Different, session.Same, session.Different} {
+		a.Answer(v)
+		b.Answer(v)
+	}
+	if pa, pb := a.Prompt(), b.Prompt(); pa.Kind != session.Search || !pa.Cut || pa.Fingerprint != pb.Fingerprint {
+		t.Fatalf("got %+v and %+v, want the same search past the end of the file on both sides", pa, pb)
+	}
+	a.Answer(session.Same)
+	if got := a.Prompt(); got.Kind != session.Done || got.Outcome != session.FormatOnly {
+		t.Errorf("after a mistaken d on identical text, got %+v, want Done with FormatOnly", got)
+	}
+}
+
 func TestRandomEdits(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
 	steps, most := 0, 0

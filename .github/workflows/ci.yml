@@ -122,6 +122,11 @@ jobs:
           path: coverage.out
           retention-days: 14
 
+      - name: Require 90% statement coverage
+        # After the upload, so that the profile is there to read when this fails.
+        if: matrix.os == 'ubuntu-24.04'
+        run: scripts/coverage.sh coverage.out
+
       - name: Vet and build the verify harness
         # The harness drives gapdiff through a pseudo-terminal, which
         # creack/pty does not offer on Windows.

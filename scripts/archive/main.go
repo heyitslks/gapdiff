@@ -25,6 +25,7 @@ import (
 	"debug/buildinfo"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -55,17 +56,22 @@ type file struct {
 }
 
 func main() {
-	if len(os.Args) != 4 {
-		fmt.Fprintln(os.Stderr, "usage: go run ./scripts/archive <version> <bin-dir> <out-dir>")
-		os.Exit(2)
-	}
-	if err := run(strings.TrimPrefix(os.Args[1], "v"), os.Args[2], os.Args[3]); err != nil {
-		fmt.Fprintln(os.Stderr, "archive:", err)
-		os.Exit(1)
-	}
+	os.Exit(run(os.Args[1:], os.Stderr))
 }
 
-func run(version, binDir, outDir string) error {
+func run(args []string, stderr io.Writer) int {
+	if len(args) != 3 {
+		_, _ = fmt.Fprintln(stderr, "usage: go run ./scripts/archive <version> <bin-dir> <out-dir>")
+		return 2
+	}
+	if err := writeArchives(strings.TrimPrefix(args[0], "v"), args[1], args[2]); err != nil {
+		_, _ = fmt.Fprintln(stderr, "archive:", err)
+		return 1
+	}
+	return 0
+}
+
+func writeArchives(version, binDir, outDir string) (err error) {
 	targets, commit, err := load(version, os.DirFS(binDir), os.DirFS("."))
 	if err != nil {
 		return err
@@ -74,6 +80,9 @@ func run(version, binDir, outDir string) error {
 	if err != nil {
 		return err
 	}
+	// Close out on every return. Windows cannot remove a directory that
+	// is still open.
+	defer func() { err = errors.Join(err, out.Close()) }()
 	var sums strings.Builder
 	for _, t := range targets {
 		name, data, err := pack(t, commit)
@@ -85,7 +94,7 @@ func run(version, binDir, outDir string) error {
 		}
 		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(data), name)
 	}
-	return errors.Join(out.WriteFile("SHA256SUMS", []byte(sums.String()), 0o644), out.Close())
+	return out.WriteFile("SHA256SUMS", []byte(sums.String()), 0o644)
 }
 
 // load reads and checks every binary in bins, in name order, and returns

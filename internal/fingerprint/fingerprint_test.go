@@ -4,6 +4,8 @@
 package fingerprint_test
 
 import (
+	"fmt"
+	"math"
 	"strconv"
 	"testing"
 
@@ -91,4 +93,41 @@ func TestColoursHaveNamesAndRGB(t *testing.T) {
 	if len(hexes) != 8 {
 		t.Errorf("got %d distinct RGB values, want 8", len(hexes))
 	}
+}
+
+// Dark picks white or black words for each colour. Either way the words
+// keep a contrast of at least 4.5:1, the WCAG AA level for text.
+func TestTheWordsAreReadableOnEveryColour(t *testing.T) {
+	white, black := luminance(t, "#FFFFFF"), luminance(t, "#000000")
+	for _, c := range []fingerprint.Colour{
+		fingerprint.Red, fingerprint.Orange, fingerprint.Yellow, fingerprint.Green,
+		fingerprint.Cyan, fingerprint.Blue, fingerprint.Purple, fingerprint.Pink,
+	} {
+		words, name := black, "black"
+		if c.Dark() {
+			words, name = white, "white"
+		}
+		background := luminance(t, c.Hex())
+		ratio := (max(words, background) + 0.05) / (min(words, background) + 0.05)
+		if ratio < 4.5 {
+			t.Errorf("%s words on %s have a contrast of %.2f:1, want at least 4.5:1", name, c, ratio)
+		}
+	}
+}
+
+// luminance is the WCAG 2 relative luminance of a #RRGGBB colour.
+func luminance(t *testing.T, hex string) float64 {
+	t.Helper()
+	var r, g, b uint8
+	if _, err := fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b); err != nil {
+		t.Fatalf("colour %s: %v", hex, err)
+	}
+	linear := func(v uint8) float64 {
+		s := float64(v) / 255
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
 }

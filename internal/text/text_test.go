@@ -97,3 +97,17 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+// The format facts name the line ending a file uses.
+func TestLineEndingNames(t *testing.T) {
+	for raw, want := range map[string]string{
+		"a":        "none",
+		"a\nb":     "LF",
+		"a\r\nb":   "CRLF",
+		"a\r\nb\n": "mixed LF and CRLF",
+	} {
+		if got := text.Load([]byte(raw)).Facts.LineEnding.String(); got != want {
+			t.Errorf("line ending of %q is named %q, want %q", raw, got, want)
+		}
+	}
+}

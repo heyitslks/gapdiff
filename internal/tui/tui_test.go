@@ -223,10 +223,10 @@ func TestFormatOnlyShowsFacts(t *testing.T) {
 }
 
 func TestControlBytesInTheFileAreShownNotSent(t *testing.T) {
-	s := open(t, "\x1b[2J\x07\x00ok\t\x9b\xe2\x80\xae \n", 80, 24).press("d", "d", "d", "d", "d", "d")
-	s.contains(`^[[2J^G^@ok→   \x9B<U+202E>·`)
+	s := open(t, "\x1b[2J\x07\x00\x7fok\t\x9b\xe2\x80\xae \n", 80, 24).press("d", "d", "d", "d", "d", "d")
+	s.contains(`^[[2J^G^@^?ok→   \x9B<U+202E>·`)
 	raw := s.raw()
-	for _, bad := range []string{"\x1b[2J", "\x07", "\x00", "\x9b", "\u202e"} {
+	for _, bad := range []string{"\x1b[2J", "\x07", "\x00", "\x7f", "\x9b", "\u202e"} {
 		if strings.Contains(raw, bad) {
 			t.Errorf("screen sends %q to the terminal", bad)
 		}
@@ -269,6 +269,51 @@ func TestEveryRoundFitsSmallTerminals(t *testing.T) {
 			if size[1] >= 16 && !strings.Contains(s.text(), "q quit") {
 				t.Errorf("%s at %v hides the footer:\n%s", name, size, s.text())
 			}
+		}
+	}
+}
+
+func TestTheFirstScreenStartsNoCommand(t *testing.T) {
+	if cmd := tui.New("config.txt", text.Load([]byte("hello\n"))).Init(); cmd != nil {
+		t.Errorf("Init returned a command, want none")
+	}
+}
+
+func TestTheHeaderGivesTheSizeInBytesKilobytesOrMegabytes(t *testing.T) {
+	for size, want := range map[int]string{
+		6:         "1 line, 6 bytes",
+		1_500:     "1 line, 1.5 kB",
+		2_500_000: "1 line, 2.5 MB",
+	} {
+		s := open(t, strings.Repeat("x", size-1)+"\n", 80, 24)
+		s.contains("gapdiff  config.txt  " + want)
+	}
+}
+
+// Lines only the other side has, found after line 15, are named by the line
+// they follow.
+func TestExtraLinesOnTheOtherSideAreNamedByTheLineTheyFollow(t *testing.T) {
+	s := open(t, lines(30), 80, 24).press("d", "d", "s", "d", "s", "s", "s")
+	s.contains("Move to where both files agree again", "▶ 16  line")
+	s.press("s").contains("Everything from line 16 on")
+	s.press("s").contains("› 1  After line 15, the other side has extra lines")
+	if r := s.result(); r != "config.txt: differs in 1 place\n  After line 15, the other side has extra lines\n" {
+		t.Errorf("result = %q", r)
+	}
+}
+
+func TestQAndCtrlCQuit(t *testing.T) {
+	for name, key := range map[string]tea.KeyPressMsg{
+		"q":      {Text: "q", Code: 'q'},
+		"ctrl+c": {Code: 'c', Mod: tea.ModCtrl},
+	} {
+		_, cmd := tui.New("config.txt", text.Load([]byte("hello\n"))).Update(key)
+		if cmd == nil {
+			t.Errorf("%s returned no command, want quit", name)
+			continue
+		}
+		if msg, ok := cmd().(tea.QuitMsg); !ok {
+			t.Errorf("%s returned a command that sends %T, want tea.QuitMsg", name, msg)
 		}
 	}
 }
