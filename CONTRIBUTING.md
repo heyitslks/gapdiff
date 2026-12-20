@@ -26,7 +26,7 @@ Every change reaches `main` through a pull request on GitHub. For a change large
 
 A pull request is merged only when it meets all of these requirements:
 
-- **Tests.** A new feature comes with tests of that feature. A bug fix comes with a test that fails without the fix. The tests go in the `_test.go` file next to the code and run with `go test ./...`.
+- **Tests.** A new feature comes with tests of that feature. A bug fix comes with a test that fails without the fix. The tests go in the `_test.go` file next to the code and run with `go test ./...`. The tests cover at least 90% of the statements, and `scripts/coverage.sh` fails below that.
 - **Format and lint.** `gofmt` changes nothing, and golangci-lint reports nothing with [.golangci.yml](.golangci.yml). Fix a finding. If a finding is wrong, silence it at its line with `//nolint:<linter> // <reason>`.
 - **No network.** gapdiff never opens a connection. The build fails if the binary links code from Go's `net` package.
 - **Current license notices.** If you add, remove, or update a Go module, run `go run ./scripts/notices` and commit `THIRD_PARTY_NOTICES`.
@@ -47,6 +47,7 @@ scripts/check.sh
 ```sh
 golangci-lint run                       # the linters, with the version in .github/workflows/ci.yml
 go test -race -shuffle=on ./...         # the tests, with the race detector
+scripts/coverage.sh                     # the tests, with the 90% statement coverage minimum
 scripts/fuzz.sh 30s                     # every fuzz target, for 30 seconds each
 ```
 
