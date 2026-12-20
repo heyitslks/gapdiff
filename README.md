@@ -105,6 +105,8 @@ The build runs in a reusable workflow, apart from the workflow that starts it an
 
 The examples use version 0.1.0 on Linux. Change the file names for your version and platform.
 
+A provenance check of one archive proves which workflow built it, not which version it is. An older release, renamed to the file names of a newer one, passes the check. After you unpack the archive, run `gapdiff --version` and check that it prints the version you meant to install, such as `gapdiff v0.1.0`.
+
 ### With network
 
 With the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`:
@@ -184,6 +186,8 @@ grep -F '"https://fulcio.sigstore.dev"' trusted_root.jsonl > sigstore_root.json
 ```
 
 On macOS, use `shasum -a 256` for `sha256sum`. On Windows, compare the output of `Get-FileHash gapdiff_0.1.0_windows_amd64.zip` in PowerShell with the line for that file in `SHA256SUMS`.
+
+cosign matches the repository by its name only, and so does the `gh` command under [With network](#with-network). Only the `gh` commands that check [the numeric repository ID](#on-an-airgapped-machine), or `scripts/verify-release.sh`, rule out a later repository with the same name.
 
 ### Every file at once
 
