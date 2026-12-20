@@ -68,6 +68,10 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
+// programOptions are added to the options run starts the screen with. Tests
+// set them to run the screen without a terminal.
+var programOptions []tea.ProgramOption
+
 func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("gapdiff", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -96,7 +100,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return 1
 	}
-	final, err := tea.NewProgram(tui.New(filepath.Base(path), doc)).Run()
+	// Bubble Tea writes a trace to the file TEA_TRACE names, and a panic log
+	// when TEA_DEBUG is true. No option turns either off, and gapdiff writes
+	// no file.
+	_ = os.Unsetenv("TEA_TRACE")
+	_ = os.Unsetenv("TEA_DEBUG")
+	final, err := tea.NewProgram(tui.New(filepath.Base(path), doc), programOptions...).Run()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return 1
