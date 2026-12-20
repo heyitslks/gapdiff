@@ -89,6 +89,14 @@ Download the archive for your platform from the [releases page](https://github.c
 
 Use the same gapdiff version on both machines.
 
+If you have Go 1.27 or later, you can build and install a release from source. Go checks the source against its public checksum database.
+
+```sh
+go install github.com/heyitslks/gapdiff@latest
+```
+
+To uninstall gapdiff, delete the binary. gapdiff creates no other file.
+
 ## Verify a release
 
 GitHub Actions builds every release from its tag, in [build.yml](.github/workflows/build.yml), and signs what it builds with [Sigstore](https://www.sigstore.dev/). A signature names the workflow that made it and is recorded in Sigstore's public transparency log. There is no long-lived signing key that could leak. Each release has these files next to the archives:
@@ -231,6 +239,16 @@ go run ./scripts/notices
 CI fails while the file is out of date, so a Dependabot update of a module fails until someone runs that command on its branch.
 
 To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## Project
+
+| Document | What it says |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The parts of gapdiff and the comparison protocol. |
+| [docs/ASSURANCE.md](docs/ASSURANCE.md) | What you can expect in terms of security, and why. |
+| [ROADMAP.md](ROADMAP.md) | What gapdiff will and will not do. |
+| [GOVERNANCE.md](GOVERNANCE.md) | Who decides, and what happens if the maintainer stops. |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | How people in the project treat each other. |
 
 ## Limits
 
