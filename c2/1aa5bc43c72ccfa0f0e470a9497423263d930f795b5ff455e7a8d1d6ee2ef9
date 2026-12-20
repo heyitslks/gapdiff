@@ -1,0 +1,30 @@
+main.go
+  s_9ce584214110d0::t_903dc6e79f5eb0 106-110
+  s_9ce584214110d0::t_198a60ee3f3f27 111
+  s_9ce584214110d0::t_be68e5eca0d261 71-74
+  s_9ce584214110d0::t_626c01e5156350 25
+  s_9ce584214110d0::t_d0a3544024ced6 86-89
+  s_9ce584214110d0::t_94a064b2269f86 77
+  s_9ce584214110d0::t_3663e5f81dae0a 36
+  s_9ce584214110d0::t_bb7e914400c4a2 15
+main_review_test.go
+  s_9ce584214110d0::t_c3e0b0bd368789 1-43,90-96,98-133
+  s_9ce584214110d0::t_6197f41b6d13c0 44-89
+  s_9ce584214110d0::t_be7e392eff4adb 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c21aa5bc43c72ccfa0f0e470a9497423263d930f795b5ff455e7a8d1d6ee2ef9",
+  "prompts": {},
+  "sessions": {
+    "s_9ce584214110d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdd70ced-c3b5-4a47-9ed8-537eb386fa29",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
