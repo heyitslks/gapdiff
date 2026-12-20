@@ -154,15 +154,17 @@ gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
 
 ### With cosign
 
-[cosign](https://github.com/sigstore/cosign) v3 checks the signature of `SHA256SUMS`, and `SHA256SUMS` then checks the archives:
+[cosign](https://github.com/sigstore/cosign) v3 checks the signature of `SHA256SUMS`, and `SHA256SUMS` then checks the archive:
 
 ```sh
 cosign verify-blob SHA256SUMS \
   --bundle SHA256SUMS.sigstore.json \
   --certificate-identity https://github.com/heyitslks/gapdiff/.github/workflows/build.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-sha256sum -c --ignore-missing SHA256SUMS
+grep -qxF "$(sha256sum gapdiff_0.1.0_linux_amd64.tar.gz)" SHA256SUMS && echo OK
 ```
+
+The last command prints `OK` only if `SHA256SUMS` lists the archive under its file name with its checksum. It prints nothing if the archive differs, or if `SHA256SUMS` does not list it.
 
 cosign can check the provenance of one archive as well:
 
