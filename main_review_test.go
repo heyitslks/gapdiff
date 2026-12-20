@@ -7,9 +7,12 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -84,6 +87,74 @@ func TestFileNamedLikeAnOptionIsComparedAfterDoubleDash(t *testing.T) {
 	}
 	if want := "--version: identical on both machines\n"; stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+}
+
+// load checks the file it opened, not the path, so a path that becomes a
+// FIFO after the check cannot block the read. Here the path flips between
+// a regular file and a FIFO while load runs.
+func TestLoadDoesNotBlockWhenThePathBecomesAFIFO(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no FIFO in the file system")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "reg"), []byte("a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mkfifo := exec.CommandContext(t.Context(), "mkfifo", filepath.Join(dir, "fifo")) //nolint:gosec // G204: the test names the command and its argument.
+	if out, err := mkfifo.CombinedOutput(); err != nil {
+		t.Skipf("mkfifo: %v %s", err, out)
+	}
+	path := filepath.Join(dir, "path")
+	if err := os.Symlink("reg", path); err != nil {
+		t.Fatal(err)
+	}
+
+	stop := make(chan struct{})
+	swapErr := make(chan error, 1)
+	go func() {
+		tmp := filepath.Join(dir, "path.tmp")
+		for {
+			for _, target := range []string{"fifo", "reg"} {
+				select {
+				case <-stop:
+					swapErr <- nil
+					return
+				default:
+				}
+				if err := os.Symlink(target, tmp); err != nil {
+					swapErr <- err
+					return
+				}
+				if err := os.Rename(tmp, path); err != nil {
+					swapErr <- err
+					return
+				}
+			}
+		}
+	}()
+
+	loadErr := make(chan error, 1)
+	go func() {
+		for range 3000 {
+			if _, err := load(path); err != nil && !strings.Contains(err.Error(), "is not a regular file") {
+				loadErr <- err
+				return
+			}
+		}
+		loadErr <- nil
+	}()
+	select {
+	case err := <-loadErr:
+		if err != nil {
+			t.Errorf("load: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Error("load blocked: it read the path again after the path became a FIFO")
+	}
+	close(stop)
+	if err := <-swapErr; err != nil {
+		t.Fatal(err)
 	}
 }
 

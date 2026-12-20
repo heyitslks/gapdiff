@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"errors"
 	"flag"
@@ -17,6 +18,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -129,11 +131,23 @@ func say(stdout io.Writer, s string) int {
 	return 0
 }
 
+// load opens path once and checks the file it opened, so the path cannot
+// change between the check and the read. O_NONBLOCK keeps the open from
+// waiting for a writer when path is a FIFO. Windows ignores the flag, and
+// opening a named pipe there does not wait.
 func load(path string) (text.Document, error) {
-	info, err := os.Stat(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: reading the file named on the command line is the program's job.
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return text.Document{}, fmt.Errorf("%q: no such file", path)
+	case errors.Is(err, fs.ErrPermission):
+		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
+	case err != nil:
+		return text.Document{}, fmt.Errorf("%q: %w", path, errors.Unwrap(err))
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	switch {
 	case err != nil:
 		return text.Document{}, fmt.Errorf("%q: %w", path, errors.Unwrap(err))
 	case info.IsDir():
@@ -141,11 +155,12 @@ func load(path string) (text.Document, error) {
 	case !info.Mode().IsRegular():
 		return text.Document{}, fmt.Errorf("%q is not a regular file", path)
 	}
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: reading the file named on the command line is the program's job.
-	if err != nil {
+	// Sized from Stat, as os.ReadFile does, so a large file needs one buffer.
+	raw := bytes.NewBuffer(make([]byte, 0, info.Size()+bytes.MinRead))
+	if _, err = raw.ReadFrom(f); err != nil {
 		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
 	}
-	return text.Load(raw), nil
+	return text.Load(raw.Bytes()), nil
 }
 
 func version() string {
