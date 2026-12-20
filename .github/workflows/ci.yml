@@ -327,10 +327,32 @@ jobs:
           advanced-security: false
           annotations: true
 
+  dco:
+    name: Every commit is signed off
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # Only a pull request has a range of commits to check, and the job
+      # still runs on the other events so that the CI job can require it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Every commit carries its author's Signed-off-by line
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: scripts/dco.sh "$BASE" "$HEAD"
+
   ci:
     name: CI
     if: always()
-    needs: [lint, test, protocol, fuzz, drive, build, reproducible, workflows]
+    needs: [lint, test, protocol, fuzz, drive, build, reproducible, workflows, dco]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

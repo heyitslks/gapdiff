@@ -1,6 +1,6 @@
 {
-  "dco_status": "Unmet",
-  "dco_justification": "A contribution is submitted under section 5 of the Apache License 2.0, as https://github.com/heyitslks/gapdiff/blob/main/CONTRIBUTING.md#license states. The project does not ask for a DCO sign-off or a CLA.",
+  "dco_status": "Met",
+  "dco_justification": "Every commit of a pull request carries its author's Signed-off-by line for the Developer Certificate of Origin, and scripts/dco.sh fails CI without it: https://github.com/heyitslks/gapdiff/blob/main/CONTRIBUTING.md#requirements-for-a-change",
   "governance_status": "Met",
   "governance_justification": "One maintainer makes every final decision, in public in the issue or pull request: https://github.com/heyitslks/gapdiff/blob/main/GOVERNANCE.md",
   "code_of_conduct_status": "Met",

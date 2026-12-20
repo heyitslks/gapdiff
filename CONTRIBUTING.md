@@ -38,6 +38,7 @@ A pull request is merged only when it meets all of these requirements:
 - **Current license notices.** If you add, remove, or update a Go module, run `go run ./scripts/notices` and commit `THIRD_PARTY_NOTICES`.
 - **Copyright and license lines.** Every `.go`, `.sh` and `.yml` file and every script starts with the lines `Copyright the gapdiff contributors.` and `SPDX-License-Identifier: Apache-2.0`. `scripts/headers.sh -fix` adds them to a new file.
 - **Pull request title.** The title is a [conventional commit](https://www.conventionalcommits.org/), such as `fix(tui): keep the cursor on the screen`. See [Pull request titles](#pull-request-titles).
+- **Sign-off.** Every commit ends with the line `Signed-off-by: Your Name <your@email>`, with the name and email of the commit's author. With that line you certify the [Developer Certificate of Origin](https://developercertificate.org/), which says that you have the right to send the change under the project's license. `git commit -s` adds the line, and `git rebase --signoff main` adds it to commits you already made. `scripts/dco.sh` checks it in CI.
 - **Signed commits.** `main` accepts only signed commits. See GitHub's guide to [commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification).
 - **Green CI.** Every job of the CI workflow and the CodeQL scan pass.
 
