@@ -1,3 +1,6 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # golangci-lint v2. CI runs the version pinned in .github/workflows/ci.yml.
 # Nothing is excluded by path or by text. A finding is fixed, or silenced at
 # its line with //nolint:<linter> // <reason>.

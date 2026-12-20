@@ -1,3 +1,6 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Test, lint and build every push to main and every pull request. The last
 # job, CI, passes only if every other job passed, so it is the one check a
 # branch rule needs to require.
@@ -72,6 +75,9 @@ jobs:
         run: |
           shellcheck --version
           shellcheck scripts/*.sh .claude/skills/verify-gapdiff/verify .claude/skills/prove-session/prove
+
+      - name: Every source file has the copyright and license lines
+        run: scripts/headers.sh
 
   test:
     name: Test on ${{ matrix.os }}

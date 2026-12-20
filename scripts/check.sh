@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -15,6 +18,9 @@ go vet ./...
 
 echo "go test"
 go test ./...
+
+echo "copyright and license lines"
+scripts/headers.sh
 
 echo "THIRD_PARTY_NOTICES is current"
 go run ./scripts/notices -check

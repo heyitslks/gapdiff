@@ -1,3 +1,6 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Fail a pull request that adds a dependency with a known vulnerability.
 name: Dependency review
 

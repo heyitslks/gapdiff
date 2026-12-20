@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Package fingerprint turns a file, or a range of its lines, into a colour
 // and three words that two people can compare by reading them out.
 package fingerprint

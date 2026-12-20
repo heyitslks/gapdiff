@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Build gapdiff for one platform with the release settings.
 #
 #   scripts/build.sh <goos> <goarch> <dir>

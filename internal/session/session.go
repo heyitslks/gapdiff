@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Package session holds one side of a comparison: the round it is in, the
 // places found so far, and the steps that undo goes back through.
 package session

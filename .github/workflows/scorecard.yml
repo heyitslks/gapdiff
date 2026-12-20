@@ -1,3 +1,6 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # OpenSSF Scorecard. It publishes its results to api.scorecard.dev, which
 # only accepts them from a workflow without top-level env or defaults, whose
 # analysis job uses only the actions below.

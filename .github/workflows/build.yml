@@ -1,3 +1,6 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Build, attest and sign the release archives for one tag. release.yml calls
 # it after release-please has created the tag and a draft release.
 #

@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Command harness drives real gapdiff processes in pseudo-terminals. It reads
 // only what a person would see on the screen and types only keys a person
 // could type.
