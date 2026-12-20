@@ -6,13 +6,22 @@ Report it privately through GitHub: on the [Security tab](https://github.com/hey
 
 Say what an attacker can do, and include the gapdiff version (`gapdiff --version`), your platform, and the steps or file that show the problem.
 
-The conversation about the report happens in its private advisory. A confirmed problem is fixed in a new release and published as a GitHub security advisory.
+## What happens to a report
+
+1. The maintainer answers in the private advisory within 14 days, and says whether the report is confirmed.
+2. The maintainer and the reporter work on the fix in the private advisory. A fix comes with a test that fails without it.
+3. The fix is released as a new version. The release notes name the fix.
+4. The maintainer publishes the advisory after the release. The advisory credits the reporter by name, unless the reporter asks to stay anonymous.
+
+If a report is not a vulnerability under the scope below, the maintainer says why, and the reporter can open a public issue.
 
 ## Supported versions
 
 Only the latest release gets fixes. gapdiff is one binary with no configuration, so upgrading means replacing the binary on both machines.
 
 ## Scope
+
+[The security assurance case](docs/ASSURANCE.md) states what you can and cannot expect from gapdiff, the threat model, and why gapdiff meets its requirements.
 
 gapdiff reads one file and never opens a network connection. These count as vulnerabilities:
 

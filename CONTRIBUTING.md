@@ -1,5 +1,7 @@
 # Contribute to gapdiff
 
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). [GOVERNANCE.md](GOVERNANCE.md) says who decides, and [ROADMAP.md](ROADMAP.md) says what gapdiff will and will not do.
+
 ## Report a bug or ask for a feature
 
 Open an issue in the [issue tracker](https://github.com/heyitslks/gapdiff/issues). Write in English.
@@ -12,6 +14,10 @@ For a bug, include these facts:
 - The two files, or two small files that show the same problem, if you can share them.
 
 Do not report a security problem in a public issue. Follow [SECURITY.md](SECURITY.md).
+
+## Find a first task
+
+Issues with the label [good first issue](https://github.com/heyitslks/gapdiff/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small and need no knowledge of the comparison protocol. Comment on the issue before you start, so that two people do not do the same work.
 
 ## Send a change
 
@@ -34,6 +40,31 @@ A pull request is merged only when it meets all of these requirements:
 - **Pull request title.** The title is a [conventional commit](https://www.conventionalcommits.org/), such as `fix(tui): keep the cursor on the screen`. See [Pull request titles](#pull-request-titles).
 - **Signed commits.** `main` accepts only signed commits. See GitHub's guide to [commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification).
 - **Green CI.** Every job of the CI workflow and the CodeQL scan pass.
+
+### Coding standards
+
+Go code follows [Effective Go](https://go.dev/doc/effective_go) and the [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments). `gofumpt` and `goimports` set the format, and the linters in [.golangci.yml](.golangci.yml) enforce the rest. Shell scripts are POSIX `sh` and pass [ShellCheck](https://www.shellcheck.net/). Workflows pass actionlint and zizmor, and pin every action to a commit. CI runs all of these tools.
+
+Documentation is written for a reader who is new to the project: short sentences, one name for each thing, and commands that can be copied.
+
+### How a change is reviewed
+
+The maintainer reviews every pull request. No change reaches `main` without a pull request, and the maintainer's own changes go through the same checks.
+
+The review checks these points:
+
+- The change fits the [roadmap](ROADMAP.md) and does one thing.
+- The change meets every requirement in the list above.
+- The tests fail without the change and describe what a user sees, not how the code is built.
+- A change to the comparison protocol keeps the properties in the [prove-session guide](.claude/skills/prove-session/SKILL.md), and the guide still describes the code.
+- A change to what reaches the terminal keeps every byte of the file behind `visible` in `internal/tui/visible.go`.
+- A new dependency is needed, is maintained, has a license that Apache 2.0 can include, and does not link Go's `net` package.
+- A change to a workflow keeps every action pinned and adds no permission that the job does not need.
+- The documentation is still true.
+
+The maintainer answers with comments on the pull request. A pull request is merged when every comment is resolved and CI is green. A pull request that the maintainer declines gets the reason in a comment.
+
+gapdiff has one maintainer, so the maintainer's own changes get no review by a second person. [GOVERNANCE.md](GOVERNANCE.md) describes how that can change.
 
 ### Run the checks
 
