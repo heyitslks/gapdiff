@@ -1,0 +1,103 @@
+scripts/headers.sh
+  s_9ce584214110d0::t_6124cf7115b406 1-67
+.claude/skills/prove-session/confirmed
+  s_9ce584214110d0::t_53e3449709bde7 1-3
+.claude/skills/prove-session/mutants.go
+  s_9ce584214110d0::t_c974a6f69d0a82 1-3
+.claude/skills/prove-session/prove
+  s_9ce584214110d0::t_6df96211e5e613 2-4
+.claude/skills/verify-gapdiff/harness/main.go
+  s_9ce584214110d0::t_495a05abe536da 1-3
+.claude/skills/verify-gapdiff/verify
+  s_9ce584214110d0::t_e686e404e9175f 2-4
+.github/dependabot.yml
+  s_9ce584214110d0::t_b33caf0a8c916d 1-3
+.github/workflows/build.yml
+  s_9ce584214110d0::t_d997f1e056ee65 1-3
+.github/workflows/ci.yml
+  s_9ce584214110d0::t_8625105bb5bb71 1-3,79-81
+.github/workflows/codeql.yml
+  s_9ce584214110d0::t_5d5e6733793274 1-3
+.github/workflows/dependency-review.yml
+  s_9ce584214110d0::t_1fca57caddb022 1-3
+.github/workflows/release.yml
+  s_9ce584214110d0::t_567702503fb9bb 1-3
+.github/workflows/scorecard.yml
+  s_9ce584214110d0::t_32f7d756f740e1 1-3
+.golangci.yml
+  s_9ce584214110d0::t_d8c10cec9ccf56 1-3
+CONTRIBUTING.md
+  s_9ce584214110d0::t_49b98ab555abb2 33,46
+README.md
+  s_9ce584214110d0::t_cd984852f684ed 223
+internal/fingerprint/fingerprint.go
+  s_9ce584214110d0::t_384a8390969dbb 1-3
+internal/fingerprint/fingerprint_test.go
+  s_9ce584214110d0::t_19a126c40c6fad 1-3
+internal/fingerprint/wordlist_test.go
+  s_9ce584214110d0::t_5af839cdd1557a 1-3
+internal/session/exhaustive_test.go
+  s_9ce584214110d0::t_afc717ff96c8f7 1-3
+internal/session/fuzz_test.go
+  s_9ce584214110d0::t_3bbb6b680716e7 1-3
+internal/session/session.go
+  s_9ce584214110d0::t_27bcb3b3bcb87c 1-3
+internal/session/session_test.go
+  s_9ce584214110d0::t_a194c0eee45e01 1-3
+internal/session/simulator_test.go
+  s_9ce584214110d0::t_ad8d952602e34c 1-3
+internal/text/fuzz_test.go
+  s_9ce584214110d0::t_4847a6c9e344a1 1-3
+internal/text/text.go
+  s_9ce584214110d0::t_e11542a7cd1e83 1-3
+internal/text/text_test.go
+  s_9ce584214110d0::t_690c0808210729 1-3
+internal/tui/fuzz_test.go
+  s_9ce584214110d0::t_8b94e03dd20035 1-3
+internal/tui/model.go
+  s_9ce584214110d0::t_efb23e50b892dd 1-3
+internal/tui/tui_test.go
+  s_9ce584214110d0::t_e68d37198ca140 1-3
+internal/tui/view.go
+  s_9ce584214110d0::t_de2d1e26587b2e 1-3
+internal/tui/visible.go
+  s_9ce584214110d0::t_2185af1c2112ed 1-3
+main.go
+  s_9ce584214110d0::t_603a14f9884364 1-3
+main_test.go
+  s_9ce584214110d0::t_f68769efc1da13 1-3
+scripts/archive/main.go
+  s_9ce584214110d0::t_cc2a5f20157426 1-3
+scripts/archive/main_test.go
+  s_9ce584214110d0::t_348f02a9d4986d 1-3
+scripts/build.sh
+  s_9ce584214110d0::t_70ad81d254b760 2-4
+scripts/check.sh
+  s_9ce584214110d0::t_acd97342ce18ea 2-4,22-24
+scripts/fuzz.sh
+  s_9ce584214110d0::t_05f2b22fe15936 2-4
+scripts/notices/main.go
+  s_9ce584214110d0::t_59009f05c9761e 1-3
+scripts/notices/main_test.go
+  s_9ce584214110d0::t_f1e2ac4050ccad 1-3
+scripts/release.sh
+  s_9ce584214110d0::t_89cf4b882c494b 2-4
+scripts/verify-release.sh
+  s_9ce584214110d0::t_b973fb0b098e5f 2-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efe359852fb4a73fde0aed4865e3b0ccf76449a975509a49cf0376eea638c3bf",
+  "prompts": {},
+  "sessions": {
+    "s_9ce584214110d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdd70ced-c3b5-4a47-9ed8-537eb386fa29",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
