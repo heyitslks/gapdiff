@@ -68,7 +68,7 @@ func run(args []string, stderr io.Writer) int {
 	return 0
 }
 
-func writeArchives(version, binDir, outDir string) error {
+func writeArchives(version, binDir, outDir string) (err error) {
 	targets, commit, err := load(version, os.DirFS(binDir), os.DirFS("."))
 	if err != nil {
 		return err
@@ -77,6 +77,9 @@ func writeArchives(version, binDir, outDir string) error {
 	if err != nil {
 		return err
 	}
+	// Close out on every return. Windows cannot remove a directory that
+	// is still open.
+	defer func() { err = errors.Join(err, out.Close()) }()
 	var sums strings.Builder
 	for _, t := range targets {
 		name, data, err := pack(t, commit)
@@ -88,7 +91,7 @@ func writeArchives(version, binDir, outDir string) error {
 		}
 		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(data), name)
 	}
-	return errors.Join(out.WriteFile("SHA256SUMS", []byte(sums.String()), 0o644), out.Close())
+	return out.WriteFile("SHA256SUMS", []byte(sums.String()), 0o644)
 }
 
 // load reads and checks every binary in bins, in name order, and returns
