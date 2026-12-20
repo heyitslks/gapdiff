@@ -82,7 +82,7 @@ These are the principles of Saltzer and Schroeder.
 | Fail-safe defaults | The first verdict is "differs" unless the fingerprint of all bytes matched. An argument that is not a regular file is refused. A key that is not in the list does nothing. |
 | Complete mediation | Every byte that reaches the terminal from the file passes through `visible`. No other path from the file to the screen exists. |
 | Open design | The protocol, the hash input and the word list are public. Nothing depends on a secret. |
-| Separation of privilege | A change needs a pull request, CI and CodeQL. A release needs the merge of the release pull request and the release workflow. The build job has no permission to sign, and the job that signs runs no code from the repository. |
+| Separation of privilege | The ruleset requires a pull request and a CodeQL scan for a change, and the maintainer merges only on green CI. A release needs the merge of the release pull request and the release workflow. The build job has no permission to sign, and the job that signs runs no code from the repository. |
 | Least privilege | gapdiff needs read access to one file and a terminal. Every workflow starts with no permissions, and each job gets only the permissions that it names. |
 | Least common mechanism | The two runs share nothing. A run shares no state with other processes or other runs. |
 | Psychological acceptability | One key per step, the same key on both sides. Colour is never the only signal, because the three words carry all 33 remaining bits and the colour 3. |
@@ -122,7 +122,7 @@ These are the principles of Saltzer and Schroeder.
 
 Gold asks for a security review that considers the security requirements and the security boundary. This is the record of the review of 2026-12-20, at commit `1e4a5d1`, the code of release 0.1.2.
 
-**Who and how.** Claude, an AI model, did the review at the maintainer's request, in a session separate from the one that wrote this page. It read `main.go`, the four `internal` packages, the build and release scripts and workflows, and the verification steps in the README. It ran each claim against the built binary in a pseudo-terminal, or against the files of releases 0.1.0 and 0.1.2. The maintainer read the findings before this record was merged.
+**Who and how.** Claude, an AI model, did the review at the maintainer's request, in a session separate from the one that wrote this page. It read `main.go`, the four `internal` packages, the build and release scripts and workflows, and the verification steps in the README. It confirmed findings 1 to 4, 6 and 7 by running the built binary in a pseudo-terminal or the files of releases 0.1.0 and 0.1.2. Findings 5, 8 and 9 come from reading the code and the documentation. The maintainer read the findings before this record was merged.
 
 **Result.** The review found no case where both people press the right keys and gapdiff reports different files as identical, or lists a wrong place. It found nine problems.
 

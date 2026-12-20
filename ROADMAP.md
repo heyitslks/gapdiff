@@ -18,7 +18,7 @@ This page says what gapdiff intends to do and not to do until the end of 2027. I
 
 ## What gapdiff will not do
 
-- **Open a network connection.** Not for updates, telemetry, or a comparison over a network. The build fails if the binary links Go's `net` package.
+- **Open a network connection.** Not for updates, telemetry, or a comparison over a network. The build fails if the binary links a function of Go's `net` package, other than the start-up code that Windows needs.
 - **Write a file.** gapdiff reads one file and prints to the terminal.
 - **Merge or edit files.** gapdiff shows where two files differ. Changing them is the job of an editor.
 - **Compare folders, or more than one file per run.** To compare many files, compare an archive or a list of checksums.

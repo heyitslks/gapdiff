@@ -74,7 +74,7 @@
   "crypto_credential_agility_status": "N/A",
   "crypto_credential_agility_justification": "gapdiff processes no credentials and no private keys.",
   "crypto_used_network_status": "N/A",
-  "crypto_used_network_justification": "gapdiff opens no network connection. The build fails if the binary links Go's net package.",
+  "crypto_used_network_justification": "gapdiff opens no network connection. The build fails if the binary links a function of Go's net package, other than start-up code on Windows.",
   "crypto_tls12_status": "N/A",
   "crypto_tls12_justification": "gapdiff does not use TLS. It opens no network connection.",
   "crypto_certificate_verification_status": "N/A",

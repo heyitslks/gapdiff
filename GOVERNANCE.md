@@ -37,10 +37,10 @@ The maintainer can invite a contributor who has sent several changes that were m
 
 ## If the maintainer stops
 
-A person who takes over needs one thing: admin access to the repository `heyitslks/gapdiff` on GitHub. Nothing else is held by a person.
+A person who takes over needs two things: ownership of the repository `heyitslks/gapdiff` on GitHub, and the project's entry on bestpractices.dev. The repository belongs to the maintainer's personal account, so only that account has admin rights. Ownership can pass through GitHub's account successor setting, or through a transfer of the repository to an organization with a second owner. Nothing else is held by a person.
 
 - A release needs no signing key. The release workflow signs with Sigstore, with the identity of the workflow run.
 - The project has no domain, no package registry account, and no paid service.
-- Every setting that CI and the release depend on is in the repository, except the branch ruleset and the private vulnerability reports, which the admin access covers.
+- Every setting that CI and the release depend on is in the repository, except the branch ruleset and the private vulnerability reports, which the owner of the repository controls.
 
-Today no second person has that access, and the maintainer has not yet named a successor. Until then, the project depends on one person. The Apache License 2.0 lets anyone continue gapdiff from a fork. The signatures of a fork's releases name the fork's repository, not this one.
+Today the maintainer has not named a successor, and no second person owns the repository. Until then, the project depends on one person. The Apache License 2.0 lets anyone continue gapdiff from a fork. The signatures of a fork's releases name the fork's repository, not this one.
