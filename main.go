@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"errors"
 	"flag"
@@ -15,7 +16,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -24,6 +27,7 @@ import (
 )
 
 const usage = `Usage: gapdiff <file>
+       gapdiff -- <file>
 
 gapdiff tells two people whether a text file is the same on two machines
 that share no data channel, and where it differs. Each person runs gapdiff
@@ -34,6 +38,7 @@ Options:
   -h, --help   show this help
   --version    print the version
   --licenses   print the licenses of gapdiff and of the code it contains
+  --           take the next argument as the file, even if it starts with -
 `
 
 // The licenses of everything in the binary. People often copy only the
@@ -68,9 +73,13 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
+// programOptions are added to the options run starts the screen with. Tests
+// set them to run the screen without a terminal.
+var programOptions []tea.ProgramOption
+
 func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("gapdiff", flag.ContinueOnError)
-	flags.SetOutput(stderr)
+	flags.SetOutput(io.Discard)
 	flags.Usage = func() {}
 	showVersion := flags.Bool("version", false, "")
 	showLicenses := flags.Bool("licenses", false, "")
@@ -79,7 +88,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, flag.ErrHelp):
 		return say(stdout, usage)
 	case err != nil:
-		_, _ = fmt.Fprint(stderr, usage)
+		// The error holds the argument as typed, and a file name can start
+		// with -. Escape it as %q does, without the quotes.
+		msg := strconv.Quote(err.Error())
+		_, _ = fmt.Fprintf(stderr, "gapdiff: %s\n\n%s", msg[1:len(msg)-1], usage)
 		return 2
 	case *showVersion:
 		return say(stdout, "gapdiff "+version()+"\n")
@@ -96,7 +108,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return 1
 	}
-	final, err := tea.NewProgram(tui.New(filepath.Base(path), doc)).Run()
+	// Bubble Tea writes a trace to the file TEA_TRACE names, and a panic log
+	// when TEA_DEBUG is true. No option turns either off, and gapdiff writes
+	// no file.
+	_ = os.Unsetenv("TEA_TRACE")
+	_ = os.Unsetenv("TEA_DEBUG")
+	final, err := tea.NewProgram(tui.New(filepath.Base(path), doc), programOptions...).Run()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return 1
@@ -114,11 +131,23 @@ func say(stdout io.Writer, s string) int {
 	return 0
 }
 
+// load opens path once and checks the file it opened, so the path cannot
+// change between the check and the read. O_NONBLOCK keeps the open from
+// waiting for a writer when path is a FIFO. Windows ignores the flag, and
+// opening a named pipe there does not wait.
 func load(path string) (text.Document, error) {
-	info, err := os.Stat(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: reading the file named on the command line is the program's job.
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return text.Document{}, fmt.Errorf("%q: no such file", path)
+	case errors.Is(err, fs.ErrPermission):
+		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
+	case err != nil:
+		return text.Document{}, fmt.Errorf("%q: %w", path, errors.Unwrap(err))
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	switch {
 	case err != nil:
 		return text.Document{}, fmt.Errorf("%q: %w", path, errors.Unwrap(err))
 	case info.IsDir():
@@ -126,11 +155,12 @@ func load(path string) (text.Document, error) {
 	case !info.Mode().IsRegular():
 		return text.Document{}, fmt.Errorf("%q is not a regular file", path)
 	}
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: reading the file named on the command line is the program's job.
-	if err != nil {
+	// Sized from Stat, as os.ReadFile does, so a large file needs one buffer.
+	raw := bytes.NewBuffer(make([]byte, 0, info.Size()+bytes.MinRead))
+	if _, err = raw.ReadFrom(f); err != nil {
 		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
 	}
-	return text.Load(raw), nil
+	return text.Load(raw.Bytes()), nil
 }
 
 func version() string {
