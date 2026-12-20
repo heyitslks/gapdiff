@@ -19,6 +19,10 @@
 
 gapdiff tells two people whether a text file is the same on two machines that share no data channel, and where it differs. Each person runs gapdiff on their own machine. At every step, the two people compare a colour and three words across the two screens and press the same key. gapdiff is one static binary and never opens a network connection.
 
+<p align="center">
+	<img alt="Two terminals side by side, an online host and an airgapped host. Each runs gapdiff on its copy of a Helm values file. After 15 answers, both screens list lines 9 and 16 as different." src="docs/demo.gif">
+</p>
+
 ## The airgap problem
 
 In an airgapped setup, one machine is on the internet and one is not. Each machine has its own screen, keyboard and mouse, and nothing can be copied between them. You still need to know whether a config file, a script or an export is the same on both sides. A checksum read aloud tells you whether the two files are the same. It does not tell you where they differ.
@@ -243,6 +247,8 @@ go run ./scripts/notices
 ```
 
 CI fails while the file is out of date, so a Dependabot update of a module fails until someone runs that command on its branch.
+
+`scripts/demo.sh` records [docs/demo.gif](docs/demo.gif), the demo at the top of this page. It needs [vhs](https://github.com/charmbracelet/vhs), ttyd and ffmpeg, and downloads the file that the demo compares. Run it again after a change to the screen.
 
 To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
