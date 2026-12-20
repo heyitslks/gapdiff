@@ -54,12 +54,14 @@ The two people, their keyboards, their voices, and their machines are trusted.
 - Go checks every index and every nil pointer at run time. The binary has no cgo and the program imports no `unsafe`, so a defect ends in a panic and not in memory corruption.
 - Three fuzz targets feed arbitrary files, file names, keys and terminal sizes to the loader, the session and the screen. CI fuzzes each for 30 seconds on every change, and failing inputs become regression tests.
 - Every line and the file name pass through `visible` before they reach the terminal. The result that gapdiff prints on exit takes the file name through `visible` as well.
-- `load` rejects directories, devices and pipes, so a read cannot block on input that never ends.
+- `load` in `main.go` opens the path once, without waiting, and checks the open file. It reads only a regular file, so a read cannot block on a pipe or a device.
+- An option that gapdiff does not know is printed with its control characters escaped, so a file name that starts with `-` cannot write to the terminal either.
 - The program has one goroutine of its own and no shared mutable state. CI runs the tests with the race detector.
 
 ### No side effects
 
-- gapdiff's own code calls no function that creates, writes or removes a file, and none that reads an environment variable.
+- gapdiff's own code calls no function that creates, writes or removes a file.
+- Bubble Tea writes a trace file when `TEA_TRACE` is set, and a panic log when `TEA_DEBUG` is set. `run` in `main.go` unsets both before it starts the screen, and a test checks that a run with both set leaves no file. No other code in the binary opens a file that an environment variable names.
 - `scripts/build.sh` fails the build if the binary links a function of Go's `net` package, so a dependency cannot add a connection without a red build.
 
 ### A release that verifies came from this repository
@@ -93,7 +95,7 @@ These are the principles of Saltzer and Schroeder.
 | Injection into the terminal (CWE-150, CWE-74) | `visible` encodes all output that comes from the file. |
 | Command, SQL or code injection (CWE-78, CWE-89, CWE-94) | gapdiff starts no process, has no database, and evaluates nothing. |
 | Path traversal and unintended file access (CWE-22) | gapdiff opens only the path that the user typed, for reading. |
-| Uncontrolled resource consumption (CWE-400) | gapdiff reads the whole file into memory, which the Limits section states. Only a regular file is accepted. The screen cuts a long line before it draws the line. |
+| Uncontrolled resource consumption (CWE-400) | gapdiff reads the whole file into memory, which the Limits section states. Only a regular file is accepted. The screen cuts a long line before it draws the line. gapdiff sets no size limit, and a file of very many short lines needs many times its size in memory. The security review below lists that as open. |
 | Integer overflow (CWE-190) | Line counts and offsets are Go `int`, 64 bits on every supported platform, and bounded by the size of the file in memory. |
 | Missing or broken authentication, authorisation, and secrets handling (CWE-287, CWE-862, CWE-798) | gapdiff has no users, no privileges and no secrets. |
 | Weak cryptography (CWE-327, CWE-328) | SHA-256. The cut to 36 bits is a stated limit, not a hidden one. |
@@ -115,3 +117,27 @@ These are the principles of Saltzer and Schroeder.
 | Workflow linting with actionlint and zizmor | [ci.yml](../.github/workflows/ci.yml), job `workflows` |
 | OpenSSF Scorecard | [scorecard.yml](../.github/workflows/scorecard.yml) |
 | Verification of every release before it is published | [release.yml](../.github/workflows/release.yml) |
+
+## Security review
+
+Gold asks for a security review that considers the security requirements and the security boundary. This is the record of the review of 2026-12-20, at commit `1e4a5d1`, the code of release 0.1.2.
+
+**Who and how.** Claude, an AI model, did the review at the maintainer's request, in a session separate from the one that wrote this page. It read `main.go`, the four `internal` packages, the build and release scripts and workflows, and the verification steps in the README. It ran each claim against the built binary in a pseudo-terminal, or against the files of releases 0.1.0 and 0.1.2. The maintainer read the findings before this record was merged.
+
+**Result.** The review found no case where both people press the right keys and gapdiff reports different files as identical, or lists a wrong place. It found nine problems.
+
+| # | Finding | Status |
+| --- | --- | --- |
+| 1 | "Same text, different format" does not say where the format differs. `text.Load` strips one CR from the end of every line. Two files that have a CR on different lines show the same lines and the same format facts, although their bytes differ. | Open. The verdict is not "identical", but the result screen cannot locate the difference. |
+| 2 | With `TEA_TRACE` set, Bubble Tea wrote a trace file that held the text on the screen. | Fixed. |
+| 3 | The README's `sha256sum -c --ignore-missing` passed without output on macOS for an archive that `SHA256SUMS` does not list. | Fixed in the README. |
+| 4 | The provenance check of one archive accepts an older release under a newer file name. | The README now tells the user to compare `gapdiff --version`. |
+| 5 | The cosign commands and the first `gh` command match the repository by name, not by its numeric ID. | The README now says which checks rule out a later repository with the same name. |
+| 6 | An option that gapdiff does not know was printed to stderr with its control characters. | Fixed. |
+| 7 | A file of very many short lines needs about 28 times its size in memory, and each key press in the Rest round hashes the file again. | Open. |
+| 8 | `load` checked the path and then opened it again by name, so a pipe swapped in between could block the read. | Fixed. |
+| 9 | The verification pins `build.yml`, but not the workflow that calls it or the event that started it. | Open. A change to that needs a commit on `main`, the same barrier as a change to `build.yml`. |
+
+**Found sound.** The hash input of a fingerprint is unambiguous, and the four kinds of round are separated. The 36 bits do not overlap, and the word list has 2,048 different words. Every line outside a place is covered by a matching fingerprint. A file name and lines with ESC, OSC 52, C1 controls, bidirectional overrides and zero-width characters reached the screen, the window title and the printed result only as visible codes. A pipe, a device and a directory are refused. The signing job runs no code from the repository, every action is pinned, and `--signer-workflow` and `--source-ref` refuse other workflows and branches.
+
+**Not covered.** Characters that a terminal draws wider than gapdiff measures, and runs where the two people press different keys.

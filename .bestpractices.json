@@ -106,5 +106,11 @@
   "build_reproducible_status": "Met",
   "build_reproducible_justification": "Anyone can rebuild a tag and compare SHA256SUMS with the release. CI checks on every change that Linux, macOS and Windows build the same bytes: https://github.com/heyitslks/gapdiff/blob/main/README.md#rebuild-a-release",
   "hardened_site_status": "Met",
-  "hardened_site_justification": "The repository, the releases and the downloads are on GitHub, which sends Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options: https://github.com/heyitslks/gapdiff"
+  "hardened_site_justification": "The repository, the releases and the downloads are on GitHub, which sends Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options: https://github.com/heyitslks/gapdiff",
+  "test_statement_coverage80_status": "Met",
+  "test_statement_coverage80_justification": "`go test -coverprofile` reports 96.5% of statements. scripts/coverage.sh fails the CI test job below 90%: https://github.com/heyitslks/gapdiff/blob/main/scripts/coverage.sh",
+  "test_statement_coverage90_status": "Met",
+  "test_statement_coverage90_justification": "`go test -coverprofile` reports 96.5% of statements. scripts/coverage.sh fails the CI test job below 90%: https://github.com/heyitslks/gapdiff/blob/main/scripts/coverage.sh",
+  "test_branch_coverage80_status": "Met",
+  "test_branch_coverage80_justification": "gobco v1.3.4 (https://github.com/rillig/gobco), run by hand on 2026-12-20, reports branch coverage of 86.7% for the main package, 100% for internal/fingerprint and internal/text, 97.9% for internal/session and 95.2% for internal/tui. CI gates statement coverage, not branch coverage."
 }
