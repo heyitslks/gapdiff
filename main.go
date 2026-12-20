@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,6 +25,7 @@ import (
 )
 
 const usage = `Usage: gapdiff <file>
+       gapdiff -- <file>
 
 gapdiff tells two people whether a text file is the same on two machines
 that share no data channel, and where it differs. Each person runs gapdiff
@@ -34,6 +36,7 @@ Options:
   -h, --help   show this help
   --version    print the version
   --licenses   print the licenses of gapdiff and of the code it contains
+  --           take the next argument as the file, even if it starts with -
 `
 
 // The licenses of everything in the binary. People often copy only the
@@ -74,7 +77,7 @@ var programOptions []tea.ProgramOption
 
 func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("gapdiff", flag.ContinueOnError)
-	flags.SetOutput(stderr)
+	flags.SetOutput(io.Discard)
 	flags.Usage = func() {}
 	showVersion := flags.Bool("version", false, "")
 	showLicenses := flags.Bool("licenses", false, "")
@@ -83,7 +86,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, flag.ErrHelp):
 		return say(stdout, usage)
 	case err != nil:
-		_, _ = fmt.Fprint(stderr, usage)
+		// The error holds the argument as typed, and a file name can start
+		// with -. Escape it as %q does, without the quotes.
+		msg := strconv.Quote(err.Error())
+		_, _ = fmt.Fprintf(stderr, "gapdiff: %s\n\n%s", msg[1:len(msg)-1], usage)
 		return 2
 	case *showVersion:
 		return say(stdout, "gapdiff "+version()+"\n")

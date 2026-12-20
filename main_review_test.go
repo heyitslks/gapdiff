@@ -41,6 +41,52 @@ func files(t *testing.T, dir string) []string {
 	return names
 }
 
+// A file name can start with -, and gapdiff * passes it as an option. stderr
+// names a wrong option with its control characters escaped, so the name
+// cannot send a sequence to the terminal.
+func TestWrongOptionIsNamedEscaped(t *testing.T) {
+	tests := []struct{ arg, line string }{
+		{"-\x1b]0;X\a", `gapdiff: flag provided but not defined: -\x1b]0;X\a`},
+		{"---\x1b[2J", `gapdiff: bad flag syntax: ---\x1b[2J`},
+	}
+	for _, tt := range tests {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{tt.arg}, &stdout, &stderr); code != 2 {
+			t.Errorf("%q: exit code = %d, want 2", tt.arg, code)
+		}
+		if stdout.Len() > 0 {
+			t.Errorf("%q: stdout = %q, want nothing", tt.arg, stdout.String())
+		}
+		if want := tt.line + "\n\n" + usage; stderr.String() != want {
+			t.Errorf("%q: stderr = %q, want %q", tt.arg, stderr.String(), want)
+		}
+	}
+}
+
+// After --, gapdiff takes the next argument as the file, even one named
+// like an option, and the help says so.
+func TestFileNamedLikeAnOptionIsComparedAfterDoubleDash(t *testing.T) {
+	var help, stderr bytes.Buffer
+	run([]string{"--help"}, &help, &stderr)
+	if !strings.Contains(help.String(), "gapdiff -- <file>") {
+		t.Errorf("--help prints %q, want it to show gapdiff -- <file>", help.String())
+	}
+
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("--version", []byte("a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	screenWithoutTerminal(t, "sq")
+	var stdout bytes.Buffer
+	stderr.Reset()
+	if code := run([]string{"--", "--version"}, &stdout, &stderr); code != 0 {
+		t.Errorf("exit code = %d, want 0, stderr %q", code, stderr.String())
+	}
+	if want := "--version: identical on both machines\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+}
+
 // gapdiff writes no file. Bubble Tea writes a trace to the file TEA_TRACE
 // names, and a panic log to the working directory when TEA_DEBUG is true.
 func TestRunWritesNoFileWhenTheEnvironmentAsksBubbleTeaForLogs(t *testing.T) {
