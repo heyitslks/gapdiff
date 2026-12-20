@@ -1,0 +1,23 @@
+scripts/dco.sh
+  s_9ce584214110d0::t_448c88e2168793 1-38
+.github/workflows/ci.yml
+  s_9ce584214110d0::t_a8c2bc054cea28 330-351,355
+CONTRIBUTING.md
+  s_9ce584214110d0::t_8dfaf8185ceb97 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6a5d1a511b819fd6d9aa2f47d6570c23dff1a79ed9ee4b0f8b4d7ce102151fa",
+  "prompts": {},
+  "sessions": {
+    "s_9ce584214110d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdd70ced-c3b5-4a47-9ed8-537eb386fa29",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
