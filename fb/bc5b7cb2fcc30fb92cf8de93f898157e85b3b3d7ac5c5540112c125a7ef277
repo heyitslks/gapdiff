@@ -1,0 +1,23 @@
+.github/ISSUE_TEMPLATE/bug_report.yml
+  s_7f95fb322a93e8::t_c3c9b156a97ae7 1-52
+.github/ISSUE_TEMPLATE/config.yml
+  s_7f95fb322a93e8::t_e86fd5bb7b83be 1-8
+.github/ISSUE_TEMPLATE/feature_request.yml
+  s_7f95fb322a93e8::t_058fabad3f66db 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fbbc5b7cb2fcc30fb92cf8de93f898157e85b3b3d7ac5c5540112c125a7ef277",
+  "prompts": {},
+  "sessions": {
+    "s_7f95fb322a93e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dd3cb98-8017-4422-acdc-e00cfc3924cf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
