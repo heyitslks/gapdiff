@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Command archive packs gapdiff's release binaries into archives and writes
 // their SHA256SUMS. scripts/release.sh runs it after building.
 //

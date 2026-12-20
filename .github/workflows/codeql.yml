@@ -1,3 +1,6 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # CodeQL code scanning of the Go code and of the workflows themselves.
 name: CodeQL
 

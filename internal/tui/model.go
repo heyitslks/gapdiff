@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Package tui is gapdiff's terminal screen: it shows each prompt of a
 // session and turns key presses into answers.
 package tui

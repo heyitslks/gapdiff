@@ -30,6 +30,7 @@ A pull request is merged only when it meets all of these requirements:
 - **Format and lint.** `gofmt` changes nothing, and golangci-lint reports nothing with [.golangci.yml](.golangci.yml). Fix a finding. If a finding is wrong, silence it at its line with `//nolint:<linter> // <reason>`.
 - **No network.** gapdiff never opens a connection. The build fails if the binary links code from Go's `net` package.
 - **Current license notices.** If you add, remove, or update a Go module, run `go run ./scripts/notices` and commit `THIRD_PARTY_NOTICES`.
+- **Copyright and license lines.** Every `.go`, `.sh` and `.yml` file and every script starts with the lines `Copyright the gapdiff contributors.` and `SPDX-License-Identifier: Apache-2.0`. `scripts/headers.sh -fix` adds them to a new file.
 - **Pull request title.** The title is a [conventional commit](https://www.conventionalcommits.org/), such as `fix(tui): keep the cursor on the screen`. See [Pull request titles](#pull-request-titles).
 - **Signed commits.** `main` accepts only signed commits. See GitHub's guide to [commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification).
 - **Green CI.** Every job of the CI workflow and the CodeQL scan pass.
@@ -42,7 +43,7 @@ You need Go 1.27 or later.
 scripts/check.sh
 ```
 
-`scripts/check.sh` runs `gofmt`, `go vet`, and the tests, checks `THIRD_PARTY_NOTICES`, and builds the binary with the release settings. CI runs more checks. You can run these checks before you push:
+`scripts/check.sh` runs `gofmt`, `go vet`, and the tests, checks the copyright and license lines and `THIRD_PARTY_NOTICES`, and builds the binary with the release settings. CI runs more checks. You can run these checks before you push:
 
 ```sh
 golangci-lint run                       # the linters, with the version in .github/workflows/ci.yml

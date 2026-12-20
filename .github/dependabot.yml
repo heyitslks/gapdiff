@@ -1,3 +1,6 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Weekly updates, each at least a week old, grouped into one pull request per
 # module. The commit prefixes follow the conventional commits that
 # release-please reads: an update of gapdiff's own modules is "deps", which

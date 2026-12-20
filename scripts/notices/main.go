@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Command notices writes THIRD_PARTY_NOTICES: the license files of the Go
 // standard library and of every module linked into gapdiff's release
 // binaries. Run it from the repository root after a dependency changes, and

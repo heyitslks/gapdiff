@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Fuzz every fuzz target in the module, one after another.
 # Usage: scripts/fuzz.sh [fuzztime], where fuzztime is a go test -fuzztime
 # value and defaults to 30s. A failing input is written to the package's

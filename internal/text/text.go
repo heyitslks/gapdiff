@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Package text loads a file as the lines gapdiff compares, and records the
 // format facts that the line comparison ignores.
 package text

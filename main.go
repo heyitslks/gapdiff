@@ -1,3 +1,6 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
 // Command gapdiff compares a text file across an airgap. Two people run it
 // on their own copies and read a colour and three words to each other.
 package main

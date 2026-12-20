@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Build gapdiff's release archives and their SHA256SUMS.
 #
 #   scripts/release.sh <version> <out-dir>

@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
 # Verify a downloaded gapdiff release: the checksums, the build provenance of
 # every file, the SBOM attestation of every archive, and the cosign signature
 # of SHA256SUMS. The release workflow runs it before it publishes a release,
