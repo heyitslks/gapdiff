@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/heyitslks/gapdiff/compare/v0.1.2...v0.1.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* write no trace file, escape option errors, and survive a swapped pipe ([#15](https://github.com/heyitslks/gapdiff/issues/15)) ([e0b32a7](https://github.com/heyitslks/gapdiff/commit/e0b32a7a4c49e55819caf9a7b079c7116ada34080a9b79e073f3b4d7562a7554))
+
 ## [0.1.2](https://github.com/heyitslks/gapdiff/compare/v0.1.1...v0.1.2) (2026-12-19)
 
 
