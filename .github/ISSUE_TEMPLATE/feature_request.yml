@@ -1,0 +1,28 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Feature request
+description: Ask for a change to what gapdiff does.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you tried to do with gapdiff, and where it fell short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What gapdiff should do
+      description: The behaviour you want. gapdiff never opens a network connection, so a feature that needs one does not fit.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today
+      description: Your workaround, or other tools that you tried.
+    validations:
+      required: false

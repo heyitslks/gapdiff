@@ -1,0 +1,8 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/heyitslks/gapdiff/security/advisories/new
+    about: Report a vulnerability privately. Do not open a public issue.
