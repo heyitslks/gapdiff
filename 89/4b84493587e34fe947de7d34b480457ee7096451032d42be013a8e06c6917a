@@ -1,0 +1,19 @@
+scripts/archive/main.go
+  s_9ce584214110d0::t_d4252e2111d773 71,80-82,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "894b84493587e34fe947de7d34b480457ee7096451032d42be013a8e06c6917a",
+  "prompts": {},
+  "sessions": {
+    "s_9ce584214110d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdd70ced-c3b5-4a47-9ed8-537eb386fa29",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
