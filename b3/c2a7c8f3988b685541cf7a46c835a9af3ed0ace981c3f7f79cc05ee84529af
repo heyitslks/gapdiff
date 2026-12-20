@@ -1,0 +1,21 @@
+.bestpractices.json
+  s_9ce584214110d0::t_3d8d1e7c9c1e62 109-115
+docs/ASSURANCE.md
+  s_9ce584214110d0::t_720b5835947322 57-58,63-64,98,120-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3c2a7c8f3988b685541cf7a46c835a9af3ed0ace981c3f7f79cc05ee84529af",
+  "prompts": {},
+  "sessions": {
+    "s_9ce584214110d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdd70ced-c3b5-4a47-9ed8-537eb386fa29",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
