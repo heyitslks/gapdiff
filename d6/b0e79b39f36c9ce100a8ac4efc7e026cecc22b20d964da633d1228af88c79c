@@ -1,0 +1,21 @@
+README.md
+  s_7f95fb322a93e8::t_f364dd0541da05 22-25,251-252
+scripts/demo.sh
+  s_7f95fb322a93e8::t_e9f00af6489b53 1-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6b0e79b39f36c9ce100a8ac4efc7e026cecc22b20d964da633d1228af88c79c",
+  "prompts": {},
+  "sessions": {
+    "s_7f95fb322a93e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dd3cb98-8017-4422-acdc-e00cfc3924cf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
