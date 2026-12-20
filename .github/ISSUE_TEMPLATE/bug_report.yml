@@ -1,0 +1,52 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Bug report
+description: gapdiff gave a wrong answer, crashed, or drew the screen wrongly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a security problem here. Follow [SECURITY.md](https://github.com/heyitslks/gapdiff/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: gapdiff version
+      description: The output of `gapdiff --version`. Both machines must run the same version.
+      placeholder: gapdiff v0.1.3
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: The operating system, the CPU and the terminal program of each machine.
+      placeholder: "Machine A: Linux x86-64, xterm. Machine B: Windows 11 ARM64, Windows Terminal."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Keys and screens
+      description: The keys that both people pressed, in order, and what each screen showed.
+      placeholder: |
+        1. Both ran `gapdiff service.conf`.
+        2. Step 1: the screens differed, both pressed `d`.
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected to see
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: The two files
+      description: The two files, or two small files that show the same problem, if you can share them. Remove anything secret first.
+      render: text
+    validations:
+      required: false
