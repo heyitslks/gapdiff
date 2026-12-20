@@ -63,19 +63,30 @@ and commit the result.
 `
 
 func main() {
-	check := flag.Bool("check", false, "fail if "+out+" differs from what this would write")
-	flag.Parse()
-	if flag.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: go run ./scripts/notices [-check]")
-		os.Exit(2)
-	}
-	if err := run(*check); err != nil {
-		fmt.Fprintln(os.Stderr, "notices:", err)
-		os.Exit(1)
-	}
+	os.Exit(run(os.Args[1:], os.Stderr))
 }
 
-func run(check bool) error {
+func run(args []string, stderr io.Writer) int {
+	flags := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	check := flags.Bool("check", false, "fail if "+out+" differs from what this would write")
+	switch err := flags.Parse(args); {
+	case errors.Is(err, flag.ErrHelp):
+		return 0
+	case err != nil:
+		return 2
+	case flags.NArg() != 0:
+		_, _ = fmt.Fprintln(stderr, "usage: go run ./scripts/notices [-check]")
+		return 2
+	}
+	if err := generate(*check); err != nil {
+		_, _ = fmt.Fprintln(stderr, "notices:", err)
+		return 1
+	}
+	return 0
+}
+
+func generate(check bool) error {
 	goVersion, err := goLine("go.mod")
 	if err != nil {
 		return err
