@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/heyitslks/gapdiff/compare/v0.1.5...v0.1.6) (2026-12-21)
+
+
+### Bug Fixes
+
+* compare the colour's name, and take no answer the screen cannot show ([#25](https://github.com/heyitslks/gapdiff/issues/25)) ([82aa74a](https://github.com/heyitslks/gapdiff/commit/82aa74aaac5194fa10a44a66e58eac21ac415ad8134f83c5ff7e8a36caaa2a49))
+
 ## [0.1.5](https://github.com/heyitslks/gapdiff/compare/v0.1.4...v0.1.5) (2026-12-21)
 
 
