@@ -5,6 +5,7 @@ package text_test
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,10 +75,10 @@ func FuzzLoad(f *testing.F) {
 		if !bytes.Equal(doc.Raw, raw) {
 			t.Errorf("raw = %q, want %q", doc.Raw, raw)
 		}
-		if len(doc.Lines) != wantLines {
-			t.Fatalf("%d lines, want %d", len(doc.Lines), wantLines)
+		if doc.Lines.Len() != wantLines {
+			t.Fatalf("%d lines, want %d", doc.Lines.Len(), wantLines)
 		}
-		for i, l := range doc.Lines {
+		for i, l := range slices.Collect(doc.Lines.Range(0, doc.Lines.Len())) {
 			p := pieces[i]
 			if len(p) > 0 && p[len(p)-1] == '\r' {
 				p = p[:len(p)-1]

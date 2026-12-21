@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -57,7 +58,7 @@ func TestPropertyTheScreenShowsEverythingPeopleCompare(t *testing.T) {
 				mirror.Undo()
 				s.press(k)
 			default:
-				mirror.Move(map[string]int{"j": 1, "k": -1, "G": len(doc.Lines), "g": -len(doc.Lines), "n": 1, "p": -1}[k])
+				mirror.Move(map[string]int{"j": 1, "k": -1, "G": doc.Lines.Len(), "g": -doc.Lines.Len(), "n": 1, "p": -1}[k])
 				s.press(k)
 			}
 			p, screen := mirror.Prompt(), s.text()
@@ -108,6 +109,10 @@ func TestPropertyATerminalThatIsTooSmallTakesNoAnswer(t *testing.T) {
 	}
 }
 
+func allLines(doc text.Document) [][]byte {
+	return slices.Collect(doc.Lines.Range(0, doc.Lines.Len()))
+}
+
 // reformat writes the same lines with other line endings, another final
 // newline and maybe a BOM.
 func reformat(r *rand.Rand, lines [][]byte) []byte {
@@ -141,7 +146,7 @@ func TestPropertyAFormatOnlyResultSaysWhatDiffers(t *testing.T) {
 		}
 		rawA, rawB := reformat(r, lines), reformat(r, lines)
 		docA, docB := text.Load(rawA), text.Load(rawB)
-		if bytes.Equal(rawA, rawB) || fmt.Sprintf("%q", docA.Lines) != fmt.Sprintf("%q", docB.Lines) {
+		if bytes.Equal(rawA, rawB) || !slices.EqualFunc(allLines(docA), allLines(docB), bytes.Equal) {
 			continue
 		}
 		checked++

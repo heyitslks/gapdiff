@@ -243,9 +243,14 @@ func TestRandomEdits(t *testing.T) {
 	t.Logf("%d cases, %.1f steps on average, %d at most", cases, float64(steps)/cases, most)
 }
 
+func loadLines(raw string) [][]byte {
+	ls := text.Load([]byte(raw)).Lines
+	return slices.Collect(ls.Range(0, ls.Len()))
+}
+
 func checkResult(t *testing.T, a, b string, r run) {
 	t.Helper()
-	la, lb := text.Load([]byte(a)).Lines, text.Load([]byte(b)).Lines
+	la, lb := loadLines(a), loadLines(b)
 	want := session.Differs
 	switch {
 	case a == b:
@@ -426,7 +431,7 @@ func TestEverySearchStepShowsThePrefixFingerprint(t *testing.T) {
 				continue
 			}
 			searches++
-			if want := fingerprint.Prefix(side.doc.Lines[p.From:p.To], p.Cut); p.Fingerprint != want {
+			if want := fingerprint.Prefix(side.doc.Lines.Range(p.From, p.To), p.Cut); p.Fingerprint != want {
 				t.Fatalf("%s, step %d, lines %d to %d: shows %v, want %v", when, p.Step, p.From, p.To, p.Fingerprint, want)
 			}
 		}
@@ -477,21 +482,21 @@ func TestThePromptFollowsEveryChangeOfTheStep(t *testing.T) {
 	}
 	want("step 1", s.Prompt().Fingerprint, fingerprint.Bytes(doc.Raw))
 	s.Answer(session.Different)
-	want("the rest", s.Prompt().Fingerprint, fingerprint.Rest(lines))
+	want("the rest", s.Prompt().Fingerprint, fingerprint.Rest(lines.Range(0, lines.Len())))
 	s.Answer(session.Different)
-	want("the first 8 lines", s.Prompt().Fingerprint, fingerprint.Prefix(lines[:8], false))
+	want("the first 8 lines", s.Prompt().Fingerprint, fingerprint.Prefix(lines.Range(0, 8), false))
 	s.Undo()
-	want("the rest after undo", s.Prompt().Fingerprint, fingerprint.Rest(lines))
+	want("the rest after undo", s.Prompt().Fingerprint, fingerprint.Rest(lines.Range(0, lines.Len())))
 	s.Undo()
 	want("step 1 after undo", s.Prompt().Fingerprint, fingerprint.Bytes(doc.Raw))
 	for s.Prompt().Kind != session.Realign {
 		s.Answer(session.Different)
 	}
-	want("the realign window", s.Prompt().Fingerprint, fingerprint.Window(lines[0:3], false))
+	want("the realign window", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(0, 3), false))
 	s.Move(2)
-	want("the window after a move", s.Prompt().Fingerprint, fingerprint.Window(lines[2:5], false))
+	want("the window after a move", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(2, 5), false))
 	s.Move(100)
-	want("the window at the end", s.Prompt().Fingerprint, fingerprint.Window(nil, true))
+	want("the window at the end", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(0, 0), true))
 	s.Answer(session.Different)
-	want("the window after a key realign ignores", s.Prompt().Fingerprint, fingerprint.Window(nil, true))
+	want("the window after a key realign ignores", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(0, 0), true))
 }

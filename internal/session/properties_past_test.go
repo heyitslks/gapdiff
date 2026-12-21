@@ -104,13 +104,13 @@ func TestPropertyThePromptIsTheSameAsAfterAFreshReplay(t *testing.T) {
 			}
 			if want := fresh.Prompt(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("case %d, %d lines, after %v: shows %+v, a fresh replay shows %+v",
-					c, len(doc.Lines), pastActionNames(played[:i+1]), got, want)
+					c, doc.Lines.Len(), pastActionNames(played[:i+1]), got, want)
 			}
 			if got.Kind == session.Search {
 				searches++
-				if want := fingerprint.Prefix(doc.Lines[got.From:got.To], got.Cut); got.Fingerprint != want {
+				if want := fingerprint.Prefix(doc.Lines.Range(got.From, got.To), got.Cut); got.Fingerprint != want {
 					t.Fatalf("case %d, %d lines, after %v: search of lines %d to %d shows %v, want %v",
-						c, len(doc.Lines), pastActionNames(played[:i+1]), got.From, got.To, got.Fingerprint, want)
+						c, doc.Lines.Len(), pastActionNames(played[:i+1]), got.From, got.To, got.Fingerprint, want)
 				}
 			}
 		}

@@ -6,6 +6,7 @@
 package session
 
 import (
+	"iter"
 	"slices"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
@@ -139,11 +140,11 @@ func (s *Session) promptNow() Prompt {
 	lines := s.doc.Lines
 	switch r := s.now.round.(type) {
 	case bytesRound:
-		p.Kind, p.To = Bytes, len(lines)
+		p.Kind, p.To = Bytes, lines.Len()
 		p.Fingerprint = fingerprint.Bytes(s.doc.Raw)
 	case restRound:
-		p.Kind, p.From, p.To = Rest, r.anchor, len(lines)
-		p.Fingerprint = fingerprint.Rest(lines[r.anchor:])
+		p.Kind, p.From, p.To = Rest, r.anchor, lines.Len()
+		p.Fingerprint = fingerprint.Rest(lines.Range(r.anchor, lines.Len()))
 	case gallopRound:
 		p.Kind = Search
 		p.From, p.To, p.Cut = s.span(r.anchor, r.k())
@@ -155,7 +156,7 @@ func (s *Session) promptNow() Prompt {
 	case realignRound:
 		p.Kind, p.Start = Realign, r.start
 		p.From, p.To, p.Cut = s.span(r.cursor, windowLines)
-		p.Fingerprint = fingerprint.Window(lines[p.From:p.To], p.Cut)
+		p.Fingerprint = fingerprint.Window(lines.Range(p.From, p.To), p.Cut)
 	case doneRound:
 		p.Kind, p.Outcome = Done, r.outcome
 	}
@@ -164,13 +165,16 @@ func (s *Session) promptNow() Prompt {
 
 func (s *Session) prefixesAfter(anchor int) *fingerprint.Prefixes {
 	if s.prefixes == nil || s.prefixesAnchor != anchor {
-		s.prefixes, s.prefixesAnchor = fingerprint.NewPrefixes(s.doc.Lines[anchor:]), anchor
+		s.prefixes = fingerprint.NewPrefixes(func(from, to int) iter.Seq[[]byte] {
+			return s.doc.Lines.Range(anchor+from, anchor+to)
+		})
+		s.prefixesAnchor = anchor
 	}
 	return s.prefixes
 }
 
 func (s *Session) span(from, k int) (int, int, bool) {
-	n := len(s.doc.Lines)
+	n := s.doc.Lines.Len()
 	return from, min(from+k, n), from+k > n
 }
 
@@ -265,7 +269,7 @@ func (s *Session) Move(delta int) {
 	if !ok {
 		return
 	}
-	r.cursor = min(max(r.cursor+delta, r.start), len(s.doc.Lines))
+	r.cursor = min(max(r.cursor+delta, r.start), s.doc.Lines.Len())
 	s.enter(snapshot{r, s.now.hunks})
 }
 

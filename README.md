@@ -267,7 +267,7 @@ To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To rep
 ## Limits
 
 - Each fingerprint is 36 bits of a SHA-256 digest. Two different inputs show the same colour and words with a probability of about 1 in 69 billion. That catches accidental changes. It does not stop an attacker who can edit the file and try many versions until one matches.
-- gapdiff reads the whole file into memory. It needs the size of the file and 24 bytes for each line.
+- gapdiff reads the whole file into memory. It needs the size of the file and a little over 1 byte for each line.
 - gapdiff compares one file per run.
 - gapdiff splits lines on LF. A file that uses only CR as the line ending is one long line.
 - Changes less than 3 lines apart can show as one range.

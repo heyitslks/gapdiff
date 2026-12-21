@@ -25,7 +25,7 @@ It compares the covered files with their recorded contents. The covered files ar
 | --- | --- |
 | `internal/session/session.go` | `New`, `Prompt`, `Answer`, `Move`, `Undo`, the round types and `narrow` |
 | `internal/fingerprint/fingerprint.go` | `Bytes`, `Rest`, `Prefix`, `Window`, `Prefixes` and the marks it hashes on from, and how `items` and `item` feed the hash |
-| `internal/text/text.go` | `Load` and how it splits lines, strips CR and BOM, and treats the final newline |
+| `internal/text/text.go` | `Load` and `Lines`, and how they split lines, strip CR and BOM, and treat the final newline |
 
 `.claude/skills/prove-session/confirmed` records the git blob hash of each covered file as it was when someone last confirmed that the check describes it. It records contents and not a commit, because this repository squash-merges and a branch commit does not survive the merge. CI runs `prove stale` and fails while a covered file differs from the record.
 
@@ -77,6 +77,7 @@ Raise a bound when a change makes larger cases interesting, for example `GAPDIFF
 
 - Files beyond the bounds. Scope 3 is the only one that takes the search past its second doubling.
 - The marks that `Prefixes` keeps after every MiB of input. The files in the scopes are far smaller, so a search step hashes on only from the mark of an earlier step. The tests in `internal/fingerprint` compare every prefix of several MiB of lines with a plain encoding.
+- Lines of 255 bytes and more, whose size `Lines` works out again on each read. The tests in `internal/text` compare every range of a file that has them with a plain split.
 - Fingerprint collisions between unrelated contents. A fingerprint has 36 bits. P0 only shows that no two contents inside one scope collide.
 - Runs where the two people press different keys, or press `s` on screens that differ. P1, P3 and P4 are promised for honest runs only.
 - How many steps a run takes. A slower search still passes.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,7 +118,7 @@ func TestLoadReadsTheLinesAndFormatOfTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%q", doc.Lines); got != `["a" "b"]` {
+	if got := fmt.Sprintf("%q", slices.Collect(doc.Lines.Range(0, doc.Lines.Len()))); got != `["a" "b"]` {
 		t.Errorf("lines = %s, want [\"a\" \"b\"]", got)
 	}
 	want := text.Facts{LineEnding: text.Mixed, FinalNewline: true, BOM: true, Bytes: 8, Lines: 2}
