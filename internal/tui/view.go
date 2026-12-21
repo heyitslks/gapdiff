@@ -6,6 +6,7 @@ package tui
 import (
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -394,9 +395,13 @@ func (m Model) pane(v fileView, w, rows int) []string {
 	top = max(0, min(max(top, focus-rows+1), total-rows))
 	end := min(top+max(rows, 0), total)
 
+	// The lines in view are read in one pass. Finding one line on its own can
+	// scan the 63 before it.
+	first := sort.Search(n+1, func(line int) bool { return rowOf(line) >= top })
+	lines := slices.Collect(m.doc.Lines.Range(min(first, n), min(first+max(rows, 0), n)))
+
 	var out []string
-	// Row top belongs to a line no more than len(extras) above line top.
-	for line := max(0, top-len(extras)); line <= n; line++ {
+	for line := first; line <= n; line++ {
 		// A line's extra row is the row above it.
 		row := rowOf(line)
 		if _, extra := slices.BinarySearch(extras, line); extra && row > top && row <= end {
@@ -405,9 +410,11 @@ func (m Model) pane(v fileView, w, rows int) []string {
 		if row >= end {
 			break
 		}
-		if row >= top {
-			out = append(out, m.lineRow(v.mark(line), line, inside(v.covered, line), w))
+		var content []byte
+		if line < n {
+			content = lines[line-first]
 		}
+		out = append(out, m.lineRow(v.mark(line), line, content, inside(v.covered, line), w))
 	}
 	return out
 }
@@ -426,14 +433,14 @@ func (v fileView) mark(i int) string {
 
 func inside(h session.Hunk, i int) bool { return i >= h.Start && i < h.End }
 
-func (m Model) lineRow(mark string, i int, highlight bool, w int) string {
+func (m Model) lineRow(mark string, i int, content []byte, highlight bool, w int) string {
 	n := m.doc.Lines.Len()
 	digits := len(strconv.Itoa(n))
 	if i == n {
 		return fmt.Sprintf("%s %*s  %s", mark, digits, "", faint.Render("(end of file)"))
 	}
 	num := fmt.Sprintf("%*d", digits, i+1)
-	line := visible(m.doc.Lines.At(i), w)
+	line := visible(content, w)
 	if highlight {
 		num, line = window.Render(num), window.Render(line)
 	} else {
@@ -518,6 +525,8 @@ func size(n int) string {
 	case n < 999_950:
 		// From 999,950 bytes on, one decimal place rounds up to 1000.0 kB.
 		return fmt.Sprintf("%.1f kB", float64(n)/1e3)
+	case n < 999_950_000:
+		return fmt.Sprintf("%.1f MB", float64(n)/1e6)
 	}
-	return fmt.Sprintf("%.1f MB", float64(n)/1e6)
+	return fmt.Sprintf("%.1f GB", float64(n)/1e9)
 }

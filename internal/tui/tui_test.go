@@ -267,6 +267,13 @@ func TestControlBytesInTheFileAreShownNotSent(t *testing.T) {
 	}
 }
 
+// The end of the line is off the screen, so the marks are the only sign that
+// everything after the text is trailing space.
+func TestTrailingSpacesAreMarkedOnALineTooLongForTheScreen(t *testing.T) {
+	open(t, "key:"+strings.Repeat(" ", 2000)+"\n", 80, 24).contains("1  key:" + strings.Repeat("·", 40))
+	open(t, "key:"+strings.Repeat(" ", 2000)+"value\n", 80, 24).lacks("·")
+}
+
 func TestFileNameReachesTitleAndResultWithoutControlBytes(t *testing.T) {
 	m := tui.New("a\tb\x1b]0;x\x07.txt", text.Load([]byte("x\n")))
 	next, _ := m.Update(tea.KeyPressMsg{Text: "s", Code: 's'})
@@ -388,6 +395,22 @@ func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
 		if b > 2*a+64<<10 {
 			t.Errorf("%s: drawing 200000 lines allocates %d bytes, drawing 200 lines %d", step.name, b, a)
 		}
+	}
+}
+
+// Drawing a screen of long lines must find the end of each line once, not once
+// for every row below it.
+func BenchmarkDrawLongLines(b *testing.B) {
+	line := strings.Repeat("x", 1_000_000) + "\n"
+	var m tea.Model = tui.New("config.txt", text.Load([]byte(strings.Repeat(line, 64))))
+	for range 6 {
+		m, _ = m.Update(keyPress("d"))
+	}
+	for _, k := range []string{"d", "d", "G"} {
+		m, _ = m.Update(keyPress(k))
+	}
+	for b.Loop() {
+		_ = m.View()
 	}
 }
 
