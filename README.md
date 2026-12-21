@@ -56,11 +56,13 @@ After a difference, the line numbers on the two screens can differ. Compare only
 | `s` | every step | The two screens match. |
 | `d` | every step except realign | The two screens differ. |
 | `u` | after step 1 | Undo the last step. |
-| `j`, `k`, arrow keys | realign | Move the cursor one line. |
+| `j`, `k`, `n`, `p`, arrow keys | realign | Move the cursor one line. |
 | `PgUp`, `PgDn` | realign | Move the cursor half a screen. |
 | `g`, `Home` | realign | Move the cursor to the first line that differs. |
 | `G`, `End` | realign | Move the cursor to the end of the file. |
-| `n`, `p`, `j`, `k` | result | Select the next or the previous range that differs. |
+| `n`, `p`, `j`, `k`, arrow keys | result | Select the next or the previous range that differs. |
+| `PgUp`, `PgDn` | result | Move the selection by half a screen of ranges. |
+| `g`, `Home`, `G`, `End` | result | Select the first or the last range that differs. |
 | `?` | any time | Show or hide the help. |
 | `q`, `Ctrl+C` | any time | Quit. |
 
@@ -273,6 +275,7 @@ To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To rep
 - Changes less than 3 lines apart can show as one range.
 - If the two people realign at a wrong place where 3 lines happen to match, the ranges get larger than they need to be. The lines outside the ranges still match.
 - The screen cuts long lines at its right edge. The fingerprint covers the whole line. A line cut before the right edge, because its characters have no width, ends in `…`.
+- Two lines can look the same on the screen and still differ. Many characters have a double in another script, such as Latin `a` and Cyrillic `а`. An accented letter such as `é` is one character in some files, and `e` followed by a combining accent in others. gapdiff shows these characters as they are, so that text in any language stays readable. The fingerprints differ, and the range is reported.
 
 ## License
 

@@ -25,7 +25,7 @@ func visible(b []byte, w int) string {
 		if !utf8.RuneStart(b[end]) {
 			end = limit
 		}
-		b, trailing = b[:end], end
+		b = b[:end]
 	}
 	var sb strings.Builder
 	mark := func(s string) { sb.WriteString(special.Render(s)) }
