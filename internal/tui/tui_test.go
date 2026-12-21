@@ -108,7 +108,7 @@ func (s *screen) showsFingerprint(fp fingerprint.Fingerprint) {
 	s.t.Helper()
 	words := strings.ToUpper(strings.Join(fp.Words[:], " "))
 	row := regexp.MustCompile(`(?m)^( +)(` + words + `|` + spaced(words) + `) {4,}` + fp.Colour.String() + ` $`)
-	if m := row.FindStringSubmatch(s.text()); m == nil || len(m[0]) != s.w || len(m[1]) != (s.w-len(m[2]))/2 {
+	if m := row.FindStringSubmatch(s.text()); len(m) == 0 || len(m[0]) != s.w || len(m[1]) != (s.w-len(m[2]))/2 {
 		s.t.Fatalf("%dx%d: no row with %q and then %q at the right edge:\n%s", s.w, s.h, words, fp.Colour, s.text())
 	}
 }
