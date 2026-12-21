@@ -6,6 +6,7 @@ package tui_test
 import (
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -315,5 +316,54 @@ func TestQAndCtrlCQuit(t *testing.T) {
 		if msg, ok := cmd().(tea.QuitMsg); !ok {
 			t.Errorf("%s returned a command that sends %T, want tea.QuitMsg", name, msg)
 		}
+	}
+}
+
+// Drawing used to build one row for every line of the file and then show a
+// screenful of them. Drawing a large file must cost about what drawing a
+// small one costs, at every kind of step.
+func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
+	drawBytes := func(s *screen) uint64 {
+		const draws = 20
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		for range draws {
+			s.raw()
+		}
+		runtime.ReadMemStats(&after)
+		return (after.TotalAlloc - before.TotalAlloc) / draws
+	}
+	small, large := open(t, lines(200), 80, 24), open(t, lines(200_000), 80, 24)
+	for _, step := range []struct {
+		name string
+		keys []string
+	}{
+		{"bytes", nil},
+		{"rest", []string{"d"}},
+		{"search", []string{"d"}},
+		{"realign", []string{"d", "d", "d", "d", "j", "j"}},
+		{"rest after a place", []string{"s"}},
+		{"result", []string{"s"}},
+	} {
+		small.press(step.keys...)
+		large.press(step.keys...)
+		large.contains(map[string]string{
+			"bytes": "Step 1 ", "rest": "Step 2 ", "search": "Step 3 ", "realign": "Step 7 ",
+			"rest after a place": "Step 8 ", "result": "This file differs in 1 place",
+		}[step.name])
+		a, b := drawBytes(small), drawBytes(large)
+		if b > 2*a+64<<10 {
+			t.Errorf("%s: drawing 200000 lines allocates %d bytes, drawing 200 lines %d", step.name, b, a)
+		}
+	}
+}
+
+func BenchmarkKeyAndDraw(b *testing.B) {
+	m := tea.Model(tui.New("config.txt", text.Load([]byte(lines(1_000_000)))))
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	b.ReportAllocs()
+	for b.Loop() {
+		m, _ = m.Update(keyPress("?"))
+		_ = m.View().Content
 	}
 }

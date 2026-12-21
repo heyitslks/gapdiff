@@ -55,7 +55,12 @@ var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 // line, and does not create an empty last line for a final newline.
 func Load(raw []byte) Document {
 	body, hasBOM := bytes.CutPrefix(raw, utf8BOM)
+	// Counting the lines first sizes the slice once. Growing it line by line
+	// allocates several times its final size on a large file.
 	var lines [][]byte
+	if n := bytes.Count(body, []byte{'\n'}); n > 0 || len(body) > 0 {
+		lines = make([][]byte, 0, n+1)
+	}
 	var lf, crlf int
 	for rest := body; len(rest) > 0; {
 		line, after, terminated := bytes.Cut(rest, []byte{'\n'})

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/heyitslks/gapdiff/internal/fingerprint"
 	"github.com/heyitslks/gapdiff/internal/session"
 	"github.com/heyitslks/gapdiff/internal/text"
 )
@@ -360,4 +361,65 @@ func render(rng *rand.Rand, lines []string) string {
 		}
 	}
 	return sb.String()
+}
+
+// The fingerprint of a step can cover the whole file. The screen asks for
+// the prompt after every key, so asking again must not work it out again.
+func TestAskingForTheSamePromptAgainDoesNoWork(t *testing.T) {
+	s := session.New(text.Load([]byte(file(numbered(1000)))))
+	check := func(step string) {
+		t.Helper()
+		first := s.Prompt()
+		if got := testing.AllocsPerRun(10, func() { s.Prompt() }); got != 0 {
+			t.Errorf("%s: asking again allocates %v times", step, got)
+		}
+		if again := s.Prompt(); !reflect.DeepEqual(again, first) {
+			t.Errorf("%s: asking again gave %+v, first %+v", step, again, first)
+		}
+	}
+	check("bytes")
+	s.Answer(session.Different)
+	check("rest")
+	s.Answer(session.Different)
+	check("search")
+	for s.Prompt().Kind != session.Realign {
+		s.Answer(session.Different)
+	}
+	check("realign")
+	s.Move(1)
+	check("realign after a move")
+	s.Undo()
+	check("after undo")
+}
+
+// A prompt that is remembered must still follow every change of the step.
+func TestThePromptFollowsEveryChangeOfTheStep(t *testing.T) {
+	doc := text.Load([]byte(file(numbered(50))))
+	lines := doc.Lines
+	s := session.New(doc)
+	want := func(what string, got, want fingerprint.Fingerprint) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s shows %v, want %v", what, got, want)
+		}
+	}
+	want("step 1", s.Prompt().Fingerprint, fingerprint.Bytes(doc.Raw))
+	s.Answer(session.Different)
+	want("the rest", s.Prompt().Fingerprint, fingerprint.Rest(lines))
+	s.Answer(session.Different)
+	want("the first 8 lines", s.Prompt().Fingerprint, fingerprint.Prefix(lines[:8], false))
+	s.Undo()
+	want("the rest after undo", s.Prompt().Fingerprint, fingerprint.Rest(lines))
+	s.Undo()
+	want("step 1 after undo", s.Prompt().Fingerprint, fingerprint.Bytes(doc.Raw))
+	for s.Prompt().Kind != session.Realign {
+		s.Answer(session.Different)
+	}
+	want("the realign window", s.Prompt().Fingerprint, fingerprint.Window(lines[0:3], false))
+	s.Move(2)
+	want("the window after a move", s.Prompt().Fingerprint, fingerprint.Window(lines[2:5], false))
+	s.Move(100)
+	want("the window at the end", s.Prompt().Fingerprint, fingerprint.Window(nil, true))
+	s.Answer(session.Different)
+	want("the window after a key realign ignores", s.Prompt().Fingerprint, fingerprint.Window(nil, true))
 }
