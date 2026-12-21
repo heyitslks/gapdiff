@@ -1,0 +1,62 @@
+.claude/skills/prove-session/confirmed
+  s_4a28aa62f0c4cc::t_25484f3c517da1 1-2
+.claude/skills/prove-session/mutants.go
+  s_4a28aa62f0c4cc::t_c5935cf4a8e3f8 44-45
+  s_87fe2240fa267d::t_64a40d7fa5af02 43,46-47
+  s_87fe2240fa267d::t_62117ce6b29f5c 42
+internal/session/session.go
+  s_87fe2240fa267d::t_871218d7286a02 165-171
+  s_87fe2240fa267d::t_5c70acc3b6ff53 150,154
+  s_87fe2240fa267d::t_e85c8c9702c076 100-104
+internal/fingerprint/fingerprint.go
+  s_4a28aa62f0c4cc::t_7ac9a642e02912 112-113
+  s_4a28aa62f0c4cc::t_c1d77dbda60913 143
+  s_87fe2240fa267d::t_e7c6666b3978cb 13-14
+  s_4a28aa62f0c4cc::t_489d27f35bf216 128
+  s_87fe2240fa267d::t_ad62da3c13c763 95-100,103-111,114-127,129-142,144-162,194
+  s_87fe2240fa267d::t_8abe3e8ebb31cc 186-193
+  s_4a28aa62f0c4cc::t_b06216c231624e 101-102
+  s_87fe2240fa267d::t_dd3241f5fe9cf9 195
+internal/fingerprint/fingerprint_test.go
+  s_87fe2240fa267d::t_bac50629c7eec0 327
+  s_87fe2240fa267d::t_e3fe65a37d5e87 11,13
+  s_87fe2240fa267d::t_d26fbc4bde0c32 145-150,170-177,180,182-190
+  s_87fe2240fa267d::t_753d639c1488e2 225-287
+  s_87fe2240fa267d::t_616ee419090727 324-326,328-353,355,357-359,361-363
+  s_87fe2240fa267d::t_21d3434d8ca8bb 354,356,360
+  s_87fe2240fa267d::t_7661d9c916ca68 144
+.claude/skills/prove-session/SKILL.md
+  s_4a28aa62f0c4cc::t_0a5cd145707434 27
+  s_4a28aa62f0c4cc::t_a4575bad82df5e 116
+  s_4a28aa62f0c4cc::t_fe6b51e544a788 140
+  s_4a28aa62f0c4cc::t_1740e610bd76ef 79
+internal/session/session_test.go
+  s_87fe2240fa267d::t_a742ab920c7610 395-398,401,403-404,407-436,438-443,445-449,456-460
+  s_87fe2240fa267d::t_473d0026882454 444
+  s_87fe2240fa267d::t_0d251b469714c4 437,450-455
+  s_87fe2240fa267d::t_e64da186778567 399-400,402,405-406
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aaf6705039d612cb595742880b1bae08c11273b291ecb2af673a79fff54d271d",
+  "prompts": {},
+  "sessions": {
+    "s_4a28aa62f0c4cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79221e76-1dd1-4858-98c9-9defdfe2eb60",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    },
+    "s_87fe2240fa267d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "709fcf05-30a4-452a-adfb-98f6839c075a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
