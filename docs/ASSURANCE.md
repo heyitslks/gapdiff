@@ -95,7 +95,7 @@ These are the principles of Saltzer and Schroeder.
 | Injection into the terminal (CWE-150, CWE-74) | `visible` encodes all output that comes from the file. |
 | Command, SQL or code injection (CWE-78, CWE-89, CWE-94) | gapdiff starts no process, has no database, and evaluates nothing. |
 | Path traversal and unintended file access (CWE-22) | gapdiff opens only the path that the user typed, for reading. |
-| Uncontrolled resource consumption (CWE-400) | gapdiff reads the whole file into memory, which the Limits section states. Only a regular file is accepted. The screen cuts a long line before it draws the line. gapdiff sets no size limit, and a file of very many short lines needs many times its size in memory. The security review below lists that as open. |
+| Uncontrolled resource consumption (CWE-400) | gapdiff reads the whole file into memory, which the Limits section states. Only a regular file is accepted. The screen cuts a long line before it draws the line. gapdiff sets no size limit, and a file of very many short lines needs many times its size in memory. The security review below lists that as partly fixed. |
 | Integer overflow (CWE-190) | Line counts and offsets are Go `int`, 64 bits on every supported platform, and bounded by the size of the file in memory. |
 | Missing or broken authentication, authorisation, and secrets handling (CWE-287, CWE-862, CWE-798) | gapdiff has no users, no privileges and no secrets. |
 | Weak cryptography (CWE-327, CWE-328) | SHA-256. The cut to 36 bits is a stated limit, not a hidden one. |
@@ -134,7 +134,7 @@ Gold asks for a security review that considers the security requirements and the
 | 4 | The provenance check of one archive accepts an older release under a newer file name. | The README now tells the user to compare `gapdiff --version`. |
 | 5 | The cosign commands and the first `gh` command match the repository by name, not by its numeric ID. | The README now says which checks rule out a later repository with the same name. |
 | 6 | An option that gapdiff does not know was printed to stderr with its control characters. | Fixed. |
-| 7 | A file of very many short lines needs about 28 times its size in memory, and each key press in the Rest round hashes the file again. | Open. |
+| 7 | A file of very many short lines needs about 28 times its size in memory, and each key press in the Rest round hashes the file again. | Partly fixed. gapdiff hashes each step once and draws only the rows on the screen. A file of empty lines still needs about 25 times its size in memory, 24 bytes for each line. |
 | 8 | `load` checked the path and then opened it again by name, so a pipe swapped in between could block the read. | Fixed. |
 | 9 | The verification pins `build.yml`, but not the workflow that calls it or the event that started it. | Open. A change to that needs a commit on `main`, the same barrier as a change to `build.yml`. |
 

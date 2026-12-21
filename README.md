@@ -115,16 +115,16 @@ GitHub Actions builds every release from its tag, in [build.yml](.github/workflo
 
 The build runs in a reusable workflow, apart from the workflow that starts it and from the job that signs. GitHub documents this setup as meeting [SLSA v1.0 Build Level 3](https://docs.github.com/en/actions/concepts/security/artifact-attestations). A valid signature proves that a file came out of `build.yml` in `heyitslks/gapdiff`, run on a GitHub-hosted runner for a push to `main`. It says nothing about bugs in the code.
 
-The examples use version 0.1.0 on Linux. Change the file names for your version and platform.
+The examples use version 0.1.3 on Linux. Change the file names for your version and platform.
 
-A provenance check of one archive proves which workflow built it, not which version it is. An older release, renamed to the file names of a newer one, passes the check. After you unpack the archive, run `gapdiff --version` and check that it prints the version you meant to install, such as `gapdiff v0.1.0`.
+A provenance check of one archive proves which workflow built it, not which version it is. An older release, renamed to the file names of a newer one, passes the check. After you unpack the archive, run `gapdiff --version` and check that it prints the version you meant to install, such as `gapdiff v0.1.3`.
 
 ### With network
 
 With the [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`:
 
 ```sh
-gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
+gh attestation verify gapdiff_0.1.3_linux_amd64.tar.gz \
   --repo heyitslks/gapdiff \
   --signer-workflow heyitslks/gapdiff/.github/workflows/build.yml \
   --source-ref refs/heads/main \
@@ -135,7 +135,7 @@ It prints `Verification succeeded!` and exits 0 only if GitHub holds a provenanc
 
 ### On an airgapped machine
 
-On a machine with network, download the archive and `gapdiff_0.1.0_provenance.sigstore.json`, and write the current Sigstore keys to a file:
+On a machine with network, download the archive and `gapdiff_0.1.3_provenance.sigstore.json`, and write the current Sigstore keys to a file:
 
 ```sh
 gh attestation trusted-root > trusted_root.jsonl
@@ -146,8 +146,8 @@ gh attestation trusted-root > trusted_root.jsonl
 Copy the three files and `gh`, which is one binary, to the airgapped machine. There, with no login:
 
 ```sh
-gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
-  --bundle gapdiff_0.1.0_provenance.sigstore.json \
+gh attestation verify gapdiff_0.1.3_linux_amd64.tar.gz \
+  --bundle gapdiff_0.1.3_provenance.sigstore.json \
   --custom-trusted-root trusted_root.jsonl \
   --repo heyitslks/gapdiff \
   --signer-workflow heyitslks/gapdiff/.github/workflows/build.yml \
@@ -158,8 +158,8 @@ gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
 A bundle names the repository by the name it had when it was signed. To rule out a later repository with the same name, check the repository's numeric ID too. This prints `1502344089`:
 
 ```sh
-gh attestation verify gapdiff_0.1.0_linux_amd64.tar.gz \
-  --bundle gapdiff_0.1.0_provenance.sigstore.json \
+gh attestation verify gapdiff_0.1.3_linux_amd64.tar.gz \
+  --bundle gapdiff_0.1.3_provenance.sigstore.json \
   --custom-trusted-root trusted_root.jsonl \
   --repo heyitslks/gapdiff \
   --signer-workflow heyitslks/gapdiff/.github/workflows/build.yml \
@@ -175,7 +175,7 @@ cosign verify-blob SHA256SUMS \
   --bundle SHA256SUMS.sigstore.json \
   --certificate-identity https://github.com/heyitslks/gapdiff/.github/workflows/build.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-grep -qxF "$(sha256sum gapdiff_0.1.0_linux_amd64.tar.gz)" SHA256SUMS && echo OK
+grep -qxF "$(sha256sum gapdiff_0.1.3_linux_amd64.tar.gz)" SHA256SUMS && echo OK
 ```
 
 The last command prints `OK` only if `SHA256SUMS` lists the archive under its file name with its checksum. It prints nothing if the archive differs, or if `SHA256SUMS` does not list it.
@@ -183,8 +183,8 @@ The last command prints `OK` only if `SHA256SUMS` lists the archive under its fi
 cosign can check the provenance of one archive as well:
 
 ```sh
-cosign verify-blob-attestation gapdiff_0.1.0_linux_amd64.tar.gz \
-  --bundle gapdiff_0.1.0_provenance.sigstore.json \
+cosign verify-blob-attestation gapdiff_0.1.3_linux_amd64.tar.gz \
+  --bundle gapdiff_0.1.3_provenance.sigstore.json \
   --new-bundle-format \
   --type https://slsa.dev/provenance/v1 \
   --certificate-identity https://github.com/heyitslks/gapdiff/.github/workflows/build.yml@refs/heads/main \
@@ -197,7 +197,7 @@ Offline, add `--trusted-root sigstore_root.json` to both cosign commands. cosign
 grep -F '"https://fulcio.sigstore.dev"' trusted_root.jsonl > sigstore_root.json
 ```
 
-On macOS, use `shasum -a 256` for `sha256sum`. On Windows, compare the output of `Get-FileHash gapdiff_0.1.0_windows_amd64.zip` in PowerShell with the line for that file in `SHA256SUMS`.
+On macOS, use `shasum -a 256` for `sha256sum`. On Windows, compare the output of `Get-FileHash gapdiff_0.1.3_windows_amd64.zip` in PowerShell with the line for that file in `SHA256SUMS`.
 
 cosign matches the repository by its name only, and so does the `gh` command under [With network](#with-network). Only the `gh` commands that check [the numeric repository ID](#on-an-airgapped-machine), or `scripts/verify-release.sh`, rule out a later repository with the same name.
 
@@ -206,8 +206,8 @@ cosign matches the repository by its name only, and so does the `gh` command und
 [scripts/verify-release.sh](scripts/verify-release.sh) runs all of the checks above on a folder that holds a whole release. The release workflow runs it on the uploaded files, online and offline, before it publishes a release.
 
 ```sh
-scripts/verify-release.sh 0.1.0 ~/Downloads/gapdiff-0.1.0                      # online
-scripts/verify-release.sh 0.1.0 ~/Downloads/gapdiff-0.1.0 trusted_root.jsonl   # offline
+scripts/verify-release.sh 0.1.3 ~/Downloads/gapdiff-0.1.3                      # online
+scripts/verify-release.sh 0.1.3 ~/Downloads/gapdiff-0.1.3 trusted_root.jsonl   # offline
 ```
 
 ### Rebuild a release
@@ -217,9 +217,9 @@ The release build is reproducible. The same tag gives the same archives, byte fo
 ```sh
 git clone https://github.com/heyitslks/gapdiff
 cd gapdiff
-git checkout v0.1.0
-scripts/release.sh 0.1.0 /tmp/gapdiff-0.1.0
-diff /tmp/gapdiff-0.1.0/SHA256SUMS ~/Downloads/SHA256SUMS
+git checkout v0.1.3
+scripts/release.sh 0.1.3 /tmp/gapdiff-0.1.3
+diff /tmp/gapdiff-0.1.3/SHA256SUMS ~/Downloads/SHA256SUMS
 ```
 
 `scripts/release.sh` needs a clean checkout of the tag, and Go, which downloads the exact toolchain that `go.mod` names.
@@ -265,7 +265,7 @@ To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To rep
 ## Limits
 
 - Each fingerprint is 36 bits of a SHA-256 digest. Two different inputs show the same colour and words with a probability of about 1 in 69 billion. That catches accidental changes. It does not stop an attacker who can edit the file and try many versions until one matches.
-- gapdiff reads the whole file into memory.
+- gapdiff reads the whole file into memory. It needs the size of the file and 24 bytes for each line.
 - gapdiff compares one file per run.
 - gapdiff splits lines on LF. A file that uses only CR as the line ending is one long line.
 - Changes less than 3 lines apart can show as one range.
