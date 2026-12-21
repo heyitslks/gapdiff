@@ -1,0 +1,21 @@
+README.md
+  s_480cc941809c3e::t_8eb2fd107d76cf 118,120,127,138,149-150,161-162,178,186-187,200,209-210,220-222,268
+docs/ASSURANCE.md
+  s_480cc941809c3e::t_8eb2fd107d76cf 98,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed3348b5b95c06ddbac06c5d3a6190cfee8d2dad8f2896561f58d7f3e9fce933",
+  "prompts": {},
+  "sessions": {
+    "s_480cc941809c3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a443f6bb-eb59-4a84-b942-0db4953e8da2",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
