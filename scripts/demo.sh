@@ -53,12 +53,13 @@ fi
 
 CGO_ENABLED=0 go build -o "$work/bin/gapdiff" .
 
-# settings prints the settings that every tape shares.
+# settings prints the settings that every tape shares. The width gives gapdiff
+# 67 columns. Below 60 it takes no answer.
 settings() {
 	cat <<-EOF
 		Set Shell bash
 		Set FontSize 16
-		Set Width 660
+		Set Width 740
 		Set Padding 20
 		Set Framerate 12
 		Set TypingSpeed 60ms
@@ -122,13 +123,20 @@ label '\033[31m●\033[0m airgapped host \033[2mvault-07\033[0m' "$work/airgappe
 session build-01 online "$work/online.gif" >"$work/online.tape"
 session vault-07 airgapped "$work/airgapped.gif" >"$work/airgapped.tape"
 
+pids=
 for tape in online-label airgapped-label online airgapped; do
 	echo "record $tape"
-	vhs "$work/$tape.tape" >"$work/$tape.log" 2>&1 || {
-		cat "$work/$tape.log" >&2
-		exit 1
+	vhs "$work/$tape.tape" >"$work/$tape.log" 2>&1 &
+	pids="$pids $tape:$!"
+done
+failed=0
+for job in $pids; do
+	wait "${job#*:}" || {
+		cat "$work/${job%:*}.log" >&2
+		failed=1
 	}
 done
+[ "$failed" = 0 ] || exit 1
 
 mkdir -p docs
 ffmpeg -loglevel error -y \
