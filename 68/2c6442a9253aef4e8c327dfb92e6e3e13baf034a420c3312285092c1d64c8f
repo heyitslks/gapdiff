@@ -1,0 +1,59 @@
+.claude/skills/prove-session/SKILL.md
+  s_cde19f5e68f0eb::t_dc4be3617ab4f7 28,80
+.claude/skills/prove-session/mutants.go
+  s_cde19f5e68f0eb::t_a0040772f22ad2 38-39,51,80-82,92-93,104
+README.md
+  s_cde19f5e68f0eb::t_8805b3aad3d1c5 270
+docs/ASSURANCE.md
+  s_cde19f5e68f0eb::t_c594fa1495bdaa 98,137
+internal/fingerprint/fingerprint.go
+  s_cde19f5e68f0eb::t_87f53a3424e718 13,81,89,96-98,104,128,135,141,149-154,156,170,206,209,211,215-216,222,226-231
+internal/fingerprint/fingerprint_test.go
+  s_cde19f5e68f0eb::t_1b5a4bc92ac72b 10,30-33,41-43,58-63,77,219-221,270,299,311,326,359
+internal/fingerprint/properties_test.go
+  s_cde19f5e68f0eb::t_a308c74fc02604 8,58-60,94,101
+internal/session/exhaustive_test.go
+  s_cde19f5e68f0eb::t_6c1bb19a26040b 13,72,82-83,93,96-100,160,229,247-248,254,259,276,279,296,538-539
+internal/session/properties_past_test.go
+  s_cde19f5e68f0eb::t_8721415853e36a 107,111,113
+internal/session/session.go
+  s_cde19f5e68f0eb::t_575188b185a8b9 9,143,146-147,159,168-171,177,272
+internal/session/session_test.go
+  s_cde19f5e68f0eb::t_4d011f88aa8f6e 246-250,253,434,485,487,489,495,497,499,501
+internal/text/fuzz_test.go
+  s_cde19f5e68f0eb::t_8c35c6cc7977d6 8,78-79,81
+internal/text/properties_test.go
+  s_cde19f5e68f0eb::t_be0dbdabdd696e 9,38-39,41,65,68
+internal/text/text.go
+  s_cde19f5e68f0eb::t_fe2e7ed18e3076 8-12,57-119,123,137-143,153-154,159,161,171-175,202
+internal/text/text_test.go
+  s_cde19f5e68f0eb::t_ff3f0c1a8d48de 8,87,117,119,125-126,139-201
+internal/tui/model.go
+  s_cde19f5e68f0eb::t_49abc1c37fd0cf 48
+internal/tui/pane_test.go
+  s_cde19f5e68f0eb::t_d6a1547e179181 24
+internal/tui/properties_test.go
+  s_cde19f5e68f0eb::t_64543511136f31 10,61,112-115,149
+internal/tui/view.go
+  s_cde19f5e68f0eb::t_17306fea1dc371 368,418,424
+main_test.go
+  s_cde19f5e68f0eb::t_c0d18f78c12016 14,121
+.claude/skills/prove-session/confirmed
+  s_cde19f5e68f0eb::t_cd9f0462888202 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "682c6442a9253aef4e8c327dfb92e6e3e13baf034a420c3312285092c1d64c8f",
+  "prompts": {},
+  "sessions": {
+    "s_cde19f5e68f0eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f267ed-1bb3-49b3-994a-3e7ad1e53397",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
