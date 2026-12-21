@@ -105,7 +105,7 @@ func load(version string, bins, repo fs.FS) ([]target, time.Time, error) {
 		return nil, time.Time{}, err
 	}
 	var targets []target
-	var commit time.Time
+	var commit source
 	for _, d := range dirs {
 		binary, err := binaryOf(bins, d.Name())
 		if err != nil {
@@ -115,7 +115,7 @@ func load(version string, bins, repo fs.FS) ([]target, time.Time, error) {
 		if err != nil {
 			return nil, time.Time{}, fmt.Errorf("%s/%s: %w", d.Name(), binary.name, err)
 		}
-		if !commit.IsZero() && !built.Equal(commit) {
+		if commit.revision != "" && built.revision != commit.revision {
 			return nil, time.Time{}, fmt.Errorf("%s was built from another commit than the others", d.Name())
 		}
 		commit = built
@@ -137,7 +137,7 @@ func load(version string, bins, repo fs.FS) ([]target, time.Time, error) {
 	if len(targets) == 0 {
 		return nil, time.Time{}, errors.New("no binaries to pack")
 	}
-	return targets, commit, nil
+	return targets, commit.time, nil
 }
 
 // binaryOf reads the binary in the directory of one target.
@@ -157,16 +157,16 @@ func binaryOf(bins fs.FS, dir string) (file, error) {
 // check reads the build information Go embedded in a binary and returns the
 // commit time. It fails unless the binary is a release build of version for
 // the target <goos>_<goarch>, made from a clean checkout.
-func check(binary []byte, target, version string) (time.Time, error) {
+func check(binary []byte, target, version string) (source, error) {
 	info, err := buildinfo.Read(bytes.NewReader(binary))
 	if err != nil {
-		return time.Time{}, err
+		return source{}, err
 	}
 	if info.Main.Path != module {
-		return time.Time{}, fmt.Errorf("module is %s, want %s", info.Main.Path, module)
+		return source{}, fmt.Errorf("module is %s, want %s", info.Main.Path, module)
 	}
 	if info.Main.Version != version {
-		return time.Time{}, fmt.Errorf("version is %s, want %s: build from a clean checkout of the tag %s",
+		return source{}, fmt.Errorf("version is %s, want %s: build from a clean checkout of the tag %s",
 			info.Main.Version, version, version)
 	}
 	goos, goarch, _ := strings.Cut(target, "_")
@@ -178,14 +178,24 @@ func check(binary []byte, target, version string) (time.Time, error) {
 		"GOOS": goos, "GOARCH": goarch, "CGO_ENABLED": "0", "-trimpath": "true", "vcs.modified": "false",
 	} {
 		if settings[key] != want {
-			return time.Time{}, fmt.Errorf("built with %s=%q, want %q", key, settings[key], want)
+			return source{}, fmt.Errorf("built with %s=%q, want %q", key, settings[key], want)
 		}
 	}
 	commit, err := time.Parse(time.RFC3339, settings["vcs.time"])
 	if err != nil {
-		return time.Time{}, fmt.Errorf("no commit time: %w", err)
+		return source{}, fmt.Errorf("no commit time: %w", err)
 	}
-	return commit, nil
+	if settings["vcs.revision"] == "" {
+		return source{}, errors.New("no commit")
+	}
+	return source{settings["vcs.revision"], commit}, nil
+}
+
+// source is the commit a binary was built from. Two commits can have the
+// same time, so the revision tells them apart.
+type source struct {
+	revision string
+	time     time.Time
 }
 
 // pack returns the archive's file name and bytes.

@@ -182,6 +182,35 @@ func TestWritesNothingWhenABinaryIsNotTheRelease(t *testing.T) {
 	}
 }
 
+// Two commits can have the same commit time. The archives of one release
+// must still come from one commit.
+func TestWritesNothingWhenTheBinariesComeFromTwoCommitsOfTheSameTime(t *testing.T) {
+	bins, out := t.TempDir(), t.TempDir()
+	hostTarget(t, bins, release(t, module, false))
+	other := "linux_arm64"
+	if runtime.GOOS+"_"+runtime.GOARCH == other {
+		other = "linux_amd64"
+	}
+	goos, goarch, _ := strings.Cut(other, "_")
+	changed := releaseOf(t, module, "package main\n\nfunc main() { println() }\n", false, goos, goarch)
+	if err := os.Mkdir(filepath.Join(bins, other), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(bins, other), "gapdiff", string(changed))
+	t.Chdir("../..")
+
+	var stderr bytes.Buffer
+	if code := run([]string{"v0.1.0", bins, out}, &stderr); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "was built from another commit than the others") {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	if got := names(t, out); len(got) > 0 {
+		t.Errorf("%s holds %v, want nothing", out, got)
+	}
+}
+
 func TestFailsWhenItCannotReadOrWrite(t *testing.T) {
 	bins := t.TempDir()
 	target, _ := hostTarget(t, bins, release(t, module, false))
@@ -255,19 +284,26 @@ func TestLoadRefusesWhatIsNotAReleaseBuild(t *testing.T) {
 // commit, so the checkout is not clean.
 func release(t *testing.T, module string, dirty bool) []byte {
 	t.Helper()
+	return releaseOf(t, module, "package main\n\nfunc main() {}\n", dirty, runtime.GOOS, runtime.GOARCH)
+}
+
+// releaseOf builds source as the release v0.1.0 for one target, from a
+// commit made at the time in commit.
+func releaseOf(t *testing.T, module, source string, dirty bool, goos, goarch string) []byte {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skipf("go build takes the version from git, and there is no git: %v", err)
 	}
 	src, out := t.TempDir(), t.TempDir()
 	write(t, src, "go.mod", "module "+module+"\n\ngo 1.24\n")
-	write(t, src, "main.go", "package main\n\nfunc main() {}\n")
+	write(t, src, "main.go", source)
 	write(t, out, "gitconfig", "")
 	date := commit.Format(time.RFC3339)
 	env := append(os.Environ(),
 		"GIT_CONFIG_GLOBAL="+filepath.Join(out, "gitconfig"), "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=gapdiff", "GIT_AUTHOR_EMAIL=gapdiff@example.com", "GIT_AUTHOR_DATE="+date,
 		"GIT_COMMITTER_NAME=gapdiff", "GIT_COMMITTER_EMAIL=gapdiff@example.com", "GIT_COMMITTER_DATE="+date,
-		"CGO_ENABLED=0", "GOFLAGS=", "GOWORK=off", "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
+		"CGO_ENABLED=0", "GOFLAGS=", "GOWORK=off", "GOOS="+goos, "GOARCH="+goarch)
 	command := func(args ...string) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), args[0], args[1:]...) //nolint:gosec // G204: the git and go command lines below.

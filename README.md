@@ -37,11 +37,13 @@ gapdiff asks a series of short questions about parts of the file. Each screen sh
 	gapdiff service.conf
 	```
 
-2. Read the three words on your screen to the other person. The colour behind them is a quick first check.
-3. If both screens show the same colour and words, both press `s`. If they differ, both press `d`.
+2. Read the colour's name and the three words on your screen to the other person. The colour behind them is a quick first check. A terminal with few colours can draw another shade, so the name decides.
+3. If both screens show the same colour name and words, both press `s`. If they differ, both press `d`.
 4. Repeat until both screens show the result.
 
-The one rule is that both people press the same key at every step. The step number in the top right corner must be the same on both screens. If one person presses the wrong key, both press `u` to go back one step.
+The one rule is that both people press the same key at every step. The step number in the top right corner must be the same on both screens. If one person presses the wrong key, both press `u` to go back one step. Until the result is shown, `s` and `d` each count as one step in every round, so the step numbers stay the same and one `u` on each side undoes the two keys.
+
+gapdiff needs a terminal of at least 60 columns and 12 rows. That size shows the step number, the colour's name, the three words and every format fact in full. On a smaller terminal gapdiff says so and takes no answer.
 
 When gapdiff finds the first line that differs, it asks you to move to where the files agree again. Each person moves their own cursor with `j` and `k`. Read the lines to each other to find the place where the files continue the same way. When both screens show the same colour and words, both press `s`. Lines above your cursor that are marked `≠` are reported as different.
 
@@ -65,12 +67,12 @@ After a difference, the line numbers on the two screens can differ. Compare only
 ## Results
 
 - **Identical.** The two files are the same byte for byte.
-- **Same text, different format.** Every line is the same, but the line endings (LF or CRLF), the byte order mark or the final newline differ. Each screen lists its own format facts, so you can compare them.
+- **Same text, different format.** Every line is the same, but the line endings (LF or CRLF), the byte order mark or the final newline differ. Each screen lists its own format facts, so you can compare them. The facts and the lines together determine the bytes of the file, so at least one fact differs. A file that mixes LF and CRLF lists the lines that end in CRLF, and a last line that ends in a CR without an LF is named. The screen lists the first three runs of CRLF lines, and the result printed when you quit lists all of them.
 - **Different.** Each screen lists the line ranges that differ on its side. "After line 40, the other side has extra lines" means that the other file has lines at this place that this file does not have. Select a range with `n` and `p` to see its text.
 
 When you quit, gapdiff prints the result to the terminal, so it stays in your scrollback.
 
-gapdiff compares lines exactly. Trailing spaces and tabs count. The screen shows trailing spaces as `·` and tabs as `→`, and shows control characters and invalid UTF-8 as visible codes such as `^[` and `\x9B`.
+gapdiff compares lines exactly. Trailing spaces and tabs count. The screen shows trailing spaces as `·` and tabs as `→`, and shows control characters and invalid UTF-8 as visible codes such as `^[` and `\x9B`. Characters that draw nothing or look like a space, such as a no-break space or a variation selector, show as their code point, such as `<U+00A0>`.
 
 ## How many steps it takes
 
@@ -270,7 +272,7 @@ To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To rep
 - gapdiff splits lines on LF. A file that uses only CR as the line ending is one long line.
 - Changes less than 3 lines apart can show as one range.
 - If the two people realign at a wrong place where 3 lines happen to match, the ranges get larger than they need to be. The lines outside the ranges still match.
-- The screen cuts long lines at its right edge. The fingerprint covers the whole line.
+- The screen cuts long lines at its right edge. The fingerprint covers the whole line. A line cut before the right edge, because its characters have no width, ends in `…`.
 
 ## License
 

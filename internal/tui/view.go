@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/heyitslks/gapdiff/internal/session"
+	"github.com/heyitslks/gapdiff/internal/text"
 )
 
 var (
@@ -28,6 +29,16 @@ var (
 
 const compactBelow = 24
 
+// A terminal of at least minWidth by minHeight shows everything two people
+// compare: the step number, the colour's name, the three words, and every
+// format fact of a result. A smaller one shows a notice and takes no answer.
+const (
+	minWidth  = 60
+	minHeight = 12
+)
+
+func (m Model) tooSmall() bool { return m.width < minWidth || m.height < minHeight }
+
 // View draws the screen for the current prompt.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
@@ -38,6 +49,14 @@ func (m Model) View() tea.View {
 
 func (m Model) render() string {
 	w, h := max(m.width, 1), max(m.height, 1)
+	if m.tooSmall() {
+		return frame([]string{
+			bold.Render("Terminal too small"),
+			fmt.Sprintf("Need %d x %d.", minWidth, minHeight),
+			fmt.Sprintf("Have %d x %d.", m.width, m.height),
+			"s and d are off.",
+		}, bold.Render("q")+" "+faint.Render("quit"), w, h)
+	}
 	compact := h < compactBelow
 	gap := func(lines []string) []string {
 		if compact {
@@ -58,14 +77,18 @@ func (m Model) render() string {
 	if rows := h - len(top) - 1; rows > 0 {
 		body = m.body(w, rows)
 	}
-	lines := slices.Concat(top, body)
+	return frame(slices.Concat(top, body), m.footer(), w, h)
+}
+
+// frame fits lines and the footer under them into w columns and h rows.
+func frame(lines []string, footer string, w, h int) string {
 	if len(lines) > h-1 {
 		lines = lines[:max(h-1, 0)]
 	}
 	for len(lines) < h-1 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, m.footer())
+	lines = append(lines, footer)
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, w, "")
 	}
@@ -135,7 +158,7 @@ func rangeQuestion(p session.Prompt) string {
 	return q
 }
 
-// block paints the fingerprint's colour behind its three words, or shows the
+// block paints the fingerprint's colour behind its name and three words, or shows the
 // outcome once the comparison is done.
 func (m Model) block(w, height int) []string {
 	p := m.prompt
@@ -151,7 +174,9 @@ func (m Model) block(w, height int) []string {
 			fg = lipgloss.Color("#FFFFFF")
 		}
 		style = lipgloss.NewStyle().Bold(true).Background(lipgloss.Color(c.Hex())).Foreground(fg)
-		label = strings.ToUpper(strings.Join(p.Fingerprint.Words[:], " "))
+		// The name goes with the words, because a terminal with few colours
+		// draws another shade, or none, behind them.
+		label = strings.ToUpper(c.String() + " " + strings.Join(p.Fingerprint.Words[:], " "))
 	}
 	rows := make([]string, max(height, 1))
 	rows[(len(rows)-1)/2] = spaced(label, w)
@@ -185,7 +210,7 @@ func (m Model) body(w, rows int) []string {
 		case session.Identical:
 			// Only the file.
 		case session.FormatOnly:
-			above = append(m.facts(), "")
+			above = append(m.facts(factSpansOnScreen), "")
 		case session.Differs:
 			above = append(m.places(rows/3), "")
 		}
@@ -202,7 +227,7 @@ var helpText = []string{
 	"  s  both screens show the same colour and words",
 	"  d  the screens differ",
 	"  u  undo the last step after a wrong key",
-	"The colour is a quick first check. The three words decide.",
+	"Compare the colour's name and the three words, not the shade.",
 	"Check that both screens show the same step number.",
 	"The file lines can differ between screens. That is fine.",
 	"",
@@ -210,16 +235,50 @@ var helpText = []string{
 	"≠ marks lines on this side that differ.",
 }
 
-func (m Model) facts() []string {
+// factSpansOnScreen is how many ranges of CRLF lines the result screen
+// lists. The printed result lists all of them.
+const factSpansOnScreen = 3
+
+// facts are the format facts of this side's file. Together with the lines
+// they determine the file's bytes, so after "same lines, different format"
+// the two sides differ in at least one fact. maxSpans limits the list of
+// CRLF lines, and a negative maxSpans lists them all.
+func (m Model) facts(maxSpans int) []string {
 	f := m.doc.Facts
 	yes := map[bool]string{true: "yes", false: "no"}
-	return []string{
-		"Line endings     " + f.LineEnding.String(),
-		"Final newline    " + yes[f.FinalNewline],
-		"Byte order mark  " + yes[f.BOM],
-		"Size             " + plural(f.Bytes, "byte"),
-		"Lines            " + strconv.Itoa(f.Lines),
+	final := yes[f.FinalNewline]
+	if f.LoneCR {
+		final = "no, the last line ends in CR"
 	}
+	rows := []string{"Line endings     " + f.LineEnding.String()}
+	if len(m.doc.CRLF) > 0 {
+		rows = append(rows, "CRLF on lines    "+spans(m.doc.CRLF, maxSpans))
+	}
+	return append(rows,
+		"Final newline    "+final,
+		"Byte order mark  "+yes[f.BOM],
+		"Size             "+plural(f.Bytes, "byte"),
+		"Lines            "+strconv.Itoa(f.Lines),
+	)
+}
+
+func spans(all []text.Span, limit int) string {
+	shown := all
+	if limit >= 0 && len(all) > limit {
+		shown = all[:limit]
+	}
+	parts := make([]string, len(shown))
+	for i, s := range shown {
+		parts[i] = strconv.Itoa(s.Start + 1)
+		if s.End > s.Start+1 {
+			parts[i] += " to " + strconv.Itoa(s.End)
+		}
+	}
+	out := strings.Join(parts, ", ")
+	if more := len(all) - len(shown); more > 0 {
+		out += fmt.Sprintf(" and %d more, quit to print all", more)
+	}
+	return out
 }
 
 // places lists at most rows of the places that differ, around the selected
@@ -421,7 +480,7 @@ func (m Model) Result() string {
 		fmt.Fprintf(&b, "%s: identical on both machines\n", name)
 	case session.FormatOnly:
 		fmt.Fprintf(&b, "%s: same lines, different format\n", name)
-		for _, f := range m.facts() {
+		for _, f := range m.facts(-1) {
 			fmt.Fprintf(&b, "  %s\n", f)
 		}
 	case session.Differs:
@@ -444,7 +503,8 @@ func size(n int) string {
 	switch {
 	case n < 1000:
 		return plural(n, "byte")
-	case n < 1_000_000:
+	case n < 999_950:
+		// From 999,950 bytes on, one decimal place rounds up to 1000.0 kB.
 		return fmt.Sprintf("%.1f kB", float64(n)/1e3)
 	}
 	return fmt.Sprintf("%.1f MB", float64(n)/1e6)

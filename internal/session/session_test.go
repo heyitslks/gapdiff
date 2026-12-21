@@ -152,8 +152,14 @@ func TestInputsTheRoundIgnores(t *testing.T) {
 		t.Fatalf("got %+v, want Realign at line 0", realign)
 	}
 	s.Answer(session.Different)
+	stepped := realign
+	stepped.Step++
+	if got := s.Prompt(); !reflect.DeepEqual(got, stepped) {
+		t.Errorf("d in Realign gave %+v, want the same round one step on", got)
+	}
+	s.Undo()
 	if got := s.Prompt(); !reflect.DeepEqual(got, realign) {
-		t.Errorf("d in Realign changed the prompt to %+v", got)
+		t.Errorf("u after d in Realign gave %+v, want %+v", got, realign)
 	}
 
 	s.Move(-5)

@@ -128,7 +128,7 @@ Gold asks for a security review that considers the security requirements and the
 
 | # | Finding | Status |
 | --- | --- | --- |
-| 1 | "Same text, different format" does not say where the format differs. `text.Load` strips one CR from the end of every line. Two files that have a CR on different lines show the same lines and the same format facts, although their bytes differ. | Open. The verdict is not "identical", but the result screen cannot locate the difference. |
+| 1 | "Same text, different format" does not say where the format differs. `text.Load` strips one CR from the end of every line. Two files that have a CR on different lines show the same lines and the same format facts, although their bytes differ. | Fixed. A mixed file lists its CRLF lines and a lone CR at the end is named, so the facts and the lines determine the bytes. |
 | 2 | With `TEA_TRACE` set, Bubble Tea wrote a trace file that held the text on the screen. | Fixed. |
 | 3 | The README's `sha256sum -c --ignore-missing` passed without output on macOS for an archive that `SHA256SUMS` does not list. | Fixed in the README. |
 | 4 | The provenance check of one archive accepts an older release under a newer file name. | The README now tells the user to compare `gapdiff --version`. |

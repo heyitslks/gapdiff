@@ -52,10 +52,17 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "?":
 		m.help = !m.help
-	case "s":
-		m.session.Answer(session.Same)
-	case "d":
-		m.session.Answer(session.Different)
+	case "s", "d":
+		// An answer is about the colour, the words and the step number, so
+		// it counts only while the screen shows all of them.
+		if m.tooSmall() {
+			break
+		}
+		if k == "s" {
+			m.session.Answer(session.Same)
+		} else {
+			m.session.Answer(session.Different)
+		}
 	case "u":
 		m.session.Undo()
 	case "j", "down", "n":

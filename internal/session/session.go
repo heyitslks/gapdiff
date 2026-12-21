@@ -174,8 +174,9 @@ func (s *Session) span(from, k int) (int, int, bool) {
 	return from, min(from+k, n), from+k > n
 }
 
-// Answer applies the verdict both people gave for the current step. A verdict
-// that the current round ignores does not count as a step.
+// Answer applies the verdict both people gave for the current step. Every
+// verdict counts as a step until the result is shown. After that it does
+// nothing.
 func (s *Session) Answer(v Verdict) {
 	next, ok := s.next(v)
 	if !ok {
@@ -236,7 +237,10 @@ func (s *Session) next(v Verdict) (snapshot, bool) {
 
 	case realignRound:
 		if v != Same {
-			return snapshot{}, false
+			// The round stays, and the key still counts as a step. Two
+			// people who pressed different keys by mistake then show the
+			// same step number, and one u on each side undoes both keys.
+			return at(r)
 		}
 		hunks = append(slices.Clip(hunks), Hunk{r.start, r.cursor})
 		if _, _, cut := s.span(r.cursor, windowLines); cut {
