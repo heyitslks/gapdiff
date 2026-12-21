@@ -126,3 +126,48 @@ func TestLoadReadsTheLinesAndFormatOfTheFile(t *testing.T) {
 		t.Errorf("facts = %+v, want %+v", doc.Facts, want)
 	}
 }
+
+func TestLoadRefusesAFileOverTheSizeLimit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows gives a file its full size on disk")
+	}
+	path := filepath.Join(t.TempDir(), "huge.log")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 16_000_000_001); err != nil {
+		t.Skipf("no sparse files here: %v", err)
+	}
+	_, err := load(path)
+	if err == nil || !strings.Contains(err.Error(), `huge.log" is too large, gapdiff reads at most 16 GB`) {
+		t.Errorf("load of 16 GB and 1 byte: error %v, want it to name the limit", err)
+	}
+}
+
+func TestReadTakesTheFileAtItsSizeWhenOpened(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		size int64
+		want string
+	}{
+		{"unchanged file", 4, "a\nb\n"},
+		{"file that grew", 2, "a\n"},
+		{"file that shrank", 9, "a\nb\n"},
+		{"file with no size, as in /proc", 0, "a\nb\n"},
+	} {
+		got, err := read(strings.NewReader("a\nb\n"), tt.size)
+		if err != nil || string(got) != tt.want {
+			t.Errorf("%s: read = %q, %v, want %q", tt.name, got, err, tt.want)
+		}
+	}
+}
+
+func TestWithoutPathKeepsAnErrorThatHoldsNoPath(t *testing.T) {
+	plain := errors.New("too large")
+	if got := withoutPath(plain); !errors.Is(got, plain) {
+		t.Errorf("withoutPath(%v) = %v", plain, got)
+	}
+	if got := withoutPath(&fs.PathError{Op: "read", Path: "a.txt", Err: plain}); got.Error() != "too large" {
+		t.Errorf("withoutPath of a path error = %q, want %q", got, "too large")
+	}
+}

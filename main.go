@@ -131,6 +131,11 @@ func say(stdout io.Writer, s string) int {
 	return 0
 }
 
+// maxFileSize refuses a file that no memory holds, such as a sparse file of
+// many terabytes, with a message instead of a crash. A smaller file can still
+// need more memory than this machine has.
+const maxFileSize = 16e9
+
 // load opens path once and checks the file it opened, so the path cannot
 // change between the check and the read. O_NONBLOCK keeps the open from
 // waiting for a writer when path is a FIFO. Windows ignores the flag, and
@@ -141,26 +146,49 @@ func load(path string) (text.Document, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return text.Document{}, fmt.Errorf("%q: no such file", path)
 	case errors.Is(err, fs.ErrPermission):
-		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
+		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
 	case err != nil:
-		return text.Document{}, fmt.Errorf("%q: %w", path, errors.Unwrap(err))
+		return text.Document{}, fmt.Errorf("%q: %w", path, withoutPath(err))
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	switch {
 	case err != nil:
-		return text.Document{}, fmt.Errorf("%q: %w", path, errors.Unwrap(err))
+		return text.Document{}, fmt.Errorf("%q: %w", path, withoutPath(err))
 	case info.IsDir():
 		return text.Document{}, fmt.Errorf("%q is a directory, give a file", path)
 	case !info.Mode().IsRegular():
 		return text.Document{}, fmt.Errorf("%q is not a regular file", path)
+	case info.Size() > maxFileSize:
+		return text.Document{}, fmt.Errorf("%q is too large, gapdiff reads at most %d GB", path, int64(maxFileSize/1e9))
 	}
-	// Sized from Stat, as os.ReadFile does, so a large file needs one buffer.
-	raw := bytes.NewBuffer(make([]byte, 0, info.Size()+bytes.MinRead))
-	if _, err = raw.ReadFrom(f); err != nil {
-		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, errors.Unwrap(err))
+	raw, err := read(f, info.Size())
+	if err != nil {
+		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
 	}
-	return text.Load(raw.Bytes()), nil
+	return text.Load(raw), nil
+}
+
+// read reads the size bytes that the file had when it was opened. Following
+// a file that still grows would copy it into a larger buffer. Linux gives
+// size 0 for a file it makes up on the fly, such as those in /proc, so a file
+// of size 0 is read to its end.
+func read(f io.Reader, size int64) ([]byte, error) {
+	if size > 0 {
+		f = io.LimitReader(f, size)
+	}
+	raw := bytes.NewBuffer(make([]byte, 0, size+bytes.MinRead))
+	_, err := raw.ReadFrom(f)
+	return raw.Bytes(), err
+}
+
+// withoutPath drops the operation and the path that package os puts before
+// an error, because load's messages name the path themselves.
+func withoutPath(err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err
+	}
+	return err
 }
 
 func version() string {
