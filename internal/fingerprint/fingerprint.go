@@ -10,6 +10,8 @@ import (
 	_ "embed"
 	"encoding/binary"
 	"hash"
+	"slices"
+	"sort"
 	"strings"
 )
 
@@ -90,6 +92,74 @@ func Prefix(lines [][]byte, cut bool) Fingerprint {
 	return finish(h)
 }
 
+// Prefixes fingerprints prefixes of the lines after one anchor, as Prefix
+// does. A search asks for many prefixes of the same lines, so Prefixes keeps
+// the SHA-256 state at marks along them, and a prefix hashes only the lines
+// after the nearest mark.
+type Prefixes struct {
+	lines [][]byte
+	// buf is the buffer that Of gathers input in, empty between calls.
+	buf []byte
+	// marks are sorted by line count, with no count twice. marks[0] is at 0
+	// lines.
+	marks []mark
+	// cut is the cut prefix of cutAt lines, or cutAt is -1. The cut flag is
+	// hashed before the lines, so a cut prefix shares no state with marks.
+	cutAt int
+	cut   Fingerprint
+}
+
+// mark is the state after the domain, the cut flag false and that many
+// lines.
+type mark struct {
+	lines int
+	sum   hash.Hash
+}
+
+// markEvery is how many bytes of input go into the hash before Of keeps a
+// mark that nobody asked for.
+const markEvery = 1 << 20
+
+// NewPrefixes prepares to fingerprint prefixes of lines.
+func NewPrefixes(lines [][]byte) *Prefixes {
+	h := start("prefix")
+	flag(h, false)
+	h.flush()
+	return &Prefixes{lines: lines, buf: h.buf, marks: []mark{{0, h.sum}}, cutAt: -1}
+}
+
+// Of is Prefix(lines[:k], cut) for the lines given to NewPrefixes. It hashes
+// from the last mark at or before k, and keeps a mark at k and after every
+// markEvery bytes on the way.
+func (p *Prefixes) Of(k int, cut bool) Fingerprint {
+	if cut {
+		if p.cutAt != k {
+			p.cutAt, p.cut = k, Prefix(p.lines[:k], true)
+		}
+		return p.cut
+	}
+	i := sort.Search(len(p.marks), func(i int) bool { return p.marks[i].lines > k }) - 1
+	at := p.marks[i]
+	h := &hasher{sum: clone(at.sum), buf: p.buf}
+	var added []mark
+	since := 0
+	for j := at.lines; j < k; j++ {
+		item(h, p.lines[j])
+		since += 8 + len(p.lines[j])
+		if since >= markEvery && j+1 < k {
+			h.flush()
+			added = append(added, mark{j + 1, clone(h.sum)})
+			since = 0
+		}
+	}
+	f := finish(h)
+	if k > at.lines {
+		// No mark lies after at and at or before k.
+		p.marks = slices.Insert(p.marks, i+1, append(added, mark{k, h.sum})...)
+	}
+	return f
+}
+
 // Window fingerprints the realign window at a cursor. cut says that the file
 // ended inside the window.
 func Window(lines [][]byte, cut bool) Fingerprint {
@@ -111,6 +181,16 @@ func start(domain string) *hasher {
 	h := &hasher{sum: sha256.New(), buf: make([]byte, 0, 32<<10)}
 	item(h, []byte("gapdiff "+domain))
 	return h
+}
+
+// clone copies a SHA-256 state, which crypto/sha256 can always do.
+func clone(sum hash.Hash) hash.Hash {
+	if c, ok := sum.(hash.Cloner); ok {
+		if d, err := c.Clone(); err == nil {
+			return d
+		}
+	}
+	panic("fingerprint: cannot copy a SHA-256 state")
 }
 
 func (h *hasher) flush() {

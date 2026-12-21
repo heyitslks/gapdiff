@@ -24,7 +24,7 @@ It compares the covered files with their recorded contents. The covered files ar
 | File | What the check relies on |
 | --- | --- |
 | `internal/session/session.go` | `New`, `Prompt`, `Answer`, `Move`, `Undo`, the round types and `narrow` |
-| `internal/fingerprint/fingerprint.go` | `Bytes`, `Rest`, `Prefix`, `Window`, and how `items` and `item` feed the hash |
+| `internal/fingerprint/fingerprint.go` | `Bytes`, `Rest`, `Prefix`, `Window`, `Prefixes` and the marks it hashes on from, and how `items` and `item` feed the hash |
 | `internal/text/text.go` | `Load` and how it splits lines, strips CR and BOM, and treats the final newline |
 
 `.claude/skills/prove-session/confirmed` records the git blob hash of each covered file as it was when someone last confirmed that the check describes it. It records contents and not a commit, because this repository squash-merges and a branch commit does not survive the merge. CI runs `prove stale` and fails while a covered file differs from the record.
@@ -76,6 +76,7 @@ Raise a bound when a change makes larger cases interesting, for example `GAPDIFF
 ## Not covered
 
 - Files beyond the bounds. Scope 3 is the only one that takes the search past its second doubling.
+- The marks that `Prefixes` keeps after every MiB of input. The files in the scopes are far smaller, so a search step hashes on only from the mark of an earlier step. The tests in `internal/fingerprint` compare every prefix of several MiB of lines with a plain encoding.
 - Fingerprint collisions between unrelated contents. A fingerprint has 36 bits. P0 only shows that no two contents inside one scope collide.
 - Runs where the two people press different keys, or press `s` on screens that differ. P1, P3 and P4 are promised for honest runs only.
 - How many steps a run takes. A slower search still passes.
@@ -112,7 +113,7 @@ A build error in `exhaustive_test.go` after an API change in `session`, `fingerp
 .claude/skills/prove-session/prove breaks
 ```
 
-This copies the working tree to a temporary directory and breaks the real code there in eleven ways, one at a time. It runs the check with small bounds on each and requires the property that break targets to be reported. It never changes the working tree, and it takes about 35 seconds.
+This copies the working tree to a temporary directory and breaks the real code there in twelve ways, one at a time. It runs the check with small bounds on each and requires the property that break targets to be reported. It never changes the working tree, and it takes about 35 seconds.
 
 Every line must start with `caught`. The other outcomes:
 
@@ -136,6 +137,6 @@ Each property P0 to P7 has at least one break. When you add a property, add a br
 ## Files
 
 - `prove`: the runner. `prove`, `prove stale`, `prove confirm`, `prove breaks`.
-- `mutants.go`: the eleven breaks, each with the property it targets and a sentence saying what it breaks.
+- `mutants.go`: the twelve breaks, each with the property it targets and a sentence saying what it breaks.
 - `covered`, `confirmed`: the coverage record.
 - `internal/session/exhaustive_test.go`: the checker. Property IDs in its failure messages match the table above.

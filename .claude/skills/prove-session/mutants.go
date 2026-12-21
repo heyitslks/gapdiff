@@ -40,6 +40,12 @@ var mutants = []mutant{
 		what: "items() hashes lines without their lengths",
 	},
 	{
+		name: "resume-from-wrong-state", property: "P0", file: "internal/fingerprint/fingerprint.go", nth: 1,
+		old:  "sum: clone(at.sum)",
+		new:  "sum: clone(p.marks[0].sum)",
+		what: "Of() hashes the lines after the nearest mark onto the state at 0 lines",
+	},
+	{
 		name: "sides-fall-out-of-step", property: "P1", file: session, nth: 1,
 		old:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same {",
 		new:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same || len(s.doc.Lines) == 0 {",

@@ -97,6 +97,11 @@ type Session struct {
 	// prompt is the prompt of now, or nil until someone asks for it. Its
 	// fingerprint can cover the whole file, so it is worked out once.
 	prompt *Prompt
+	// prefixes fingerprints the search prefixes after prefixesAnchor, for
+	// every search step from that anchor. It is derived from doc alone, so
+	// undo leaves it be.
+	prefixes       *fingerprint.Prefixes
+	prefixesAnchor int
 }
 
 // New starts a comparison of doc at its first step, the bytes round.
@@ -142,11 +147,11 @@ func (s *Session) promptNow() Prompt {
 	case gallopRound:
 		p.Kind = Search
 		p.From, p.To, p.Cut = s.span(r.anchor, r.k())
-		p.Fingerprint = fingerprint.Prefix(lines[p.From:p.To], p.Cut)
+		p.Fingerprint = s.prefixesAfter(r.anchor).Of(p.To-p.From, p.Cut)
 	case bisectRound:
 		p.Kind = Search
 		p.From, p.To, p.Cut = s.span(r.anchor, r.k())
-		p.Fingerprint = fingerprint.Prefix(lines[p.From:p.To], p.Cut)
+		p.Fingerprint = s.prefixesAfter(r.anchor).Of(p.To-p.From, p.Cut)
 	case realignRound:
 		p.Kind, p.Start = Realign, r.start
 		p.From, p.To, p.Cut = s.span(r.cursor, windowLines)
@@ -155,6 +160,13 @@ func (s *Session) promptNow() Prompt {
 		p.Kind, p.Outcome = Done, r.outcome
 	}
 	return p
+}
+
+func (s *Session) prefixesAfter(anchor int) *fingerprint.Prefixes {
+	if s.prefixes == nil || s.prefixesAnchor != anchor {
+		s.prefixes, s.prefixesAnchor = fingerprint.NewPrefixes(s.doc.Lines[anchor:]), anchor
+	}
+	return s.prefixes
 }
 
 func (s *Session) span(from, k int) (int, int, bool) {
