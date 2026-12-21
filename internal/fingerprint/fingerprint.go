@@ -99,33 +99,61 @@ func Window(lines [][]byte, cut bool) Fingerprint {
 	return finish(h)
 }
 
-func start(domain string) hash.Hash {
-	h := sha256.New()
+// hasher gathers what a fingerprint covers in a buffer and hashes it a
+// buffer at a time. A fingerprint of lines is two short writes per line, and
+// SHA-256 is slow when it gets them one by one.
+type hasher struct {
+	sum hash.Hash
+	buf []byte
+}
+
+func start(domain string) *hasher {
+	h := &hasher{sum: sha256.New(), buf: make([]byte, 0, 32<<10)}
 	item(h, []byte("gapdiff "+domain))
 	return h
 }
 
-func flag(h hash.Hash, b bool) {
+func (h *hasher) flush() {
+	h.sum.Write(h.buf)
+	h.buf = h.buf[:0]
+}
+
+func (h *hasher) write(b []byte) {
+	if len(b) > cap(h.buf)-len(h.buf) {
+		h.flush()
+	}
+	if len(b) > cap(h.buf) {
+		h.sum.Write(b)
+		return
+	}
+	h.buf = append(h.buf, b...)
+}
+
+func flag(h *hasher, b bool) {
 	if b {
-		h.Write([]byte{1})
+		h.write([]byte{1})
 	} else {
-		h.Write([]byte{0})
+		h.write([]byte{0})
 	}
 }
 
-func items(h hash.Hash, lines [][]byte) {
+func items(h *hasher, lines [][]byte) {
 	for _, l := range lines {
 		item(h, l)
 	}
 }
 
-func item(h hash.Hash, b []byte) {
-	h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(b))))
-	h.Write(b)
+func item(h *hasher, b []byte) {
+	if cap(h.buf)-len(h.buf) < 8 {
+		h.flush()
+	}
+	h.buf = binary.BigEndian.AppendUint64(h.buf, uint64(len(b)))
+	h.write(b)
 }
 
-func finish(h hash.Hash) Fingerprint {
-	v := binary.BigEndian.Uint64(h.Sum(nil))
+func finish(h *hasher) Fingerprint {
+	h.flush()
+	v := binary.BigEndian.Uint64(h.sum.Sum(nil))
 	return Fingerprint{
 		Colour: Colour(v >> 61),
 		Words: [3]string{

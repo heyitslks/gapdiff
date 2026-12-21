@@ -94,6 +94,9 @@ type Session struct {
 	doc     text.Document
 	now     snapshot
 	history []snapshot
+	// prompt is the prompt of now, or nil until someone asks for it. Its
+	// fingerprint can cover the whole file, so it is worked out once.
+	prompt *Prompt
 }
 
 // New starts a comparison of doc at its first step, the bytes round.
@@ -119,6 +122,14 @@ type Prompt struct {
 
 // Prompt is what the screen shows at the current step.
 func (s *Session) Prompt() Prompt {
+	if s.prompt == nil {
+		p := s.promptNow()
+		s.prompt = &p
+	}
+	return *s.prompt
+}
+
+func (s *Session) promptNow() Prompt {
 	p := Prompt{Step: len(s.history) + 1, Hunks: s.now.hunks}
 	lines := s.doc.Lines
 	switch r := s.now.round.(type) {
@@ -159,7 +170,13 @@ func (s *Session) Answer(v Verdict) {
 		return
 	}
 	s.history = append(s.history, s.now)
+	s.enter(next)
+}
+
+// enter makes next the current step.
+func (s *Session) enter(next snapshot) {
 	s.now = next
+	s.prompt = nil
 }
 
 func (s *Session) next(v Verdict) (snapshot, bool) {
@@ -233,7 +250,7 @@ func (s *Session) Move(delta int) {
 		return
 	}
 	r.cursor = min(max(r.cursor+delta, r.start), len(s.doc.Lines))
-	s.now = snapshot{r, s.now.hunks}
+	s.enter(snapshot{r, s.now.hunks})
 }
 
 // Undo goes back one step. At the first step it does nothing.
@@ -241,6 +258,6 @@ func (s *Session) Undo() {
 	if len(s.history) == 0 {
 		return
 	}
-	s.now = s.history[len(s.history)-1]
+	s.enter(s.history[len(s.history)-1])
 	s.history = s.history[:len(s.history)-1]
 }

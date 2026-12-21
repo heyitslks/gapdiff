@@ -5,6 +5,7 @@ package text_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/text"
@@ -109,5 +110,28 @@ func TestLineEndingNames(t *testing.T) {
 		if got := text.Load([]byte(raw)).Facts.LineEnding.String(); got != want {
 			t.Errorf("line ending of %q is named %q, want %q", raw, got, want)
 		}
+	}
+}
+
+// Load used to grow the slice of lines as it found them, which allocated
+// several times the final size on a large file.
+func TestLoadAllocatesTheLinesOnce(t *testing.T) {
+	for _, raw := range []string{
+		strings.Repeat("a line\n", 100_000),
+		strings.Repeat("a line\r\n", 100_000) + "no final newline",
+	} {
+		b := []byte(raw)
+		if got := testing.AllocsPerRun(10, func() { text.Load(b) }); got > 1 {
+			t.Errorf("Load of %d lines allocates %v times, want once", strings.Count(raw, "\n"), got)
+		}
+	}
+}
+
+func BenchmarkLoad(b *testing.B) {
+	raw := []byte(strings.Repeat("service.123.option = some value of ordinary length\n", 1_000_000))
+	b.SetBytes(int64(len(raw)))
+	b.ReportAllocs()
+	for b.Loop() {
+		text.Load(raw)
 	}
 }

@@ -286,41 +286,57 @@ func (m Model) fileView(rows int) fileView {
 }
 
 // pane draws v in rows lines: one row per line, one for the end of the file,
-// and one above each place where the other side has extra lines.
+// and one above each place where the other side has extra lines. It works
+// out which rows are in view without visiting the rest of the file.
 func (m Model) pane(v fileView, w, rows int) []string {
-	type row struct {
-		line  int
-		extra bool
-	}
-	extra := map[int]bool{}
+	var extras []int
 	for _, h := range v.differ {
 		if h.Start == h.End {
-			extra[h.Start] = true
+			extras = append(extras, h.Start)
 		}
 	}
-	var all []row
-	top, focus := 0, 0
-	for i := 0; i <= len(m.doc.Lines); i++ {
-		if i == max(v.top, 0) {
-			top = len(all)
+	slices.Sort(extras)
+	extras = slices.Compact(extras)
+	// rowOf is the row a line is on: its number, plus one for each extra row
+	// at or above it.
+	rowOf := func(line int) int {
+		above, at := slices.BinarySearch(extras, line)
+		if at {
+			above++
 		}
-		if extra[i] {
-			all = append(all, row{i, true})
-		}
-		if i == v.focus {
-			focus = len(all)
-		}
-		all = append(all, row{line: i})
+		return line + above
 	}
-	top = max(0, min(max(top, focus-rows+1), len(all)-rows))
+	n := len(m.doc.Lines)
+	total := n + 1 + len(extras)
+
+	// The pane starts at v.top, on the extra row above that line if it has
+	// one, and scrolls down as far as v.focus needs.
+	top := 0
+	if t := max(v.top, 0); t <= n {
+		top, _ = slices.BinarySearch(extras, t)
+		top += t
+	}
+	focus := 0
+	if v.focus >= 0 && v.focus <= n {
+		focus = rowOf(v.focus)
+	}
+	top = max(0, min(max(top, focus-rows+1), total-rows))
+	end := min(top+max(rows, 0), total)
 
 	var out []string
-	for _, r := range all[top:min(top+max(rows, 0), len(all))] {
-		if r.extra {
+	// Row top belongs to a line no more than len(extras) above line top.
+	for line := max(0, top-len(extras)); line <= n; line++ {
+		// A line's extra row is the row above it.
+		row := rowOf(line)
+		if _, extra := slices.BinarySearch(extras, line); extra && row > top && row <= end {
 			out = append(out, differs.Render("+ the other side has extra lines here"))
-			continue
 		}
-		out = append(out, m.lineRow(v.mark(r.line), r.line, inside(v.covered, r.line), w))
+		if row >= end {
+			break
+		}
+		if row >= top {
+			out = append(out, m.lineRow(v.mark(line), line, inside(v.covered, line), w))
+		}
 	}
 	return out
 }

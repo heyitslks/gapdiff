@@ -4,9 +4,13 @@
 package fingerprint_test
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"math"
+	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
@@ -130,4 +134,112 @@ func luminance(t *testing.T, hex string) float64 {
 		return math.Pow((s+0.055)/1.055, 2.4)
 	}
 	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
+}
+
+// plain encodes a fingerprint the slow, obvious way: every length and every
+// item goes to SHA-256 on its own.
+func plain(t *testing.T, domain string, cut *bool, items ...[]byte) string {
+	t.Helper()
+	list, err := os.ReadFile("bip39_english.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := strings.Fields(string(list))
+	h := sha256.New()
+	item := func(b []byte) {
+		h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(b))))
+		h.Write(b)
+	}
+	item([]byte("gapdiff " + domain))
+	if cut != nil {
+		flag := byte(0)
+		if *cut {
+			flag = 1
+		}
+		h.Write([]byte{flag})
+	}
+	for _, b := range items {
+		item(b)
+	}
+	v := binary.BigEndian.Uint64(h.Sum(nil))
+	return strings.Join([]string{
+		fingerprint.Colour(v >> 61).String(),
+		words[v>>50&0x7FF], words[v>>39&0x7FF], words[v>>28&0x7FF],
+	}, " ")
+}
+
+// The fingerprint must not depend on how its input is gathered before it is
+// hashed. These sizes put a line, or the length in front of it, on every
+// side of 32 KiB and its multiples, and well past them.
+func TestLongInputsMatchThePlainEncoding(t *testing.T) {
+	sizes := []int{0, 1, 7, 8, 9, 100}
+	for _, edge := range []int{32 << 10, 64 << 10} {
+		for d := -40; d <= 40; d++ {
+			sizes = append(sizes, edge+d)
+		}
+	}
+	sizes = append(sizes, 200_000, 1<<20+3)
+	fill := func(n int, seed byte) []byte {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = seed + byte(i*7)
+		}
+		return b
+	}
+	yes, no := true, false
+	for i, n := range sizes {
+		// A short line, a line of the size under test, and two more lines, so
+		// that the size under test starts at different places in the input.
+		ls := [][]byte{fill(i%13, 1), fill(n, 2), fill(5, 3), fill(n/2, 4)}
+		for _, c := range []struct {
+			name      string
+			got, want string
+		}{
+			{"Bytes", fingerprint.Bytes(ls[1]).String(), plain(t, "bytes", nil, ls[1])},
+			{"Rest", fingerprint.Rest(ls).String(), plain(t, "rest", nil, ls...)},
+			{"Prefix", fingerprint.Prefix(ls, false).String(), plain(t, "prefix", &no, ls...)},
+			{"Window cut", fingerprint.Window(ls[:2], true).String(), plain(t, "window", &yes, ls[:2]...)},
+		} {
+			if c.got != c.want {
+				t.Errorf("%s with a line of %d bytes = %q, want %q", c.name, n, c.got, c.want)
+			}
+		}
+	}
+}
+
+func TestManyShortLinesMatchThePlainEncoding(t *testing.T) {
+	for _, n := range []int{1, 2, 1000, 4095, 4096, 4097, 100_000} {
+		ls := make([][]byte, n)
+		for i := range ls {
+			ls[i] = []byte(strconv.Itoa(i % 977))
+		}
+		if got, want := fingerprint.Rest(ls).String(), plain(t, "rest", nil, ls...); got != want {
+			t.Errorf("Rest of %d lines = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// A fingerprint of lines used to allocate once per line.
+func TestALineFingerprintDoesNotAllocatePerLine(t *testing.T) {
+	ls := make([][]byte, 10_000)
+	for i := range ls {
+		ls[i] = []byte("a line of ordinary length")
+	}
+	if got := testing.AllocsPerRun(10, func() { fingerprint.Rest(ls) }); got > 20 {
+		t.Errorf("Rest of %d lines allocates %v times", len(ls), got)
+	}
+}
+
+func BenchmarkRest(b *testing.B) {
+	ls := make([][]byte, 1_000_000)
+	size := 0
+	for i := range ls {
+		ls[i] = []byte("service.123.option = some value of ordinary length")
+		size += len(ls[i])
+	}
+	b.SetBytes(int64(size))
+	b.ReportAllocs()
+	for b.Loop() {
+		fingerprint.Rest(ls)
+	}
 }

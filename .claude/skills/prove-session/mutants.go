@@ -36,7 +36,7 @@ var mutants = []mutant{
 	{
 		name: "lines-run-together", property: "P0", file: "internal/fingerprint/fingerprint.go", nth: 1,
 		old:  "\tfor _, l := range lines {\n\t\titem(h, l)\n",
-		new:  "\tfor _, l := range lines {\n\t\th.Write(l)\n",
+		new:  "\tfor _, l := range lines {\n\t\th.write(l)\n",
 		what: "items() hashes lines without their lengths",
 	},
 	{
@@ -89,8 +89,8 @@ var mutants = []mutant{
 	},
 	{
 		name: "undo-forgets", property: "P6", file: session, nth: 1,
-		old:  "\ts.now = s.history[len(s.history)-1]\n",
-		new:  "",
+		old:  "\ts.enter(s.history[len(s.history)-1])\n",
+		new:  "\ts.enter(s.now)\n",
 		what: "Undo() drops a step without restoring it",
 	},
 	{
