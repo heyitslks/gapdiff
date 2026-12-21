@@ -365,7 +365,7 @@ func (m Model) pane(v fileView, w, rows int) []string {
 		}
 		return line + above
 	}
-	n := len(m.doc.Lines)
+	n := m.doc.Lines.Len()
 	total := n + 1 + len(extras)
 
 	// The pane starts at v.top, on the extra row above that line if it has
@@ -415,13 +415,13 @@ func (v fileView) mark(i int) string {
 func inside(h session.Hunk, i int) bool { return i >= h.Start && i < h.End }
 
 func (m Model) lineRow(mark string, i int, highlight bool, w int) string {
-	n := len(m.doc.Lines)
+	n := m.doc.Lines.Len()
 	digits := len(strconv.Itoa(n))
 	if i == n {
 		return fmt.Sprintf("%s %*s  %s", mark, digits, "", faint.Render("(end of file)"))
 	}
 	num := fmt.Sprintf("%*d", digits, i+1)
-	line := visible(m.doc.Lines[i], w)
+	line := visible(m.doc.Lines.At(i), w)
 	if highlight {
 		num, line = window.Render(num), window.Render(line)
 	} else {

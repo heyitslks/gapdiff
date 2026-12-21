@@ -10,6 +10,7 @@ import (
 	_ "embed"
 	"encoding/binary"
 	"hash"
+	"iter"
 	"slices"
 	"sort"
 	"strings"
@@ -77,7 +78,7 @@ func Bytes(raw []byte) Fingerprint {
 }
 
 // Rest fingerprints all lines from an anchor to the end of the file.
-func Rest(lines [][]byte) Fingerprint {
+func Rest(lines iter.Seq[[]byte]) Fingerprint {
 	h := start("rest")
 	items(h, lines)
 	return finish(h)
@@ -85,19 +86,22 @@ func Rest(lines [][]byte) Fingerprint {
 
 // Prefix fingerprints up to k lines after an anchor. cut says that the file
 // ended before k lines.
-func Prefix(lines [][]byte, cut bool) Fingerprint {
+func Prefix(lines iter.Seq[[]byte], cut bool) Fingerprint {
 	h := start("prefix")
 	flag(h, cut)
 	items(h, lines)
 	return finish(h)
 }
 
+// Lines yields the half-open range of lines between two line indexes.
+type Lines func(from, to int) iter.Seq[[]byte]
+
 // Prefixes fingerprints prefixes of the lines after one anchor, as Prefix
 // does. A search asks for many prefixes of the same lines, so Prefixes keeps
 // the SHA-256 state at marks along them, and a prefix hashes only the lines
 // after the nearest mark.
 type Prefixes struct {
-	lines [][]byte
+	lines Lines
 	// buf is the buffer that Of gathers input in, empty between calls.
 	buf []byte
 	// marks are sorted by line count, with no count twice. marks[0] is at 0
@@ -121,20 +125,20 @@ type mark struct {
 const markEvery = 1 << 20
 
 // NewPrefixes prepares to fingerprint prefixes of lines.
-func NewPrefixes(lines [][]byte) *Prefixes {
+func NewPrefixes(lines Lines) *Prefixes {
 	h := start("prefix")
 	flag(h, false)
 	h.flush()
 	return &Prefixes{lines: lines, buf: h.buf, marks: []mark{{0, h.sum}}, cutAt: -1}
 }
 
-// Of is Prefix(lines[:k], cut) for the lines given to NewPrefixes. It hashes
+// Of is Prefix(lines(0, k), cut) for the lines given to NewPrefixes. It hashes
 // from the last mark at or before k, and keeps a mark at k and after every
 // markEvery bytes on the way.
 func (p *Prefixes) Of(k int, cut bool) Fingerprint {
 	if cut {
 		if p.cutAt != k {
-			p.cutAt, p.cut = k, Prefix(p.lines[:k], true)
+			p.cutAt, p.cut = k, Prefix(p.lines(0, k), true)
 		}
 		return p.cut
 	}
@@ -142,13 +146,14 @@ func (p *Prefixes) Of(k int, cut bool) Fingerprint {
 	at := p.marks[i]
 	h := &hasher{sum: clone(at.sum), buf: p.buf}
 	var added []mark
-	since := 0
-	for j := at.lines; j < k; j++ {
-		item(h, p.lines[j])
-		since += 8 + len(p.lines[j])
-		if since >= markEvery && j+1 < k {
+	since, done := 0, at.lines
+	for l := range p.lines(at.lines, k) {
+		item(h, l)
+		done++
+		since += 8 + len(l)
+		if since >= markEvery && done < k {
 			h.flush()
-			added = append(added, mark{j + 1, clone(h.sum)})
+			added = append(added, mark{done, clone(h.sum)})
 			since = 0
 		}
 	}
@@ -162,7 +167,7 @@ func (p *Prefixes) Of(k int, cut bool) Fingerprint {
 
 // Window fingerprints the realign window at a cursor. cut says that the file
 // ended inside the window.
-func Window(lines [][]byte, cut bool) Fingerprint {
+func Window(lines iter.Seq[[]byte], cut bool) Fingerprint {
 	h := start("window")
 	flag(h, cut)
 	items(h, lines)
@@ -198,37 +203,32 @@ func (h *hasher) flush() {
 	h.buf = h.buf[:0]
 }
 
-func (h *hasher) write(b []byte) {
-	if len(b) > cap(h.buf)-len(h.buf) {
-		h.flush()
-	}
-	if len(b) > cap(h.buf) {
-		h.sum.Write(b)
-		return
-	}
-	h.buf = append(h.buf, b...)
-}
-
+// flag follows the domain, so the buffer has room for it.
 func flag(h *hasher, b bool) {
 	if b {
-		h.write([]byte{1})
+		h.buf = append(h.buf, 1)
 	} else {
-		h.write([]byte{0})
+		h.buf = append(h.buf, 0)
 	}
 }
 
-func items(h *hasher, lines [][]byte) {
-	for _, l := range lines {
+func items(h *hasher, lines iter.Seq[[]byte]) {
+	for l := range lines {
 		item(h, l)
 	}
 }
 
 func item(h *hasher, b []byte) {
-	if cap(h.buf)-len(h.buf) < 8 {
+	if len(b)+8 > cap(h.buf)-len(h.buf) {
 		h.flush()
 	}
 	h.buf = binary.BigEndian.AppendUint64(h.buf, uint64(len(b)))
-	h.write(b)
+	if len(b) > cap(h.buf)-len(h.buf) {
+		h.flush()
+		h.sum.Write(b)
+		return
+	}
+	h.buf = append(h.buf, b...)
 }
 
 func finish(h *hasher) Fingerprint {

@@ -21,7 +21,7 @@ func plainPane(m Model, v fileView, w, rows int) []string {
 	}
 	var all []row
 	top, focus := 0, 0
-	for i := 0; i <= len(m.doc.Lines); i++ {
+	for i := 0; i <= m.doc.Lines.Len(); i++ {
 		if i == max(v.top, 0) {
 			top = len(all)
 		}
