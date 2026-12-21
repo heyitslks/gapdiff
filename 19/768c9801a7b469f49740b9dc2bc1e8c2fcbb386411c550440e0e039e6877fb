@@ -1,0 +1,33 @@
+main_properties_test.go
+  s_e8296d43265a55::t_a61234e3199729 1-203
+  s_e8296d43265a55::t_42938ee3de3040 204-208
+internal/session/properties_past_test.go
+  s_e8296d43265a55::t_6f32ff4d733811 1-127
+scripts/notices/properties_test.go
+  s_e8296d43265a55::t_e6f12db83a5298 1-56,58-117,119-141,143-182
+  s_e8296d43265a55::t_17c84f7a5948f3 118
+  s_e8296d43265a55::t_d8e046089ccce5 57,142,183
+internal/tui/pane_properties_past_test.go
+  s_e8296d43265a55::t_22df99c26e5e5f 1-54
+internal/fingerprint/properties_test.go
+  s_e8296d43265a55::t_ab3821e24bc91e 1-107
+  s_e8296d43265a55::t_c59ae68f442b1f 108-109
+internal/tui/properties_past_test.go
+  s_e8296d43265a55::t_87bcbeb45b6675 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19768c9801a7b469f49740b9dc2bc1e8c2fcbb386411c550440e0e039e6877fb",
+  "prompts": {},
+  "sessions": {
+    "s_e8296d43265a55": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e8ddec8-c630-4214-a669-28a18374ccef",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
