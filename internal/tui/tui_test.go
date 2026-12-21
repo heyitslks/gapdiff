@@ -100,6 +100,19 @@ func (s *screen) fits() {
 
 func spaced(s string) string { return strings.Join(strings.Split(strings.ToUpper(s), ""), " ") }
 
+// showsFingerprint checks the one row that two people read: the three words
+// in capitals, spaced or not, in the middle with nothing before them, and
+// after a gap wider than the one between words the colour's name in lowercase,
+// one column from the right edge.
+func (s *screen) showsFingerprint(fp fingerprint.Fingerprint) {
+	s.t.Helper()
+	words := strings.ToUpper(strings.Join(fp.Words[:], " "))
+	row := regexp.MustCompile(`(?m)^( +)(` + words + `|` + spaced(words) + `) {4,}` + fp.Colour.String() + ` $`)
+	if m := row.FindStringSubmatch(s.text()); m == nil || len(m[0]) != s.w || len(m[1]) != (s.w-len(m[2]))/2 {
+		s.t.Fatalf("%dx%d: no row with %q and then %q at the right edge:\n%s", s.w, s.h, words, fp.Colour, s.text())
+	}
+}
+
 func lines(n int) string {
 	var b strings.Builder
 	for i := range n {
@@ -114,8 +127,8 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	content := "hello\n"
 	fp := fingerprint.Bytes([]byte(content))
 	s := open(t, content, 80, 24)
-	name := fp.Colour.String()
-	s.contains("Step 1", "Whole file, exact bytes", spaced(name+" "+strings.Join(fp.Words[:], " ")), "s same", "d different")
+	s.contains("Step 1", "Whole file, exact bytes", spaced(strings.Join(fp.Words[:], " ")), "s same", "d different")
+	s.showsFingerprint(fp)
 	if strings.Contains(s.text(), "u undo") {
 		t.Errorf("step 1 offers undo:\n%s", s.text())
 	}
@@ -123,10 +136,31 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	if _, err := fmt.Sscanf(fp.Colour.Hex(), "#%02x%02x%02x", &r, &g, &b); err != nil {
 		t.Fatalf("colour %s: %v", fp.Colour.Hex(), err)
 	}
-	if bg := fmt.Sprintf("48;2;%d;%d;%dm", r, g, b); !strings.Contains(s.raw(), bg) {
-		t.Errorf("block is not painted %s, no %q in:\n%q", fp.Colour.Hex(), bg, s.raw())
+	// A bold style starts with 1, any other with its first colour.
+	painted := fmt.Sprintf(`[\d;]*48;2;%d;%d;%dm *`, r, g, b)
+	for what, style := range map[string]string{
+		"the words in bold":         `\x1b\[1;` + painted + spaced(strings.Join(fp.Words[:], " ")),
+		"the name in normal weight": `\x1b\[[34]8;` + painted + fp.Colour.String(),
+	} {
+		if !regexp.MustCompile(style).MatchString(s.raw()) {
+			t.Errorf("the block does not show %s on %s:\n%q", what, fp.Colour.Hex(), s.raw())
+		}
 	}
 	s.contains("│ 1  hello", "(end of file)")
+}
+
+// "n = 59977" gives orange INCREASE ACCIDENT CHAMPION, as long as a
+// fingerprint gets. Spaced, its words leave no room for the name on a narrow
+// terminal, so they print unspaced there and never touch it.
+func TestTheLongestWordsNeverTouchTheName(t *testing.T) {
+	content := "n = 59977\n"
+	for w := minWidth; w <= 80; w++ {
+		for _, h := range []int{minHeight, 24} {
+			open(t, content, w, h).showsFingerprint(fingerprint.Bytes([]byte(content)))
+		}
+	}
+	open(t, content, minWidth, minHeight).contains("INCREASE ACCIDENT CHAMPION")
+	open(t, content, 80, 24).contains(spaced("INCREASE ACCIDENT CHAMPION"))
 }
 
 func TestEveryRoundBeforeARealignShowsTheLinesBehindTheFingerprint(t *testing.T) {

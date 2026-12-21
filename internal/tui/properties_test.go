@@ -31,7 +31,7 @@ func randomContent(r *rand.Rand) string {
 
 // On every terminal of at least 60 by 12, after any keys, the screen shows
 // in full what two people compare: the step number, and until the result
-// the colour's name and the three words. A "same lines, different format"
+// the three words and the colour's name. A "same lines, different format"
 // result shows every format fact. Before the fix, a narrow terminal cut the
 // words and the step number without a mark, a short one hid the fingerprint
 // or some of the facts, and the colour was only a shade that terminals
@@ -65,10 +65,7 @@ func TestPropertyTheScreenShowsEverythingPeopleCompare(t *testing.T) {
 				t.Fatalf("%dx%d: no %q on:\n%s", w, h, want, screen)
 			}
 			if p.Kind != session.Done {
-				label := p.Fingerprint.Colour.String() + " " + strings.Join(p.Fingerprint.Words[:], " ")
-				if !strings.Contains(screen, strings.ToUpper(label)) && !strings.Contains(screen, spaced(label)) {
-					t.Fatalf("%dx%d: no %q on:\n%s", w, h, label, screen)
-				}
+				s.showsFingerprint(p.Fingerprint)
 			}
 			if p.Outcome == session.FormatOnly {
 				for _, fact := range []string{"Line endings  ", "Final newline  ", "Byte order mark  ", "Size  ", "Lines  "} {
