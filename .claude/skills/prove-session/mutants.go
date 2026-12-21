@@ -35,8 +35,8 @@ const session = "internal/session/session.go"
 var mutants = []mutant{
 	{
 		name: "lines-run-together", property: "P0", file: "internal/fingerprint/fingerprint.go", nth: 1,
-		old:  "\tfor _, l := range lines {\n\t\titem(h, l)\n",
-		new:  "\tfor _, l := range lines {\n\t\th.write(l)\n",
+		old:  "\tfor l := range lines {\n\t\titem(h, l)\n",
+		new:  "\tfor l := range lines {\n\t\th.buf = append(h.buf, l...)\n",
 		what: "items() hashes lines without their lengths",
 	},
 	{
@@ -48,7 +48,7 @@ var mutants = []mutant{
 	{
 		name: "sides-fall-out-of-step", property: "P1", file: session, nth: 1,
 		old:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same {",
-		new:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same || len(s.doc.Lines) == 0 {",
+		new:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same || s.doc.Lines.Len() == 0 {",
 		what: "an empty file treats every doubling round as answered s",
 	},
 	{
@@ -77,9 +77,9 @@ var mutants = []mutant{
 	},
 	{
 		name: "cr-kept", property: "P3", file: "internal/text/text.go", nth: 1,
-		old:  "lines = append(lines, bytes.TrimSuffix(line, []byte{'\\r'}))",
-		new:  "lines = append(lines, line)",
-		what: "Load() keeps the CR of a CRLF line ending",
+		old:  "yield(bytes.TrimSuffix(line, []byte{'\\r'}))",
+		new:  "yield(line)",
+		what: "Range() keeps the CR of a CRLF line ending",
 	},
 	{
 		name: "place-loses-lines", property: "P4", file: session, nth: 1,
@@ -89,8 +89,8 @@ var mutants = []mutant{
 	},
 	{
 		name: "end-of-file-unreachable", property: "P5", file: session, nth: 1,
-		old:  "min(max(r.cursor+delta, r.start), len(s.doc.Lines))",
-		new:  "min(max(r.cursor+delta, r.start), max(r.start, len(s.doc.Lines)-1))",
+		old:  "min(max(r.cursor+delta, r.start), s.doc.Lines.Len())",
+		new:  "min(max(r.cursor+delta, r.start), max(r.start, s.doc.Lines.Len()-1))",
 		what: "the realign cursor cannot move past the last line",
 	},
 	{
@@ -101,7 +101,7 @@ var mutants = []mutant{
 	},
 	{
 		name: "cursor-leaves-file", property: "P7", file: session, nth: 1,
-		old:  "min(max(r.cursor+delta, r.start), len(s.doc.Lines))",
+		old:  "min(max(r.cursor+delta, r.start), s.doc.Lines.Len())",
 		new:  "r.cursor + delta",
 		what: "the realign cursor is not kept inside the file",
 	},

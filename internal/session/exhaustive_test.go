@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -68,7 +69,7 @@ func exContent(doc text.Document, pr session.Prompt) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "cut=%v", pr.Cut)
-	for _, l := range doc.Lines[pr.From:pr.To] {
+	for l := range doc.Lines.Range(pr.From, pr.To) {
 		fmt.Fprintf(&b, "|%d:%s", len(l), l)
 	}
 	return b.String()
@@ -78,8 +79,8 @@ func (p *exPair) see(doc text.Document, pr session.Prompt) {
 	if pr.Kind == session.Done {
 		return
 	}
-	if pr.From < 0 || pr.From > pr.To || pr.To > len(doc.Lines) {
-		exFailf("P7", "prompt covers lines %d to %d of a %d-line file", pr.From, pr.To, len(doc.Lines))
+	if pr.From < 0 || pr.From > pr.To || pr.To > doc.Lines.Len() {
+		exFailf("P7", "prompt covers lines %d to %d of a %d-line file", pr.From, pr.To, doc.Lines.Len())
 	}
 	k, c := exSeenKey{pr.Kind, pr.Fingerprint}, exContent(doc, pr)
 	if old, ok := p.seen[k]; ok && old != c {
@@ -89,10 +90,14 @@ func (p *exPair) see(doc text.Document, pr session.Prompt) {
 }
 
 func exLine(doc text.Document, i int) (string, bool) {
-	if i >= len(doc.Lines) {
+	if i >= doc.Lines.Len() {
 		return "", false
 	}
-	return string(doc.Lines[i]), true
+	return string(doc.Lines.At(i)), true
+}
+
+func exLines(doc text.Document, from, to int) [][]byte {
+	return slices.Collect(doc.Lines.Range(from, to))
 }
 
 func exEqualLines(a, b [][]byte) bool {
@@ -152,7 +157,7 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 	if pb.Start-anchorB != d {
 		exFailf("P3", "search stopped %d lines after the anchor on side A and %d on side B", d, pb.Start-anchorB)
 	}
-	if !exEqualLines(p.docA.Lines[anchorA:pa.Start], p.docB.Lines[anchorB:pb.Start]) {
+	if !exEqualLines(exLines(p.docA, anchorA, pa.Start), exLines(p.docB, anchorB, pb.Start)) {
 		exFailf("P3", "search skipped a difference before A line %d, B line %d", pa.Start+1, pb.Start+1)
 	}
 	la, okA := exLine(p.docA, pa.Start)
@@ -221,7 +226,7 @@ func (p *exPair) checkDone(pa, pb session.Prompt) {
 	switch {
 	case bytes.Equal(p.rawA, p.rawB):
 		want = session.Identical
-	case exEqualLines(p.docA.Lines, p.docB.Lines):
+	case exEqualLines(exLines(p.docA, 0, p.docA.Lines.Len()), exLines(p.docB, 0, p.docB.Lines.Len())):
 		want = session.FormatOnly
 	}
 	if pa.Outcome != want || pb.Outcome != want {
@@ -239,19 +244,19 @@ func (p *exPair) checkDone(pa, pb session.Prompt) {
 	posA, posB := 0, 0
 	for i := range pa.Hunks {
 		ha, hb := pa.Hunks[i], pb.Hunks[i]
-		if ha.Start < posA || ha.End < ha.Start || ha.End > len(p.docA.Lines) ||
-			hb.Start < posB || hb.End < hb.Start || hb.End > len(p.docB.Lines) {
+		if ha.Start < posA || ha.End < ha.Start || ha.End > p.docA.Lines.Len() ||
+			hb.Start < posB || hb.End < hb.Start || hb.End > p.docB.Lines.Len() {
 			exFailf("P4", "place %d is out of order or out of range: A %v, B %v", i+1, ha, hb)
 		}
 		if ha.Start == ha.End && hb.Start == hb.End {
 			exFailf("P4", "place %d is empty on both sides", i+1)
 		}
-		if !exEqualLines(p.docA.Lines[posA:ha.Start], p.docB.Lines[posB:hb.Start]) {
+		if !exEqualLines(exLines(p.docA, posA, ha.Start), exLines(p.docB, posB, hb.Start)) {
 			exFailf("P4", "lines before place %d differ but are not reported: A %d..%d, B %d..%d", i+1, posA+1, ha.Start, posB+1, hb.Start)
 		}
 		posA, posB = ha.End, hb.End
 	}
-	if !exEqualLines(p.docA.Lines[posA:], p.docB.Lines[posB:]) {
+	if !exEqualLines(exLines(p.docA, posA, p.docA.Lines.Len()), exLines(p.docB, posB, p.docB.Lines.Len())) {
 		exFailf("P4", "lines after the last place differ but are not reported: A from %d, B from %d", posA+1, posB+1)
 	}
 }
@@ -268,10 +273,10 @@ type exFile struct {
 func exLF(lines []string) exFile { return exFile{lines, exJoin(lines)} }
 
 func exReadsAs(doc text.Document, want []string) bool {
-	if len(doc.Lines) != len(want) {
+	if doc.Lines.Len() != len(want) {
 		return false
 	}
-	for i, l := range doc.Lines {
+	for i, l := range exLines(doc, 0, doc.Lines.Len()) {
 		if string(l) != want[i] {
 			return false
 		}
@@ -288,7 +293,7 @@ func exCheckPair(t *testing.T, seen map[exSeenKey]string, tot *exTotals, fileA, 
 		doc  *text.Document
 	}{{&fileA, &docA}, {&fileB, &docB}} {
 		if !exReadsAs(*f.doc, f.file.lines) {
-			t.Fatalf("\nP3 VIOLATED: a file is read as different lines than it holds\nfile: %q\nholds: %q\nread as: %q\n", f.file.raw, f.file.lines, f.doc.Lines)
+			t.Fatalf("\nP3 VIOLATED: a file is read as different lines than it holds\nfile: %q\nholds: %q\nread as: %q\n", f.file.raw, f.file.lines, exLines(*f.doc, 0, f.doc.Lines.Len()))
 		}
 	}
 	p := &exPair{rawA: rawA, rawB: rawB, docA: docA, docB: docB, a: session.New(docA), b: session.New(docB), seen: seen}
@@ -530,8 +535,8 @@ func TestExhaustiveAnyKeys(t *testing.T) {
 							exPress(s, keys[k])
 						}
 						pr := s.Prompt()
-						if pr.Step < 1 || pr.From < 0 || pr.From > pr.To || pr.To > len(doc.Lines) {
-							exFailf("P7", "screen at step %d covers lines %d to %d of a %d-line file", pr.Step, pr.From, pr.To, len(doc.Lines))
+						if pr.Step < 1 || pr.From < 0 || pr.From > pr.To || pr.To > doc.Lines.Len() {
+							exFailf("P7", "screen at step %d covers lines %d to %d of a %d-line file", pr.Step, pr.From, pr.To, doc.Lines.Len())
 						}
 					})
 				}

@@ -45,7 +45,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) key(k string) (tea.Model, tea.Cmd) {
-	end := len(m.doc.Lines)
+	end := m.doc.Lines.Len()
 	page := max(1, m.height/2)
 	switch k {
 	case "q", "ctrl+c":

@@ -5,6 +5,7 @@ package fingerprint_test
 
 import (
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
@@ -54,9 +55,9 @@ func TestPropertyBufferedFingerprintsEqualThePlainEncoding(t *testing.T) {
 			got, want string
 		}{
 			{"Bytes", fingerprint.Bytes(raw).String(), plain(t, "bytes", nil, raw)},
-			{"Rest", fingerprint.Rest(ls).String(), plain(t, "rest", nil, ls...)},
-			{"Prefix", fingerprint.Prefix(ls, cut).String(), plain(t, "prefix", cutFlag, ls...)},
-			{"Window", fingerprint.Window(ls, cut).String(), plain(t, "window", cutFlag, ls...)},
+			{"Rest", fingerprint.Rest(slices.Values(ls)).String(), plain(t, "rest", nil, ls...)},
+			{"Prefix", fingerprint.Prefix(slices.Values(ls), cut).String(), plain(t, "prefix", cutFlag, ls...)},
+			{"Window", fingerprint.Window(slices.Values(ls), cut).String(), plain(t, "window", cutFlag, ls...)},
 		} {
 			if f.got != f.want {
 				t.Fatalf("case %d: %s of %d lines (cut %v) = %q, want %q", c, f.name, len(ls), cut, f.got, f.want)
@@ -90,14 +91,14 @@ func TestPropertyPrefixesOfEqualsPrefixInAnyCallOrder(t *testing.T) {
 	} {
 		for c := range set.cases {
 			ls := randomLines(rng, rng.IntN(set.lines+1), set.length)
-			p := fingerprint.NewPrefixes(ls)
+			p := fingerprint.NewPrefixes(rangeOf(ls))
 			calls := set.calls
 			if calls == 0 {
 				calls = 1 + rng.IntN(3*len(ls)+3)
 			}
 			for call := range calls {
 				k, cut := rng.IntN(len(ls)+1), rng.IntN(4) == 0
-				if got, want := p.Of(k, cut), fingerprint.Prefix(ls[:k], cut); got != want {
+				if got, want := p.Of(k, cut), fingerprint.Prefix(slices.Values(ls[:k]), cut); got != want {
 					t.Fatalf("%s, case %d, call %d on %d lines: Of(%d, %v) = %v, want %v",
 						set.name, c, call, len(ls), k, cut, got, want)
 				}

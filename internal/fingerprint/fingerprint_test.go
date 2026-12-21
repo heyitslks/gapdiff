@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"iter"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -26,6 +27,10 @@ func lines(s ...string) [][]byte {
 	return out
 }
 
+func rangeOf(ls [][]byte) fingerprint.Lines {
+	return func(from, to int) iter.Seq[[]byte] { return slices.Values(ls[from:to]) }
+}
+
 func TestMatchesVectorsFromAnIndependentEncoder(t *testing.T) {
 	tests := []struct {
 		name string
@@ -33,9 +38,9 @@ func TestMatchesVectorsFromAnIndependentEncoder(t *testing.T) {
 		want string
 	}{
 		{"bytes", fingerprint.Bytes([]byte("hello\n")), "green mimic usual useful"},
-		{"rest", fingerprint.Rest(lines("a", "b")), "cyan canyon drastic curious"},
-		{"prefix", fingerprint.Prefix(lines("a", "b"), true), "blue divert enroll moral"},
-		{"window", fingerprint.Window(nil, true), "red doctor syrup thrive"},
+		{"rest", fingerprint.Rest(slices.Values(lines("a", "b"))), "cyan canyon drastic curious"},
+		{"prefix", fingerprint.Prefix(slices.Values(lines("a", "b")), true), "blue divert enroll moral"},
+		{"window", fingerprint.Window(slices.Values([][]byte(nil)), true), "red doctor syrup thrive"},
 	}
 	for _, tt := range tests {
 		if got := tt.got.String(); got != tt.want {
@@ -50,12 +55,12 @@ func TestInputsThatMustDiffer(t *testing.T) {
 		name string
 		x, y fingerprint.Fingerprint
 	}{
-		{"rest and prefix", fingerprint.Rest(ab), fingerprint.Prefix(ab, false)},
-		{"prefix and window", fingerprint.Prefix(ab, false), fingerprint.Window(ab, false)},
-		{"cut flag", fingerprint.Prefix(ab, false), fingerprint.Prefix(ab, true)},
-		{"line boundaries", fingerprint.Rest(lines("ab")), fingerprint.Rest(lines("a", "b"))},
-		{"trailing empty line", fingerprint.Rest(lines("a")), fingerprint.Rest(lines("a", ""))},
-		{"trailing space", fingerprint.Rest(lines("a")), fingerprint.Rest(lines("a "))},
+		{"rest and prefix", fingerprint.Rest(slices.Values(ab)), fingerprint.Prefix(slices.Values(ab), false)},
+		{"prefix and window", fingerprint.Prefix(slices.Values(ab), false), fingerprint.Window(slices.Values(ab), false)},
+		{"cut flag", fingerprint.Prefix(slices.Values(ab), false), fingerprint.Prefix(slices.Values(ab), true)},
+		{"line boundaries", fingerprint.Rest(slices.Values(lines("ab"))), fingerprint.Rest(slices.Values(lines("a", "b")))},
+		{"trailing empty line", fingerprint.Rest(slices.Values(lines("a"))), fingerprint.Rest(slices.Values(lines("a", "")))},
+		{"trailing space", fingerprint.Rest(slices.Values(lines("a"))), fingerprint.Rest(slices.Values(lines("a ")))},
 		{"bytes", fingerprint.Bytes([]byte("a\n")), fingerprint.Bytes([]byte("a\r\n"))},
 	}
 	for _, tt := range tests {
@@ -69,7 +74,7 @@ func TestEveryColourAndManyWordsAppear(t *testing.T) {
 	colours := map[fingerprint.Colour]bool{}
 	words := map[string]bool{}
 	for i := range 4000 {
-		fp := fingerprint.Rest(lines(strconv.Itoa(i)))
+		fp := fingerprint.Rest(slices.Values(lines(strconv.Itoa(i))))
 		colours[fp.Colour] = true
 		for _, w := range fp.Words {
 			words[w] = true
@@ -211,9 +216,9 @@ func TestLongInputsMatchThePlainEncoding(t *testing.T) {
 			got, want string
 		}{
 			{"Bytes", fingerprint.Bytes(ls[1]).String(), plain(t, "bytes", nil, ls[1])},
-			{"Rest", fingerprint.Rest(ls).String(), plain(t, "rest", nil, ls...)},
-			{"Prefix", fingerprint.Prefix(ls, false).String(), plain(t, "prefix", &no, ls...)},
-			{"Window cut", fingerprint.Window(ls[:2], true).String(), plain(t, "window", &yes, ls[:2]...)},
+			{"Rest", fingerprint.Rest(slices.Values(ls)).String(), plain(t, "rest", nil, ls...)},
+			{"Prefix", fingerprint.Prefix(slices.Values(ls), false).String(), plain(t, "prefix", &no, ls...)},
+			{"Window cut", fingerprint.Window(slices.Values(ls[:2]), true).String(), plain(t, "window", &yes, ls[:2]...)},
 		} {
 			if c.got != c.want {
 				t.Errorf("%s with a line of %d bytes = %q, want %q", c.name, n, c.got, c.want)
@@ -262,7 +267,7 @@ func TestPrefixesMatchThePlainEncodingInAnyOrder(t *testing.T) {
 			name string
 			ks   []int
 		}{{"ascending", up}, {"descending", down}, {"shuffled", shuffled}} {
-			p := fingerprint.NewPrefixes(set.lines)
+			p := fingerprint.NewPrefixes(rangeOf(set.lines))
 			check := func(k int, cut bool) {
 				t.Helper()
 				w := want[k]
@@ -291,7 +296,7 @@ func TestManyShortLinesMatchThePlainEncoding(t *testing.T) {
 		for i := range ls {
 			ls[i] = []byte(strconv.Itoa(i % 977))
 		}
-		if got, want := fingerprint.Rest(ls).String(), plain(t, "rest", nil, ls...); got != want {
+		if got, want := fingerprint.Rest(slices.Values(ls)).String(), plain(t, "rest", nil, ls...); got != want {
 			t.Errorf("Rest of %d lines = %q, want %q", n, got, want)
 		}
 	}
@@ -303,7 +308,7 @@ func TestALineFingerprintDoesNotAllocatePerLine(t *testing.T) {
 	for i := range ls {
 		ls[i] = []byte("a line of ordinary length")
 	}
-	if got := testing.AllocsPerRun(10, func() { fingerprint.Rest(ls) }); got > 20 {
+	if got := testing.AllocsPerRun(10, func() { fingerprint.Rest(slices.Values(ls)) }); got > 20 {
 		t.Errorf("Rest of %d lines allocates %v times", len(ls), got)
 	}
 }
@@ -318,7 +323,7 @@ func BenchmarkRest(b *testing.B) {
 	b.SetBytes(int64(size))
 	b.ReportAllocs()
 	for b.Loop() {
-		fingerprint.Rest(ls)
+		fingerprint.Rest(slices.Values(ls))
 	}
 }
 
@@ -351,7 +356,7 @@ func BenchmarkBisect(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		b.StopTimer()
-		p := fingerprint.NewPrefixes(ls)
+		p := fingerprint.NewPrefixes(rangeOf(ls))
 		for _, k := range gallop {
 			p.Of(min(k, len(ls)), k > len(ls))
 		}
