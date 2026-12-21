@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/heyitslks/gapdiff/compare/v0.1.3...v0.1.4) (2026-12-21)
+
+
+### Performance Improvements
+
+* cut memory and key-press cost on large files ([#21](https://github.com/heyitslks/gapdiff/issues/21)) ([3402845](https://github.com/heyitslks/gapdiff/commit/340284503e628326d615af35e74770926e65b83c3dff0bd5c86bbbadb3eb6b17))
+
 ## [0.1.3](https://github.com/heyitslks/gapdiff/compare/v0.1.2...v0.1.3) (2026-12-20)
 
 
