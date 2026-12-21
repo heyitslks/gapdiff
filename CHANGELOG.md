@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/heyitslks/gapdiff/compare/v0.1.4...v0.1.5) (2026-12-21)
+
+
+### Performance Improvements
+
+* **fingerprint:** hash each line of a search once with Prefixes ([#23](https://github.com/heyitslks/gapdiff/issues/23)) ([bf88283](https://github.com/heyitslks/gapdiff/commit/bf88283b1f4b493788ed530f06bfdaa47c3af8fd8fbbfd7a8bc2268fd06ccdfd))
+
 ## [0.1.4](https://github.com/heyitslks/gapdiff/compare/v0.1.3...v0.1.4) (2026-12-21)
 
 
