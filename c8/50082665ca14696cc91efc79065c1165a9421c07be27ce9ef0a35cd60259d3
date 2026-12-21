@@ -1,0 +1,31 @@
+README.md
+  s_6caef05ec23b8c::t_36d12678b47f9c 59,63-65,278
+docs/ASSURANCE.md
+  s_6caef05ec23b8c::t_1775751f33aa92 19
+internal/tui/pane_test.go
+  s_6caef05ec23b8c::t_388d09ac24add8 44-48
+internal/tui/size_test.go
+  s_6caef05ec23b8c::t_8a5160b743d83d 15-16,25,28,30,32
+internal/tui/tui_test.go
+  s_6caef05ec23b8c::t_a61913a2c5f0a1 270-276,401-416
+internal/tui/view.go
+  s_6caef05ec23b8c::t_38c3456dca1c8f 9,398-402,404,413-415,417,436,443,528-529,531
+internal/tui/visible.go
+  s_6caef05ec23b8c::t_050904679d19ba 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c850082665ca14696cc91efc79065c1165a9421c07be27ce9ef0a35cd60259d3",
+  "prompts": {},
+  "sessions": {
+    "s_6caef05ec23b8c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "023361c3-84ca-4877-b869-7c74074d0729",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
