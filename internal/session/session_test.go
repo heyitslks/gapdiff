@@ -392,6 +392,72 @@ func TestAskingForTheSamePromptAgainDoesNoWork(t *testing.T) {
 	check("after undo")
 }
 
+// A search step hashes on from what earlier steps hashed. Whatever came
+// before, after undo too and after a realign moved the anchor, it must show
+// what fingerprint.Prefix gives its lines.
+func TestEverySearchStepShowsThePrefixFingerprint(t *testing.T) {
+	// About 6 MiB.
+	base := make([]string, 20_000)
+	for i := range base {
+		base[i] = strconv.Itoa(i) + strings.Repeat(" of a file that runs to many MiB", 9)
+	}
+	changed := edit(base, func(l []string) []string {
+		l[10_000] = "changed"
+		l[19_000] = "changed"
+		return l
+	})
+	docA, docB := text.Load([]byte(file(base))), text.Load([]byte(file(changed)))
+	a, b := session.New(docA), session.New(docB)
+	searches := 0
+	check := func(when string) {
+		t.Helper()
+		for _, side := range []struct {
+			s   *session.Session
+			doc text.Document
+		}{{a, docA}, {b, docB}} {
+			p := side.s.Prompt()
+			if p.Kind != session.Search {
+				continue
+			}
+			searches++
+			if want := fingerprint.Prefix(side.doc.Lines[p.From:p.To], p.Cut); p.Fingerprint != want {
+				t.Fatalf("%s, step %d, lines %d to %d: shows %v, want %v", when, p.Step, p.From, p.To, p.Fingerprint, want)
+			}
+		}
+	}
+	play := func(when string) {
+		t.Helper()
+		for a.Prompt().Kind != session.Done {
+			check(when)
+			if a.Prompt().Kind == session.Realign {
+				// One line changed, so the windows match one line on.
+				a.Move(1)
+				b.Move(1)
+			}
+			v := session.Different
+			if a.Prompt().Fingerprint == b.Prompt().Fingerprint {
+				v = session.Same
+			}
+			a.Answer(v)
+			b.Answer(v)
+		}
+		if got, want := a.Prompt().Hunks, (hunks{{10_000, 10_001}, {19_000, 19_001}}); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: hunks %v, want %v", when, got, want)
+		}
+	}
+
+	play("first run")
+	for a.Prompt().Step > 1 {
+		a.Undo()
+		b.Undo()
+		check("undo")
+	}
+	play("run after undo to the start")
+	if searches < 100 {
+		t.Errorf("checked %d search screens, want at least 100", searches)
+	}
+}
+
 // A prompt that is remembered must still follow every change of the step.
 func TestThePromptFollowsEveryChangeOfTheStep(t *testing.T) {
 	doc := text.Load([]byte(file(numbered(50))))
