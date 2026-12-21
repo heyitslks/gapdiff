@@ -22,6 +22,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/heyitslks/gapdiff/internal/session"
 	"github.com/heyitslks/gapdiff/internal/text"
 	"github.com/heyitslks/gapdiff/internal/tui"
 )
@@ -39,7 +40,18 @@ Options:
   --version    print the version
   --licenses   print the licenses of gapdiff and of the code it contains
   --           take the next argument as the file, even if it starts with -
+
+Exit status: 0 if the files are identical, 1 if they differ, 2 if there is
+no result, because of an error or because you quit before the end.
 `
+
+// The exit statuses are those of diff and cmp, so a script can branch on the
+// result.
+const (
+	exitIdentical = 0
+	exitDiffers   = 1
+	exitNoResult  = 2
+)
 
 // The licenses of everything in the binary. People often copy only the
 // binary across an airgap, so it carries them itself.
@@ -92,21 +104,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// with -. Escape it as %q does, without the quotes.
 		msg := strconv.Quote(err.Error())
 		_, _ = fmt.Fprintf(stderr, "gapdiff: %s\n\n%s", msg[1:len(msg)-1], usage)
-		return 2
+		return exitNoResult
 	case *showVersion:
 		return say(stdout, "gapdiff "+version()+"\n")
 	case *showLicenses:
 		return say(stdout, licenses())
 	case flags.NArg() != 1:
 		_, _ = fmt.Fprint(stderr, "gapdiff: give exactly one file\n\n", usage)
-		return 2
+		return exitNoResult
 	}
 
 	path := flags.Arg(0)
 	doc, err := load(path)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
-		return 1
+		return exitNoResult
 	}
 	// Bubble Tea writes a trace to the file TEA_TRACE names, and a panic log
 	// when TEA_DEBUG is true. No option turns either off, and gapdiff writes
@@ -116,17 +128,28 @@ func run(args []string, stdout, stderr io.Writer) int {
 	final, err := tea.NewProgram(tui.New(filepath.Base(path), doc), programOptions...).Run()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
-		return 1
+		return exitNoResult
 	}
-	return say(stdout, final.(tui.Model).Result()) //nolint:forcetypeassert // tui.Model.Update only returns a tui.Model, so a panic here is a bug in tui.
+	m := final.(tui.Model) //nolint:forcetypeassert // tui.Model.Update only returns a tui.Model, so a panic here is a bug in tui.
+	if code := say(stdout, m.Result()); code != 0 {
+		return code
+	}
+	switch m.Outcome() {
+	case session.Identical:
+		return exitIdentical
+	case session.FormatOnly, session.Differs:
+		return exitDiffers
+	default:
+		return exitNoResult
+	}
 }
 
 // say writes what the user asked for to stdout. A failed write, such as to a
-// full disk, exits 1, because the user did not get it. Messages to stderr are
+// full disk, exits 2, because the user did not get it. Messages to stderr are
 // written with nowhere left to report a failure.
 func say(stdout io.Writer, s string) int {
 	if _, err := io.WriteString(stdout, s); err != nil {
-		return 1
+		return exitNoResult
 	}
 	return 0
 }
