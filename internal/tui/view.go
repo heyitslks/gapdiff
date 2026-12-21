@@ -29,6 +29,10 @@ var (
 
 const compactBelow = 24
 
+// nameGap is the least number of columns between the three words and the
+// colour's name, one more than between two spaced words.
+const nameGap = 4
+
 // A terminal of at least minWidth by minHeight shows everything two people
 // compare: the step number, the colour's name, the three words, and every
 // format fact of a result. A smaller one shows a notice and takes no answer.
@@ -158,11 +162,13 @@ func rangeQuestion(p session.Prompt) string {
 	return q
 }
 
-// block paints the fingerprint's colour behind its name and three words, or shows the
-// outcome once the comparison is done.
+// block paints the fingerprint's colour behind its three words, with the
+// colour's name at the right edge, or shows the outcome once the comparison
+// is done.
 func (m Model) block(w, height int) []string {
 	p := m.prompt
-	style, label := outcome, map[session.Outcome]string{
+	style, name, room := outcome, "", w
+	label := map[session.Outcome]string{
 		session.Identical:  "IDENTICAL",
 		session.FormatOnly: "SAME TEXT, DIFFERENT FORMAT",
 		session.Differs:    "DIFFERENT",
@@ -174,15 +180,21 @@ func (m Model) block(w, height int) []string {
 			fg = lipgloss.Color("#FFFFFF")
 		}
 		style = lipgloss.NewStyle().Bold(true).Background(lipgloss.Color(c.Hex())).Foreground(fg)
-		// The name goes with the words, because a terminal with few colours
-		// draws another shade, or none, behind them.
-		label = strings.ToUpper(c.String() + " " + strings.Join(p.Fingerprint.Words[:], " "))
+		label = strings.ToUpper(strings.Join(p.Fingerprint.Words[:], " "))
+		// People compare the name too, because a terminal with few colours
+		// draws another shade, or none, behind the words.
+		name = c.String() + " "
+		room = w - 2*(len(name)+nameGap)
 	}
 	rows := make([]string, max(height, 1))
-	rows[(len(rows)-1)/2] = spaced(label, w)
-	style = style.Width(w).Align(lipgloss.Center)
+	middle := (len(rows) - 1) / 2
+	rows[middle] = spaced(label, room)
+	centred := style.Width(w).Align(lipgloss.Center)
 	for i, r := range rows {
-		rows[i] = style.Render(ansi.Truncate(r, w, ""))
+		rows[i] = centred.Render(ansi.Truncate(r, w, ""))
+	}
+	if name != "" {
+		rows[middle] = ansi.Truncate(rows[middle], w-len(name), "") + style.Bold(false).Render(name)
 	}
 	return rows
 }

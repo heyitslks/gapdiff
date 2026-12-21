@@ -52,7 +52,7 @@ Two commands cover every user path. Both type real keys into a real pty and read
 verify pair <name> <fileA> <fileB> [cols rows]
 ```
 
-The harness plays both people. Each round it reads the three words off both screens, and the colour from the background of the cells behind them. It presses `s` on both if colour and words match, `d` on both if not. In a realign round it walks each cursor from the first differing line to the end of the file, reads every fingerprint, and moves both cursors to the closest pair that matches. It stops when both screens show `Result`, saves them, presses `q`, and saves what each process printed. It exits 1 with both screens on stderr if the two sides ever show different step numbers or round kinds. The default size is 80 by 24.
+The harness plays both people. Each round it reads the three words and the colour's name off both screens, and the colour from the background of the cells behind the words. It presses `s` on both if all of them match, `d` on both if not. In a realign round it walks each cursor from the first differing line to the end of the file, reads every fingerprint, and moves both cursors to the closest pair that matches. It stops when both screens show `Result`, saves them, presses `q`, and saves what each process printed. It exits 1 with both screens on stderr if the two sides ever show different step numbers or round kinds, or if a printed name is not the colour behind it. The default size is 80 by 24.
 
 After the drive the helper prints what `diff` says about the two files, then what side A and side B printed. See [features/locate-differences.md](features/locate-differences.md) for how to read `diff` ranges against gapdiff's.
 
@@ -80,7 +80,7 @@ Stable handles on the screen, all plain text:
 | `Line N`, `Lines N to M`, `The lines after line N, where this file ends` or `The first lines, but this file is empty` | question line | search round |
 | `Move to where both files agree again` | question line | realign round |
 | `Result` | question line | done |
-| the colour's name and three words in spaced capitals, such as `P I N K   N I C E   A L A R M   R E V E A L` | colour block | the fingerprint. The block's cell background is its colour. |
+| three words in spaced capitals, then the colour's name in lowercase at the right edge, such as `N I C E   A L A R M   R E V E A L          pink` | colour block | the fingerprint. The block's cell background is its colour. On a narrow terminal, long words print unspaced, such as `INCREASE ACCIDENT CHAMPION     orange`. |
 | `│` | file view gutter | a line behind the fingerprint, in every round before the result |
 | `▶` | file view gutter | the realign cursor, the first of the three lines behind the fingerprint |
 | `≠` | file view gutter | a line on this side that differs, in a place found earlier or between the first differing line and the realign cursor |
@@ -99,7 +99,7 @@ Every drive writes to `$GAPDIFF_VERIFY_DIR/evidence/<name>/`. A second drive wit
 
 `pair` writes:
 
-- `transcript.txt`: the block cells read from the emulator, then one line per step with both fingerprints and the key pressed, then both exit codes. A fingerprint reads as the colour name and the three words, such as `PINK NICE ALARM REVEAL`.
+- `transcript.txt`: the block cells read from the emulator, then one line per step with both fingerprints and the key pressed, then both exit codes. A fingerprint reads as the colour of the block's cells, the printed name and the three words, such as `PINK pink NICE ALARM REVEAL`.
 - `step1-A.txt`, `step1-B.txt`: the first screens.
 - `realign-stepN-A.txt`, `realign-stepN-B.txt`: both screens at the moment the fingerprints matched.
 - `done-A.txt`, `done-B.txt`: the result screens.
@@ -116,7 +116,7 @@ Proof standards for this app:
 - Show the action and the result. For a located difference that means the transcript line where the verdict was `d`, the realign screens, and the printed result on both sides.
 - Check the result against an independent source. For line differences that is `diff-says.txt`. For "identical" it is `cmp`. For format-only it is `file` or `od -c | tail` on both files.
 - Check both sides. A correct side A does not prove side B.
-- Colour is a claim about terminal cells, not text. `transcript.txt` starts with lines like `A block: NICE ALARM REVEAL on PINK, rows 6 to 8, column 0 background #F032E6, ...`. The harness names the colour from the cell background, using the eight fingerprint colours, and prints the hex code for any other background. A line saying `has NO background colour` is a failure.
+- Colour is a claim about terminal cells, not text. `transcript.txt` starts with lines like `A block: pink NICE ALARM REVEAL on PINK, rows 6 to 8, column 0 background #F032E6, ...`. The harness names the colour from the cell background, using the eight fingerprint colours, and prints the hex code for any other background. A line saying `has NO background colour` is a failure.
 - gapdiff writes no files and opens no sockets. `scripts/check.sh` proves the second by failing if the binary links package `net`. Run it when a change touches dependencies.
 - No mocks. Nothing external exists to mock.
 
@@ -134,4 +134,4 @@ If a drive fails, the harness has already killed its two children. Run `verify c
 
 - `verify` is a POSIX shell script. `verify` with no arguments prints its usage and the two directories it uses.
 - `harness/` is a separate Go module, so its dependencies (`creack/pty`, `charmbracelet/x/vt`) stay out of gapdiff's `go.mod` and out of the `net` check. `verify build` compiles it. Call it through `verify`, not directly.
-- The harness reads the screen by the handles in the table above. If a change renames a question line, update `question` in `harness/main.go` and that table in the same change. If a change stops printing the three words in spaced capitals, update `wordsRe` and `block`. A harness that times out with `timed out waiting for step N` and a healthy-looking screen on stderr usually means a renamed handle.
+- The harness reads the screen by the handles in the table above. If a change renames a question line, update `question` in `harness/main.go` and that table in the same change. If a change prints the three words or the colour's name in another form or order, update `wordsRe` and `block`. A harness that times out with `timed out waiting for step N` and a healthy-looking screen on stderr usually means a renamed handle.

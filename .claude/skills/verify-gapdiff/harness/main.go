@@ -117,6 +117,9 @@ func (t *term) waitFor(what string, ok func(screen) bool) screen {
 	for time.Now().Before(deadline) {
 		s := t.read()
 		if s.raw == last && ok(s) {
+			if s.misnamed() {
+				fail("%s: the printed name is not the colour behind it: %s. Screen:\n%s", t.name, s.fingerprint, s.raw)
+			}
 			return s
 		}
 		last = s.raw
@@ -147,19 +150,26 @@ type screen struct {
 	raw         string
 	step        int
 	kind        string
-	fingerprint string // the block's colour and three words, "" if it shows none
+	fingerprint string // the block's colour, then the name and three words printed on it, "" if it shows none
 	block       string // how the block's cells are painted, for the transcript
 	cursor      int
 	home        bool // the realign cursor is on the first line that differs
+}
+
+// misnamed reports a block whose printed name is not its colour.
+func (s screen) misnamed() bool {
+	f := strings.Fields(s.fingerprint)
+	return len(f) > 1 && f[0] != "NO-COLOUR" && f[0] != strings.ToUpper(f[1])
 }
 
 var (
 	stepRe   = regexp.MustCompile(`Step (\d+)\s*$`)
 	cursorRe = regexp.MustCompile(`^▶\s+(\d+|\(end of file\))`)
 	gapRe    = regexp.MustCompile(`\s{3,}`)
-	// The colour's name and three words in spaced capitals. File lines
+	// Three words in capitals, spaced or, on a narrow terminal, not, and the
+	// colour's name in lowercase as the last text on the row. File lines
 	// never match: they start with a gutter and a line number.
-	wordsRe = regexp.MustCompile(`^\s*[A-Z]( [A-Z])*(   [A-Z]( [A-Z])*){3}\s*$`)
+	wordsRe = regexp.MustCompile(`^\s*([A-Z](?: [A-Z])*(?:   [A-Z](?: [A-Z])*){2}|[A-Z]{3,}(?: [A-Z]{3,}){2}) +([a-z]+)\s*$`)
 	// The eight fingerprint colours, named the way a person would say them.
 	colours = map[string]string{
 		"#E6194B": "RED", "#F58231": "ORANGE", "#FFE119": "YELLOW", "#3CB44B": "GREEN",
@@ -170,8 +180,11 @@ var (
 const endOfFile = 1 << 30
 
 func unspace(s string) string {
+	if !gapRe.MatchString(s) {
+		return s
+	}
 	var words []string
-	for _, w := range gapRe.Split(strings.TrimSpace(s), -1) {
+	for _, w := range gapRe.Split(s, -1) {
 		words = append(words, strings.ReplaceAll(w, " ", ""))
 	}
 	return strings.Join(words, " ")
@@ -230,10 +243,11 @@ func parse(raw string, cell func(x, y int) (bg, fg color.Color)) screen {
 	return s
 }
 
-// block reads the fingerprint off the words on row y and the colour of the
-// cells behind them, and describes how the block is painted.
+// block reads the fingerprint off the name and words on row y and the colour
+// of the cells behind them, and describes how the block is painted.
 func block(lines []string, y int, cell func(x, y int) (bg, fg color.Color)) (fingerprint, painted string) {
-	words := unspace(lines[y])
+	m := wordsRe.FindStringSubmatch(lines[y])
+	words := m[2] + " " + unspace(m[1])
 	x := len(lines[y]) - len(strings.TrimLeft(lines[y], " "))
 	pad, _ := cell(0, y)
 	bg, fg := cell(x, y)
