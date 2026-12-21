@@ -114,12 +114,11 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	content := "hello\n"
 	fp := fingerprint.Bytes([]byte(content))
 	s := open(t, content, 80, 24)
-	s.contains("Step 1", "Whole file, exact bytes", spaced(strings.Join(fp.Words[:], " ")), "s same", "d different")
+	name := fp.Colour.String()
+	s.contains("Step 1", "Whole file, exact bytes", spaced(name+" "+strings.Join(fp.Words[:], " ")), "s same", "d different")
 	if strings.Contains(s.text(), "u undo") {
 		t.Errorf("step 1 offers undo:\n%s", s.text())
 	}
-	name := fp.Colour.String()
-	s.lacks(spaced(name), strings.ToUpper(name), name)
 	var r, g, b int
 	if _, err := fmt.Sscanf(fp.Colour.Hex(), "#%02x%02x%02x", &r, &g, &b); err != nil {
 		t.Fatalf("colour %s: %v", fp.Colour.Hex(), err)

@@ -157,9 +157,9 @@ var (
 	stepRe   = regexp.MustCompile(`Step (\d+)\s*$`)
 	cursorRe = regexp.MustCompile(`^▶\s+(\d+|\(end of file\))`)
 	gapRe    = regexp.MustCompile(`\s{3,}`)
-	// Three words in spaced capitals. File lines never match: they start
-	// with a gutter and a line number.
-	wordsRe = regexp.MustCompile(`^\s*[A-Z]( [A-Z])*(   [A-Z]( [A-Z])*){2}\s*$`)
+	// The colour's name and three words in spaced capitals. File lines
+	// never match: they start with a gutter and a line number.
+	wordsRe = regexp.MustCompile(`^\s*[A-Z]( [A-Z])*(   [A-Z]( [A-Z])*){3}\s*$`)
 	// The eight fingerprint colours, named the way a person would say them.
 	colours = map[string]string{
 		"#E6194B": "RED", "#F58231": "ORANGE", "#FFE119": "YELLOW", "#3CB44B": "GREEN",

@@ -1,11 +1,11 @@
 # Screen layout
 
-Every round shows a header, a question, a solid colour block with three words, this side's file, and a footer with the valid keys. The layout holds down to 60 columns by 16 rows.
+Every round shows a header, a question, a solid colour block with the colour's name and three words, this side's file, and a footer with the valid keys. The layout holds down to 60 columns by 16 rows. Below 60 columns or 12 rows the screen shows a notice and takes no answer.
 
 ## Sub-features
 
 - `layout-header` shows the file name, line count, size and `Step N`.
-- `layout-block` paints three full rows in the fingerprint's colour, or one row on a screen shorter than 24 rows, and prints the three words on the middle row. It prints no colour name.
+- `layout-block` paints three full rows in the fingerprint's colour, or one row on a screen shorter than 24 rows, and prints the colour's name and the three words on the middle row.
 - `layout-file-view` shows this side's lines with line numbers in every round. `│` marks the lines behind the fingerprint, `▶` the realign cursor, and `≠` every place found so far. A row reading `+ the other side has extra lines here` marks lines only the other side has.
 - `layout-file-view-scroll` shows a search range from two lines above it. A range too long for the screen keeps its end two thirds down. A result shows the place selected with `n` and `p`.
 - `layout-visible-whitespace` makes trailing spaces, tabs and control characters visible.
@@ -37,6 +37,6 @@ Preconditions:
 
 - The saved screens are plain text. Colour is only provable from the `block:` lines in a `pair` transcript, which read the emulator's cells.
 - `has NO background colour` on a `block:` line means the block lost its styling. That is a failure even when the text looks right.
-- The harness sets `TERM=xterm-256color` and `COLORTERM=truecolor`, so it proves the colours on a true-colour terminal only. On a terminal with fewer colours, gapdiff shows the nearest colour that terminal has. A 256-colour terminal without `COLORTERM` shows red as grey 242. A 16-colour terminal shows red as grey, shows orange, yellow and pink all as bright red, and shows cyan and blue both as bright blue. The block prints no colour name, so on such a terminal only the three words tell those fingerprints apart. Two screens with different colour support can show one fingerprint in two colours.
+- The harness sets `TERM=xterm-256color` and `COLORTERM=truecolor`, so it proves the colours on a true-colour terminal only. On a terminal with fewer colours, gapdiff shows the nearest colour that terminal has. A 256-colour terminal without `COLORTERM` shows red as grey 242. A 16-colour terminal shows red as grey, shows orange, yellow and pink all as bright red, and shows cyan and blue both as bright blue. Two screens with different colour support can show one fingerprint in two shades. The block prints the colour's name before the words, and the name is what two people compare.
 - The harness does not resize a running instance. To check a size, start a drive at that size.
 - Long lines are cut at the right edge in the file view. A cut line is correct, a wrapped line is a failure.

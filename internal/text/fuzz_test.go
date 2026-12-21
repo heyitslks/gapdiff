@@ -65,7 +65,8 @@ func FuzzLoad(f *testing.F) {
 		case lf > 0:
 			wantEnding = text.LF
 		}
-		want := text.Facts{LineEnding: wantEnding, FinalNewline: endsInLF, BOM: bom, Bytes: len(raw), Lines: wantLines}
+		loneCR := !endsInLF && bytes.HasSuffix(body, []byte{'\r'})
+		want := text.Facts{LineEnding: wantEnding, FinalNewline: endsInLF, LoneCR: loneCR, BOM: bom, Bytes: len(raw), Lines: wantLines}
 
 		if doc.Facts != want {
 			t.Errorf("facts = %+v, want %+v", doc.Facts, want)

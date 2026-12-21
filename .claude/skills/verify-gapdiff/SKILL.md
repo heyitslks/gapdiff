@@ -80,7 +80,7 @@ Stable handles on the screen, all plain text:
 | `Line N`, `Lines N to M`, `The lines after line N, where this file ends` or `The first lines, but this file is empty` | question line | search round |
 | `Move to where both files agree again` | question line | realign round |
 | `Result` | question line | done |
-| three words in spaced capitals, such as `N I C E   A L A R M   R E V E A L` | colour block | the fingerprint's words. The block's cell background is its colour. No colour name is printed. |
+| the colour's name and three words in spaced capitals, such as `P I N K   N I C E   A L A R M   R E V E A L` | colour block | the fingerprint. The block's cell background is its colour. |
 | `│` | file view gutter | a line behind the fingerprint, in every round before the result |
 | `▶` | file view gutter | the realign cursor, the first of the three lines behind the fingerprint |
 | `≠` | file view gutter | a line on this side that differs, in a place found earlier or between the first differing line and the realign cursor |
