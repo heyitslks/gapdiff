@@ -1,0 +1,43 @@
+.claude/skills/prove-session/confirmed
+  s_480cc941809c3e::t_279b13bf12f32e 1-3
+internal/fingerprint/fingerprint_test.go
+  s_480cc941809c3e::t_a838bfc7c9ea9b 138
+  s_480cc941809c3e::t_2fe340afd6eeec 7-8,11,13,139-245
+internal/session/session.go
+  s_480cc941809c3e::t_2fe340afd6eeec 97-99,125-132,173-177,179,253,261
+internal/tui/tui_test.go
+  s_480cc941809c3e::t_2fe340afd6eeec 9,322-369
+  s_480cc941809c3e::t_a838bfc7c9ea9b 321
+internal/tui/view.go
+  s_480cc941809c3e::t_2fe340afd6eeec 289-290,292,295,298-305,307,309-324,327-331,334-339
+internal/text/text_test.go
+  s_480cc941809c3e::t_a838bfc7c9ea9b 115
+  s_480cc941809c3e::t_2fe340afd6eeec 8,116-137
+.claude/skills/prove-session/mutants.go
+  s_480cc941809c3e::t_2fe340afd6eeec 39,92-93
+internal/session/session_test.go
+  s_480cc941809c3e::t_2fe340afd6eeec 16,365-425
+internal/tui/pane_test.go
+  s_480cc941809c3e::t_a838bfc7c9ea9b 1-3
+  s_480cc941809c3e::t_2fe340afd6eeec 4-80
+internal/fingerprint/fingerprint.go
+  s_480cc941809c3e::t_2fe340afd6eeec 102-111,116-132,134,136,140,146-151,154-156
+internal/text/text.go
+  s_480cc941809c3e::t_2fe340afd6eeec 58-59,61-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8863c7b5ad1adddfb401936cb20b50c74ce652c29b41b4fa4adbdf24087c3313",
+  "prompts": {},
+  "sessions": {
+    "s_480cc941809c3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a443f6bb-eb59-4a84-b942-0db4953e8da2",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Lukas Marquardt <lukas@alcarin.com>"
+    }
+  }
+}
