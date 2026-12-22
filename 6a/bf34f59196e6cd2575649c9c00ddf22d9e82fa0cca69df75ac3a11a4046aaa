@@ -1,0 +1,56 @@
+internal/session/session_test.go
+  s_6caef05ec23b8c::t_7c2548fda906cf 503-540
+.claude/skills/verify-gapdiff/features/locate-differences.md
+  s_6caef05ec23b8c::t_b96f179b69e93f 9,35-36
+docs/ASSURANCE.md
+  s_6caef05ec23b8c::t_c2fa9863f1ce64 50
+internal/fingerprint/fingerprint.go
+  s_6caef05ec23b8c::t_6f2c4eda142075 73-75,172-173,175,189-192
+.claude/skills/prove-session/mutants.go
+  s_6caef05ec23b8c::t_031c1d50f7bb9a 108-113
+docs/ARCHITECTURE.md
+  s_6caef05ec23b8c::t_824c87779fe7eb 39
+internal/tui/fuzz_test.go
+  s_6caef05ec23b8c::t_850f952de3c155 20,48,54
+internal/tui/testdata/fuzz/FuzzScreen/1e8bb340025f4187
+  s_6caef05ec23b8c::t_a3b1a1740d6fe5 4
+internal/tui/tui_test.go
+  s_6caef05ec23b8c::t_1b5c3f99040e45 38,45-47,72,80,246-303
+.claude/skills/verify-gapdiff/SKILL.md
+  s_6caef05ec23b8c::t_92adf596742970 71
+internal/tui/model.go
+  s_6caef05ec23b8c::t_113eaf9d2d766f 9
+  s_6caef05ec23b8c::t_6b668a443d8e73 10-11,14,29-38,41-44,68-70,89-90,108,113-152
+.claude/skills/prove-session/confirmed
+  s_6caef05ec23b8c::t_51187ce5ce635e 1
+  s_6caef05ec23b8c::t_044cbd9b9c3b1f 2
+.claude/skills/prove-session/SKILL.md
+  s_6caef05ec23b8c::t_b97567d9dcddc1 26,56,73,84,86,119,130,143
+internal/tui/view.go
+  s_6caef05ec23b8c::t_af7c1b97873327 130-135,137,247,469-481,484-487,490,493,496,498
+internal/session/exhaustive_test.go
+  s_6caef05ec23b8c::t_7f2f9290f72369 25,220-242
+internal/session/session.go
+  s_6caef05ec23b8c::t_1b38079ae18215 276-314
+README.md
+  s_6caef05ec23b8c::t_112b92fc75ae05 48-52,67
+  s_6caef05ec23b8c::t_243670e087e083 71-73
+.claude/skills/verify-gapdiff/features/undo-help-quit.md
+  s_6caef05ec23b8c::t_6fc7fe1c82d6d7 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6abf34f59196e6cd2575649c9c00ddf22d9e82fa0cca69df75ac3a11a4046aaa",
+  "prompts": {},
+  "sessions": {
+    "s_6caef05ec23b8c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "023361c3-84ca-4877-b869-7c74074d0729",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
