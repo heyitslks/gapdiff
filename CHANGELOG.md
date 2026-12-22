@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.7](https://github.com/heyitslks/gapdiff/compare/v0.1.6...v0.1.7) (2026-12-21)
+
+
+### Bug Fixes
+
+* **tui:** show the colour's name at the right edge, after the three words ([#28](https://github.com/heyitslks/gapdiff/issues/28)) ([06f40a6](https://github.com/heyitslks/gapdiff/commit/06f40a6a033f658350e838f0676bcca65488c0858bfc2fea938e598e90325688))
+
+
+### Performance Improvements
+
+* **text:** keep about 1 byte per line in memory instead of 24 ([#27](https://github.com/heyitslks/gapdiff/issues/27)) ([1625fd1](https://github.com/heyitslks/gapdiff/commit/1625fd1ce16d330f57fbddce4626bb748f94e7fd6e1b4dd3fdfdac3250f50302))
+
 ## [0.1.6](https://github.com/heyitslks/gapdiff/compare/v0.1.5...v0.1.6) (2026-12-21)
 
 
