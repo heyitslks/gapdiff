@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/heyitslks/gapdiff/compare/v0.1.7...v0.2.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* exit 1 when the files differ and 2 without a result, as diff does ([#30](https://github.com/heyitslks/gapdiff/issues/30))
+
+### Features
+
+* exit 1 when the files differ and 2 without a result, as diff does ([#30](https://github.com/heyitslks/gapdiff/issues/30)) ([a63dac9](https://github.com/heyitslks/gapdiff/commit/a63dac941675b638b7b0ce7fefaedbd4031c3600eb85e94bc6a43d844b7cd573))
+
+
+### Bug Fixes
+
+* read a growing file at the size it had when opened, and refuse one over 16 GB ([#31](https://github.com/heyitslks/gapdiff/issues/31)) ([ad7c0b2](https://github.com/heyitslks/gapdiff/commit/ad7c0b20258b5458b167ff7b1197b9ac19543b443e1a6848a2e5ed17110f09a0))
+* **tui:** draw long lines faster, mark their trailing spaces, and show sizes in GB ([#32](https://github.com/heyitslks/gapdiff/issues/32)) ([ef6ec0a](https://github.com/heyitslks/gapdiff/commit/ef6ec0a6bbafaf2adc548c649fb62257510d8d9c95d655ec8f3892d2fbba5393))
+
 ## [0.1.7](https://github.com/heyitslks/gapdiff/compare/v0.1.6...v0.1.7) (2026-12-21)
 
 
