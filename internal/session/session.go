@@ -6,7 +6,6 @@
 package session
 
 import (
-	"iter"
 	"slices"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
@@ -54,10 +53,7 @@ type Hunk struct {
 	Start, End int
 }
 
-const (
-	firstGallop = 8
-	windowLines = 3
-)
+const firstGallop = 8
 
 type round interface{ isRound() }
 
@@ -92,21 +88,21 @@ type snapshot struct {
 // Session is one side of a comparison. Its state is a function of its own
 // document and the verdicts it has been given.
 type Session struct {
-	doc     text.Document
+	doc     *text.Document
 	now     snapshot
 	history []snapshot
 	// prompt is the prompt of now, or nil until someone asks for it. Its
 	// fingerprint can cover the whole file, so it is worked out once.
 	prompt *Prompt
-	// prefixes fingerprints the search prefixes after prefixesAnchor, for
-	// every search step from that anchor. It is derived from doc alone, so
+	// leaves fingerprints the lines from leavesAnchor on, for the Rest round
+	// and every search step from that anchor. It is derived from doc alone, so
 	// undo leaves it be.
-	prefixes       *fingerprint.Prefixes
-	prefixesAnchor int
+	leaves       *fingerprint.Leaves
+	leavesAnchor int
 }
 
 // New starts a comparison of doc at its first step, the bytes round.
-func New(doc text.Document) *Session {
+func New(doc *text.Document) *Session {
 	return &Session{doc: doc, now: snapshot{round: bytesRound{}}}
 }
 
@@ -137,44 +133,40 @@ func (s *Session) Prompt() Prompt {
 
 func (s *Session) promptNow() Prompt {
 	p := Prompt{Step: len(s.history) + 1, Hunks: s.now.hunks}
-	lines := s.doc.Lines
 	switch r := s.now.round.(type) {
 	case bytesRound:
-		p.Kind, p.To = Bytes, lines.Len()
-		p.Fingerprint = fingerprint.Bytes(s.doc.Raw)
+		p.Kind, p.To = Bytes, s.doc.Facts.Lines
+		p.Fingerprint = fingerprint.Bytes(s.doc)
 	case restRound:
-		p.Kind, p.From, p.To = Rest, r.anchor, lines.Len()
-		p.Fingerprint = fingerprint.Rest(lines.Range(r.anchor, lines.Len()))
+		p.Kind, p.From, p.To = Rest, r.anchor, s.doc.Facts.Lines
+		p.Fingerprint = s.leavesFrom(r.anchor).Rest()
 	case gallopRound:
 		p.Kind = Search
 		p.From, p.To, p.Cut = s.span(r.anchor, r.k())
-		p.Fingerprint = s.prefixesAfter(r.anchor).Of(p.To-p.From, p.Cut)
+		p.Fingerprint = s.leavesFrom(r.anchor).Prefix(p.To-p.From, p.Cut)
 	case bisectRound:
 		p.Kind = Search
 		p.From, p.To, p.Cut = s.span(r.anchor, r.k())
-		p.Fingerprint = s.prefixesAfter(r.anchor).Of(p.To-p.From, p.Cut)
+		p.Fingerprint = s.leavesFrom(r.anchor).Prefix(p.To-p.From, p.Cut)
 	case realignRound:
 		p.Kind, p.Start = Realign, r.start
-		p.From, p.To, p.Cut = s.span(r.cursor, windowLines)
-		p.Fingerprint = fingerprint.Window(lines.Range(p.From, p.To), p.Cut)
+		p.From, p.To, p.Cut = s.span(r.cursor, fingerprint.WindowLines)
+		p.Fingerprint = fingerprint.Window(s.doc, r.cursor)
 	case doneRound:
 		p.Kind, p.Outcome = Done, r.outcome
 	}
 	return p
 }
 
-func (s *Session) prefixesAfter(anchor int) *fingerprint.Prefixes {
-	if s.prefixes == nil || s.prefixesAnchor != anchor {
-		s.prefixes = fingerprint.NewPrefixes(func(from, to int) iter.Seq[[]byte] {
-			return s.doc.Lines.Range(anchor+from, anchor+to)
-		})
-		s.prefixesAnchor = anchor
+func (s *Session) leavesFrom(anchor int) *fingerprint.Leaves {
+	if s.leaves == nil || s.leavesAnchor != anchor {
+		s.leaves, s.leavesAnchor = fingerprint.NewLeaves(s.doc, anchor), anchor
 	}
-	return s.prefixes
+	return s.leaves
 }
 
 func (s *Session) span(from, k int) (int, int, bool) {
-	n := s.doc.Lines.Len()
+	n := s.doc.Facts.Lines
 	return from, min(from+k, n), from+k > n
 }
 
@@ -247,7 +239,7 @@ func (s *Session) next(v Verdict) (snapshot, bool) {
 			return at(r)
 		}
 		hunks = append(slices.Clip(hunks), Hunk{r.start, r.cursor})
-		if _, _, cut := s.span(r.cursor, windowLines); cut {
+		if _, _, cut := s.span(r.cursor, fingerprint.WindowLines); cut {
 			return at(doneRound{Differs})
 		}
 		return at(restRound{anchor: r.cursor})
@@ -269,7 +261,7 @@ func (s *Session) Move(delta int) {
 	if !ok {
 		return
 	}
-	r.cursor = min(max(r.cursor+delta, r.start), s.doc.Lines.Len())
+	r.cursor = min(max(r.cursor+delta, r.start), s.doc.Facts.Lines)
 	s.enter(snapshot{r, s.now.hunks})
 }
 
@@ -281,35 +273,11 @@ func (s *Session) Find(words [3]string) bool {
 	if !ok {
 		return false
 	}
-	// window holds the lines at cursor, read in one pass over the file.
-	var window [][]byte
-	cursor := r.start
-	stopHere := func(cut bool) bool {
-		if fingerprint.Window(slices.Values(window), cut).Words != words {
-			return false
-		}
-		s.enter(snapshot{realignRound{r.start, cursor}, s.now.hunks})
-		return true
+	at, found := fingerprint.Find(s.doc, r.start, words)
+	if found {
+		s.enter(snapshot{realignRound{r.start, at}, s.now.hunks})
 	}
-	n := s.doc.Lines.Len()
-	for line := range s.doc.Lines.Range(r.start, n) {
-		window = append(window, line)
-		if len(window) < windowLines {
-			continue
-		}
-		if stopHere(false) {
-			return true
-		}
-		window = window[1:]
-		cursor++
-	}
-	for ; cursor <= n; cursor++ {
-		if stopHere(true) {
-			return true
-		}
-		window = window[min(1, len(window)):]
-	}
-	return false
+	return found
 }
 
 // Undo goes back one step. At the first step it does nothing.

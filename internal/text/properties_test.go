@@ -6,7 +6,6 @@ package text_test
 import (
 	"bytes"
 	"math/rand/v2"
-	"slices"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/text"
@@ -24,7 +23,7 @@ func randomFile(r *rand.Rand) []byte {
 }
 
 // rebuild writes a file back from what Load keeps of it.
-func rebuild(doc text.Document) []byte {
+func rebuild(doc *text.Document) []byte {
 	var raw []byte
 	if doc.Facts.BOM {
 		raw = append(raw, 0xEF, 0xBB, 0xBF)
@@ -35,10 +34,10 @@ func rebuild(doc text.Document) []byte {
 			crlf[i] = true
 		}
 	}
-	lines := slices.Collect(doc.Lines.Range(0, doc.Lines.Len()))
-	for i, line := range lines {
-		raw = append(raw, line...)
-		switch last := i == len(lines)-1; {
+	r := doc.Reader()
+	for i := range doc.Facts.Lines {
+		raw = append(raw, bytes.TrimSuffix(next(r, 1), []byte("\n"))...)
+		switch last := i == doc.Facts.Lines-1; {
 		case last && doc.Facts.LoneCR:
 			raw = append(raw, '\r')
 		case last && !doc.Facts.FinalNewline:
@@ -62,10 +61,10 @@ func TestPropertyLinesAndFactsDetermineTheBytes(t *testing.T) {
 		raw := randomFile(r)
 		doc := text.Load(raw)
 		if got := rebuild(doc); !bytes.Equal(got, raw) {
-			t.Fatalf("%q loads as lines %q, facts %+v, CRLF lines %v, which rebuild to %q", raw, slices.Collect(doc.Lines.Range(0, doc.Lines.Len())), doc.Facts, doc.CRLF, got)
+			t.Fatalf("%q loads as lines %q, facts %+v, CRLF lines %v, which rebuild to %q", raw, next(doc.Reader(), doc.Facts.Lines), doc.Facts, doc.CRLF, got)
 		}
 		for i, s := range doc.CRLF {
-			if s.Start >= s.End || s.End > doc.Lines.Len() || (i > 0 && s.Start <= doc.CRLF[i-1].End) {
+			if s.Start >= s.End || s.End > doc.Facts.Lines || (i > 0 && s.Start <= doc.CRLF[i-1].End) {
 				t.Fatalf("%q: CRLF lines %v are not separate ranges in order", raw, doc.CRLF)
 			}
 		}

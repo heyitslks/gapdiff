@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"fmt"
 	"math/rand/v2"
-	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -58,7 +57,7 @@ func TestPropertyTheScreenShowsEverythingPeopleCompare(t *testing.T) {
 				mirror.Undo()
 				s.press(k)
 			default:
-				mirror.Move(map[string]int{"j": 1, "k": -1, "G": doc.Lines.Len(), "g": -doc.Lines.Len(), "n": 1, "p": -1}[k])
+				mirror.Move(map[string]int{"j": 1, "k": -1, "G": doc.Facts.Lines, "g": -doc.Facts.Lines, "n": 1, "p": -1}[k])
 				s.press(k)
 			}
 			p, screen := mirror.Prompt(), s.text()
@@ -98,7 +97,7 @@ func TestPropertyATerminalThatIsTooSmallTakesNoAnswer(t *testing.T) {
 		if s.raw() != before || s.result() != "" {
 			t.Fatalf("%dx%d: s and d changed the screen or gave the result %q", w, h, s.result())
 		}
-		if strings.Contains(strings.ReplaceAll(s.text(), " ", ""), "MIMIC") {
+		if strings.Contains(strings.ReplaceAll(s.text(), " ", ""), "GIGGLE") {
 			t.Fatalf("%dx%d shows part of a fingerprint:\n%s", w, h, s.text())
 		}
 		s.m, _ = s.m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -106,8 +105,10 @@ func TestPropertyATerminalThatIsTooSmallTakesNoAnswer(t *testing.T) {
 	}
 }
 
-func allLines(doc text.Document) [][]byte {
-	return slices.Collect(doc.Lines.Range(0, doc.Lines.Len()))
+func allLines(doc *text.Document) string {
+	var b strings.Builder
+	doc.Reader().WriteLines(&b, doc.Facts.Lines)
+	return b.String()
 }
 
 // reformat writes the same lines with other line endings, another final
@@ -143,7 +144,7 @@ func TestPropertyAFormatOnlyResultSaysWhatDiffers(t *testing.T) {
 		}
 		rawA, rawB := reformat(r, lines), reformat(r, lines)
 		docA, docB := text.Load(rawA), text.Load(rawB)
-		if bytes.Equal(rawA, rawB) || !slices.EqualFunc(allLines(docA), allLines(docB), bytes.Equal) {
+		if bytes.Equal(rawA, rawB) || allLines(docA) != allLines(docB) {
 			continue
 		}
 		checked++

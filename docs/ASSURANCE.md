@@ -45,10 +45,11 @@ The two people, their keyboards, their voices, and their machines are trusted.
 ### A true answer
 
 - The session is a deterministic function of the file and the answers. Two honest people are therefore always in the same round.
-- A fingerprint input names its kind of round and writes each line with its length, so two different sequences of lines never give the same hash input. What remains is a chance collision in 36 bits, about 1 in 69 billion per step.
+- A fingerprint input names its kind of round and ends each line with an LF, which no line contains, so two different sequences of lines never give the same hash input. What remains is a chance collision in 36 bits, about 1 in 69 billion per step.
 - The first step compares all bytes, so "identical" is reported only after a fingerprint of the whole file matched.
-- The exhaustive check in `.claude/skills/prove-session` runs the real `session`, `fingerprint` and `text` packages over every pair of files in six stated scopes and requires nine properties, among them the right verdict and that no differing line is outside a place. Its guide lists the bounds and what it does not cover. CI runs it, and CI runs 13 planted defects against it to show that it can fail.
+- The exhaustive check in `.claude/skills/prove-session` runs the real `session`, `fingerprint` and `text` packages over every pair of files in seven stated scopes and requires nine properties, among them the right verdict and that no differing line is outside a place. Its guide lists the bounds and what it does not cover. CI runs it, and CI runs 15 planted defects against it to show that it can fail.
 - A random simulator and the unit tests cover larger files than the exhaustive check does.
+- gapdiff reads parts of the file again at later steps. `read` in `internal/text/reader.go` compares each part with a 64-bit check from the first read, so a file that changes while gapdiff runs ends in an error and not in a fingerprint of mixed contents. Tests change and cut a file in every kind of round.
 
 ### A file cannot take over the program or the terminal
 
@@ -57,7 +58,7 @@ The two people, their keyboards, their voices, and their machines are trusted.
 - Every line and the file name pass through `visible` before they reach the terminal. The result that gapdiff prints on exit takes the file name through `visible` as well.
 - `load` in `main.go` opens the path once, without waiting, and checks the open file. It reads only a regular file, so a read cannot block on a pipe or a device.
 - An option that gapdiff does not know is printed with its control characters escaped, so a file name that starts with `-` cannot write to the terminal either.
-- The program has one goroutine of its own and no shared mutable state. CI runs the tests with the race detector.
+- One goroutine owns the state of the comparison. The goroutines that hash and search the file each write to their own part of the result, and share only a task counter, the first match and the error, which are atomic. CI runs the tests with the race detector.
 
 ### No side effects
 
@@ -79,7 +80,7 @@ These are the principles of Saltzer and Schroeder.
 
 | Principle | How gapdiff applies it |
 | --- | --- |
-| Economy of mechanism | About 1,200 lines of Go in the binary's own packages. No configuration, no plugins, no network, one input file. |
+| Economy of mechanism | About 1,600 lines of Go in the binary's own packages. No configuration, no plugins, no network, one input file. |
 | Fail-safe defaults | The first verdict is "differs" unless the fingerprint of all bytes matched. An argument that is not a regular file is refused. A key that is not in the list does nothing. |
 | Complete mediation | Every byte that reaches the terminal from the file passes through `visible`. No other path from the file to the screen exists. |
 | Open design | The protocol, the hash input and the word list are public. Nothing depends on a secret. |
@@ -96,11 +97,12 @@ These are the principles of Saltzer and Schroeder.
 | Injection into the terminal (CWE-150, CWE-74) | `visible` encodes all output that comes from the file. |
 | Command, SQL or code injection (CWE-78, CWE-89, CWE-94) | gapdiff starts no process, has no database, and evaluates nothing. |
 | Path traversal and unintended file access (CWE-22) | gapdiff opens only the path that the user typed, for reading. |
-| Uncontrolled resource consumption (CWE-400) | gapdiff reads the whole file into memory, which the Limits section states. Only a regular file is accepted. The screen cuts a long line before it draws the line. gapdiff refuses a file larger than 16 GB, and reads no more than the size the file had when gapdiff opened it. A file whose size is 0 when gapdiff opens it, such as one in `/proc`, is read to its end without a limit. A file of very many short lines needs about twice its size in memory, so a file below the limit can still need more memory than the machine has. |
-| Integer overflow (CWE-190) | Line counts and offsets are Go `int`, 64 bits on every supported platform, and bounded by the size of the file in memory. |
+| Uncontrolled resource consumption (CWE-400) | gapdiff keeps the file on disk and needs about 20 MB of memory for most files. Only a regular file is accepted. The screen reads only the start of a long line and the blanks at its end. gapdiff refuses a file larger than 16 GB, and reads no more than the size the file had when gapdiff opened it. A file whose size is 0 when gapdiff opens it, such as one in `/proc`, is read to its end into memory, without a limit. A file that switches between LF and CRLF on every line needs up to 15 times its size in memory, so a file below the limit can still need more memory than the machine has. The Limits section states this. |
+| Integer overflow (CWE-190) | Line counts and offsets are Go `int`, 64 bits on every supported platform, and bounded by the largest file that gapdiff accepts, 16 GB. |
 | Missing or broken authentication, authorisation, and secrets handling (CWE-287, CWE-862, CWE-798) | gapdiff has no users, no privileges and no secrets. |
 | Weak cryptography (CWE-327, CWE-328) | SHA-256. The cut to 36 bits is a stated limit, not a hidden one. |
-| Race condition (CWE-362) | One goroutine owns all state. CI runs the race detector. |
+| Race condition (CWE-362) | One goroutine owns the state of the comparison, and what the others share is atomic. CI runs the race detector. |
+| File that changes between check and use (CWE-367) | gapdiff opens the path once and keeps the file open. Every later read is compared with a check from the first one. |
 | Vulnerable or malicious dependency (CWE-1395) | `go.sum`, `go mod verify`, govulncheck, Dependabot with a 7-day delay, dependency review, and the check that no `net` function is linked. |
 | Deserialisation of untrusted data (CWE-502) | gapdiff parses no format. It splits bytes on LF. |
 
@@ -135,7 +137,7 @@ Gold asks for a security review that considers the security requirements and the
 | 4 | The provenance check of one archive accepts an older release under a newer file name. | The README now tells the user to compare `gapdiff --version`. |
 | 5 | The cosign commands and the first `gh` command match the repository by name, not by its numeric ID. | The README now says which checks rule out a later repository with the same name. |
 | 6 | An option that gapdiff does not know was printed to stderr with its control characters. | Fixed. |
-| 7 | A file of very many short lines needs about 28 times its size in memory, and each key press in the Rest round hashes the file again. | Fixed. gapdiff hashes each step once, draws only the rows on the screen, and keeps a little over 1 byte for each line, so a file of empty lines needs about twice its size in memory. |
+| 7 | A file of very many short lines needs about 28 times its size in memory, and each key press in the Rest round hashes the file again. | Fixed. gapdiff hashes each step once, draws only the rows on the screen, and keeps the file on disk. |
 | 8 | `load` checked the path and then opened it again by name, so a pipe swapped in between could block the read. | Fixed. |
 | 9 | The verification pins `build.yml`, but not the workflow that calls it or the event that started it. | Open. A change to that needs a commit on `main`, the same barrier as a change to `build.yml`. |
 

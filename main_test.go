@@ -6,12 +6,10 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -109,17 +107,25 @@ func TestLicensesPrintsEveryLicenseFileInTheArchive(t *testing.T) {
 	}
 }
 
+// linesOf is every line of doc, each with an LF.
+func linesOf(doc *text.Document) string {
+	var b strings.Builder
+	doc.Reader().WriteLines(&b, doc.Facts.Lines)
+	return b.String()
+}
+
 func TestLoadReadsTheLinesAndFormatOfTheFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.txt")
 	if err := os.WriteFile(path, []byte("\xEF\xBB\xBFa\r\nb\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := load(path)
+	f, doc, err := load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%q", slices.Collect(doc.Lines.Range(0, doc.Lines.Len()))); got != `["a" "b"]` {
-		t.Errorf("lines = %s, want [\"a\" \"b\"]", got)
+	defer func() { _ = f.Close() }()
+	if got := linesOf(doc); got != "a\nb\n" {
+		t.Errorf("lines = %q, want a and b", got)
 	}
 	want := text.Facts{LineEnding: text.Mixed, FinalNewline: true, BOM: true, Bytes: 8, Lines: 2}
 	if doc.Facts != want {
@@ -138,13 +144,17 @@ func TestLoadRefusesAFileOverTheSizeLimit(t *testing.T) {
 	if err := os.Truncate(path, 16_000_000_001); err != nil {
 		t.Skipf("no sparse files here: %v", err)
 	}
-	_, err := load(path)
+	_, _, err := load(path)
 	if err == nil || !strings.Contains(err.Error(), `huge.log" is too large, gapdiff reads at most 16 GB`) {
 		t.Errorf("load of 16 GB and 1 byte: error %v, want it to name the limit", err)
 	}
 }
 
 func TestReadTakesTheFileAtItsSizeWhenOpened(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "service.conf")
+	if err := os.WriteFile(path, []byte("a\nb\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, tt := range []struct {
 		name string
 		size int64
@@ -155,9 +165,16 @@ func TestReadTakesTheFileAtItsSizeWhenOpened(t *testing.T) {
 		{"file that shrank", 9, "a\nb\n"},
 		{"file with no size, as in /proc", 0, "a\nb\n"},
 	} {
-		got, err := read(strings.NewReader("a\nb\n"), tt.size)
-		if err != nil || string(got) != tt.want {
-			t.Errorf("%s: read = %q, %v, want %q", tt.name, got, err, tt.want)
+		f, err := os.Open(path) //nolint:gosec // G304: the test made the path.
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := read(f, tt.size)
+		if err != nil || linesOf(doc) != tt.want || doc.Facts.Bytes != len(tt.want) {
+			t.Errorf("%s: read = %q, %v, want %q", tt.name, linesOf(doc), err, tt.want)
+		}
+		if err := f.Close(); err != nil {
+			t.Error(err)
 		}
 	}
 }

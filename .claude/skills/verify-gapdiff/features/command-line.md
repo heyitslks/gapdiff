@@ -12,6 +12,7 @@
 - `cli-missing-file` exits 2 with `gapdiff: "<path>": no such file`.
 - `cli-directory` exits 2 with `gapdiff: "<path>" is a directory, give a file`.
 - `cli-exit-status` exits 0 for identical files, 1 for files that differ in lines or format, and 2 without a result. The drives in [whole-file verdict](./whole-file-verdict.md), [locate differences](./locate-differences.md) and [undo, help and quit](./undo-help-quit.md) show each code.
+- `cli-file-changed` exits 2 with `gapdiff: "<path>": the file changed while gapdiff ran` and an empty stdout if the file changes after the screen started.
 - `cli-no-terminal` exits 2 with an error that mentions `TTY` when no terminal is available.
 
 ## How to get to it (user POV)

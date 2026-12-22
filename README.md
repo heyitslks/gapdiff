@@ -86,7 +86,7 @@ The exit status tells a script the result. It follows `diff` and `cmp`:
 | --- | --- |
 | 0 | The two files are identical. |
 | 1 | The two files differ, in their lines or only in their format. |
-| 2 | There is no result. gapdiff could not read the file or start the screen, the arguments were wrong, or you quit before the result. |
+| 2 | There is no result. gapdiff could not read the file or start the screen, the file changed while gapdiff ran, the arguments were wrong, or you quit before the result. |
 
 `--help`, `--version` and `--licenses` exit 0.
 
@@ -111,7 +111,7 @@ Download the archive for your platform from the [releases page](https://github.c
 | Windows, x86-64 | `gapdiff_<version>_windows_amd64.zip` |
 | Windows, ARM64 | `gapdiff_<version>_windows_arm64.zip` |
 
-Use the same gapdiff version on both machines.
+Use the same gapdiff version on both machines. Two versions can show different colours and words for the same file. `gapdiff --version` prints the version.
 
 If you have Go 1.27 or later, you can build and install a release from source. Go checks the source against its public checksum database.
 
@@ -285,8 +285,8 @@ To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To rep
 ## Limits
 
 - Each fingerprint is 36 bits of a SHA-256 digest. Two different inputs show the same colour and words with a probability of about 1 in 69 billion. That catches accidental changes. It does not stop an attacker who can edit the file and try many versions until one matches.
-- gapdiff reads the whole file into memory. It needs the size of the file and a little over 1 byte for each line. It refuses a file larger than 16 GB.
-- gapdiff reads the file once, when it starts, at the size the file has then. It does not see later changes.
+- gapdiff keeps the file on disk and needs about 20 MB of memory, also for a file of 1 GB. A file with very many lines needs a little more, 32 bytes for every 1,024 lines. A file that switches between LF and CRLF on every line needs up to 15 times its size. gapdiff refuses a file larger than 16 GB.
+- gapdiff compares the file at the size it has when gapdiff starts, and reads it again from disk at later steps. If a part that it reads again has changed, gapdiff says so, gives no result and exits 2. Start again on both machines then. Lines added at the end while gapdiff runs are not compared and are no error.
 - gapdiff compares one file per run.
 - gapdiff splits lines on LF. A file that uses only CR as the line ending is one long line.
 - Changes less than 3 lines apart can show as one range.

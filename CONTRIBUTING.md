@@ -88,13 +88,13 @@ If fuzzing finds a failing input, `go test` writes the input to the `testdata/fu
 
 ### Changes to the comparison protocol
 
-`internal/session/session.go`, `internal/fingerprint/fingerprint.go`, and `internal/text/text.go` decide whether gapdiff gives a true answer. An exhaustive check runs these three files over every pair of small files and every sequence of keys. If you change one of these files, run the check:
+`internal/session/session.go`, `internal/fingerprint/fingerprint.go`, `internal/text/text.go`, and `internal/text/reader.go` decide whether gapdiff gives a true answer. An exhaustive check runs these four files over every pair of small files and every sequence of keys. If you change one of these files, run the check:
 
 ```sh
 .claude/skills/prove-session/prove
 ```
 
-The check takes about 35 seconds. [The prove-session guide](.claude/skills/prove-session/SKILL.md) explains what the check covers and how to record that the check still describes your change. CI fails until you do.
+The check takes about 50 seconds. [The prove-session guide](.claude/skills/prove-session/SKILL.md) explains what the check covers and how to record that the check still describes your change. CI fails until you do.
 
 ### Pull request titles
 

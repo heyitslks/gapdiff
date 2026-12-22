@@ -4,107 +4,120 @@
 package fingerprint_test
 
 import (
+	"bytes"
 	"math/rand/v2"
-	"slices"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
+	"github.com/heyitslks/gapdiff/internal/text"
 )
 
-// randomLineLength picks a line length from a mix that puts lines and their
-// length fields on both sides of the 32 KiB hashing buffer and its
-// multiples, with short and empty lines in between.
-func randomLineLength(rng *rand.Rand) int {
-	switch rng.IntN(10) {
-	case 0:
-		return 0
-	case 1, 2:
-		return (1+rng.IntN(2))*(32<<10) + rng.IntN(81) - 40
-	case 3:
-		return rng.IntN(100 << 10)
-	default:
-		return rng.IntN(200)
+// randomFile is a file of up to about 2 MiB, with short lines, lines longer
+// than a chunk of the file, or both, and any line endings.
+func randomFile(rng *rand.Rand) []byte {
+	longest := []int{4, 60, 5_000, 400_000}[rng.IntN(4)]
+	ends := [][]string{{"\n"}, {"\r\n"}, {"\n", "\r\n", "\r\r\n"}}[rng.IntN(3)]
+	var b bytes.Buffer
+	if rng.IntN(4) == 0 {
+		b.WriteString("\xEF\xBB\xBF")
 	}
+	for size := rng.IntN([]int{100, 30_000, 2 << 20}[rng.IntN(3)]); b.Len() < size; {
+		b.Write(bytes.Repeat([]byte{byte('a' + rng.IntN(26))}, rng.IntN(longest))) //nolint:gosec // G115: a letter fits in a byte.
+		b.WriteString(ends[rng.IntN(len(ends))])
+	}
+	if rng.IntN(3) == 0 {
+		b.WriteString("no line break")
+	}
+	return b.Bytes()
 }
 
-func randomLines(rng *rand.Rand, n int, length func(*rand.Rand) int) [][]byte {
-	ls := make([][]byte, n)
-	for i := range ls {
-		ls[i] = fill(length(rng), byte(i))
-	}
-	return ls
-}
-
-// Property, guarding 3402845 (#21), which sends a fingerprint to SHA-256
-// through a 32 KiB buffer: for any lines, Bytes, Rest, Prefix and Window
-// show what the plain encoding shows, one SHA-256 write per length and per
-// line, so two versions of gapdiff still agree on every fingerprint.
-func TestPropertyBufferedFingerprintsEqualThePlainEncoding(t *testing.T) {
-	rng := rand.New(rand.NewPCG(21, 3402845)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
-	yes, no := true, false
-	for c := range 150 {
-		ls := randomLines(rng, rng.IntN(12), randomLineLength)
-		cut := rng.IntN(2) == 0
-		cutFlag := &no
-		if cut {
-			cutFlag = &yes
-		}
-		raw := fill(randomLineLength(rng), byte(c))
-		for _, f := range []struct {
-			name      string
-			got, want string
-		}{
-			{"Bytes", fingerprint.Bytes(raw).String(), plain(t, "bytes", nil, raw)},
-			{"Rest", fingerprint.Rest(slices.Values(ls)).String(), plain(t, "rest", nil, ls...)},
-			{"Prefix", fingerprint.Prefix(slices.Values(ls), cut).String(), plain(t, "prefix", cutFlag, ls...)},
-			{"Window", fingerprint.Window(slices.Values(ls), cut).String(), plain(t, "window", cutFlag, ls...)},
-		} {
-			if f.got != f.want {
-				t.Fatalf("case %d: %s of %d lines (cut %v) = %q, want %q", c, f.name, len(ls), cut, f.got, f.want)
+// For any file, any anchor, any number of cores and any order of the calls,
+// every fingerprint is the plain encoding of what it covers. So two people get
+// the same one from the same text, whatever machine each of them has.
+func TestPropertyEveryFingerprintIsThePlainEncoding(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
+	rng := rand.New(rand.NewPCG(35, 1024)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
+	prefixes := 0
+	for c := range 120 {
+		runtime.GOMAXPROCS([]int{1, 2, 3, 16}[rng.IntN(4)])
+		f := plainFileOf(randomFile(rng))
+		doc := text.Load(f.raw)
+		n := len(f.lines)
+		check := func(what, got, want string) {
+			t.Helper()
+			if got != want {
+				t.Fatalf("case %d, %d bytes, %d lines: %s = %q, want %q", c, len(f.raw), n, what, got, want)
 			}
 		}
-	}
-}
-
-// Property, guarding bf88283 (#23), which hashes a search prefix on from
-// the SHA-256 state at the nearest earlier mark: for any lines and any
-// sequence of calls on one Prefixes, Of(k, cut) is Prefix(lines[:k], cut),
-// whatever k and cut the calls before it asked for.
-func TestPropertyPrefixesOfEqualsPrefixInAnyCallOrder(t *testing.T) {
-	rng := rand.New(rand.NewPCG(23, 0xbf88283)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
-	short := func(rng *rand.Rand) int { return rng.IntN(40) }
-	// Lines up to 24 KiB, so that a few hundred of them pass the mark that
-	// Of keeps after every MiB of input.
-	long := func(rng *rand.Rand) int { return rng.IntN(24 << 10) }
-	checked := 0
-	for _, set := range []struct {
-		name   string
-		cases  int
-		lines  int
-		length func(*rand.Rand) int
-		// calls is how many prefixes to ask for, or 0 for a random number.
-		calls int
-	}{
-		{"short lines", 300, 60, short, 0},
-		{"lines around the buffer size", 40, 12, randomLineLength, 0},
-		{"MiBs of lines", 6, 400, long, 12},
-	} {
-		for c := range set.cases {
-			ls := randomLines(rng, rng.IntN(set.lines+1), set.length)
-			p := fingerprint.NewPrefixes(rangeOf(ls))
-			calls := set.calls
-			if calls == 0 {
-				calls = 1 + rng.IntN(3*len(ls)+3)
-			}
-			for call := range calls {
-				k, cut := rng.IntN(len(ls)+1), rng.IntN(4) == 0
-				if got, want := p.Of(k, cut), fingerprint.Prefix(slices.Values(ls[:k]), cut); got != want {
-					t.Fatalf("%s, case %d, call %d on %d lines: Of(%d, %v) = %v, want %v",
-						set.name, c, call, len(ls), k, cut, got, want)
+		check("Bytes", fingerprint.Bytes(doc).String(), f.bytes(t))
+		for range 3 {
+			anchor := rng.IntN(n + 1)
+			l := fingerprint.NewLeaves(doc, anchor)
+			for range 1 + rng.IntN(8) {
+				if rng.IntN(4) == 0 {
+					check("Rest", l.Rest().String(), f.rest(t, anchor))
+					continue
 				}
-				checked++
+				k, cut := rng.IntN(n-anchor+1), rng.IntN(4) == 0
+				check("Prefix", l.Prefix(k, cut).String(), f.prefix(t, anchor, k, cut))
+				prefixes++
+			}
+			line := max(anchor, rng.IntN(n+1))
+			check("Window", fingerprint.Window(doc, line).String(), f.window(t, line))
+		}
+		if doc.Err() != nil {
+			t.Fatal(doc.Err())
+		}
+	}
+	t.Logf("%d prefixes agree", prefixes)
+}
+
+// Find looks at many places at once. The one it gives must still be the first
+// place from the start line on that shows the words, the end of the file
+// included, and nothing if there is none.
+func TestPropertyFindGivesTheFirstPlaceThatShowsTheWords(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
+	rng := rand.New(rand.NewPCG(36, 3)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
+	missing := 0
+	for c := range 60 {
+		runtime.GOMAXPROCS([]int{1, 4, 16}[rng.IntN(3)])
+		// Few different lines, so that most windows are at several places. Long
+		// ones make the file large enough for several tasks.
+		pad := strings.Repeat("x", []int{0, 3_000}[rng.IntN(2)])
+		var raw bytes.Buffer
+		for range rng.IntN(2_000) {
+			raw.WriteString([]string{"a", "b", "c", "d", ""}[rng.IntN(5)] + pad + "\n")
+		}
+		f := plainFileOf(raw.Bytes())
+		doc := text.Load(f.raw)
+		n := len(f.lines)
+		places := map[string][]int{}
+		for line := range n + 1 {
+			_, words, _ := strings.Cut(fingerprint.Window(doc, line).String(), " ")
+			places[words] = append(places[words], line)
+		}
+		for range 30 {
+			from, at := rng.IntN(n+1), rng.IntN(n+1)
+			words := fingerprint.Window(doc, at).Words
+			want, there := 0, false
+			for _, line := range places[strings.Join(words[:], " ")] {
+				if line >= from {
+					want, there = line, true
+					break
+				}
+			}
+			if !there {
+				missing++
+			}
+			got, found := fingerprint.Find(doc, from, words)
+			if found != there || found && got != want {
+				t.Fatalf("case %d, %d lines: the words at line %d, from line %d on = %d, %v, want %d, %v", c, n, at, from, got, found, want, there)
 			}
 		}
 	}
-	t.Logf("%d calls agree", checked)
+	if missing == 0 {
+		t.Error("every search found its words, so none showed what Find does without a match")
+	}
 }

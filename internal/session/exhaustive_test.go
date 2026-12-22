@@ -33,13 +33,15 @@ type exViolation struct {
 }
 
 type exPair struct {
-	rawA, rawB []byte
-	a, b       *session.Session
-	docA, docB text.Document
-	seen       map[exSeenKey]string
-	trail      []string
-	runs       int
-	maxStep    int
+	fileA, fileB exFile
+	a, b         *session.Session
+	seen         map[exSeenKey]string
+	trail        []string
+	runs         int
+	maxStep      int
+	// cursors is how many cursor positions of a realign round to explore, or
+	// 0 for all of them.
+	cursors int
 }
 
 type exSeenKey struct {
@@ -61,55 +63,39 @@ func (p *exPair) notef(format string, args ...any) {
 	p.trail = append(p.trail, fmt.Sprintf(format, args...))
 }
 
-// content is what a prompt's fingerprint must stand for, taken from the
-// document and the range the prompt reports.
-func exContent(doc text.Document, pr session.Prompt) string {
+// content is what a prompt's fingerprint must stand for, taken from the file
+// and the range the prompt reports.
+func exContent(f exFile, pr session.Prompt) string {
 	if pr.Kind == session.Bytes {
-		return "bytes:" + string(doc.Raw)
+		return "bytes:" + string(f.raw)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "cut=%v", pr.Cut)
-	for l := range doc.Lines.Range(pr.From, pr.To) {
+	for _, l := range f.lines[pr.From:pr.To] {
 		fmt.Fprintf(&b, "|%d:%s", len(l), l)
 	}
 	return b.String()
 }
 
-func (p *exPair) see(doc text.Document, pr session.Prompt) {
+func (p *exPair) see(f exFile, pr session.Prompt) {
 	if pr.Kind == session.Done {
 		return
 	}
-	if pr.From < 0 || pr.From > pr.To || pr.To > doc.Lines.Len() {
-		exFailf("P7", "prompt covers lines %d to %d of a %d-line file", pr.From, pr.To, doc.Lines.Len())
+	if pr.From < 0 || pr.From > pr.To || pr.To > len(f.lines) {
+		exFailf("P7", "prompt covers lines %d to %d of a %d-line file", pr.From, pr.To, len(f.lines))
 	}
-	k, c := exSeenKey{pr.Kind, pr.Fingerprint}, exContent(doc, pr)
+	k, c := exSeenKey{pr.Kind, pr.Fingerprint}, exContent(f, pr)
 	if old, ok := p.seen[k]; ok && old != c {
 		exFailf("P0", "two different contents show %s: %q and %q", pr.Fingerprint, old, c)
 	}
 	p.seen[k] = c
 }
 
-func exLine(doc text.Document, i int) (string, bool) {
-	if i >= doc.Lines.Len() {
+func exLine(f exFile, i int) (string, bool) {
+	if i >= len(f.lines) {
 		return "", false
 	}
-	return string(doc.Lines.At(i)), true
-}
-
-func exLines(doc text.Document, from, to int) [][]byte {
-	return slices.Collect(doc.Lines.Range(from, to))
-}
-
-func exEqualLines(a, b [][]byte) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if !bytes.Equal(a[i], b[i]) {
-			return false
-		}
-	}
-	return true
+	return f.lines[i], true
 }
 
 func exMoveTo(s *session.Session, start, cursor int) {
@@ -127,8 +113,8 @@ func (p *exPair) explore(anchorA, anchorB int) {
 		if pa.Step > exStepCap {
 			exFailf("P2", "still running at step %d", pa.Step)
 		}
-		p.see(p.docA, pa)
-		p.see(p.docB, pb)
+		p.see(p.fileA, pa)
+		p.see(p.fileB, pb)
 
 		switch pa.Kind {
 		case session.Done:
@@ -157,11 +143,11 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 	if pb.Start-anchorB != d {
 		exFailf("P3", "search stopped %d lines after the anchor on side A and %d on side B", d, pb.Start-anchorB)
 	}
-	if !exEqualLines(exLines(p.docA, anchorA, pa.Start), exLines(p.docB, anchorB, pb.Start)) {
+	if !slices.Equal(p.fileA.lines[anchorA:pa.Start], p.fileB.lines[anchorB:pb.Start]) {
 		exFailf("P3", "search skipped a difference before A line %d, B line %d", pa.Start+1, pb.Start+1)
 	}
-	la, okA := exLine(p.docA, pa.Start)
-	lb, okB := exLine(p.docB, pb.Start)
+	la, okA := exLine(p.fileA, pa.Start)
+	lb, okB := exLine(p.fileB, pb.Start)
 	if okA == okB && la == lb {
 		exFailf("P3", "search stopped at A line %d, B line %d, which do not differ", pa.Start+1, pb.Start+1)
 	}
@@ -169,10 +155,10 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 	step := pa.Step
 	// A person can only put the cursor where the j key takes it, so the
 	// reachable cursors are found by pressing j until the screen stops moving.
-	windows := func(s *session.Session, doc text.Document) []fingerprint.Fingerprint {
+	windows := func(s *session.Session, f exFile) []fingerprint.Fingerprint {
 		var fps []fingerprint.Fingerprint
 		s.Move(-1 << 30)
-		for at := -1; ; s.Move(1) {
+		for at := -1; p.cursors == 0 || len(fps) < p.cursors; s.Move(1) {
 			pr := s.Prompt()
 			if pr.Step != step || pr.Kind != session.Realign {
 				exFailf("P7", "moving the cursor changed the step to %d", pr.Step)
@@ -181,11 +167,12 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 				return fps
 			}
 			at = pr.From
-			p.see(doc, pr)
+			p.see(f, pr)
 			fps = append(fps, pr.Fingerprint)
 		}
+		return fps
 	}
-	fa, fb := windows(p.a, p.docA), windows(p.b, p.docB)
+	fa, fb := windows(p.a, p.fileA), windows(p.b, p.fileB)
 
 	choices := 0
 	for i, x := range fa {
@@ -217,6 +204,9 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 	if choices == 0 {
 		exFailf("P5", "no cursor pair makes the screens match at step %d", step)
 	}
+	if p.cursors > 0 {
+		return // fb does not show every place that Find looks at.
+	}
 	// Each check reads all of B's lines, so a long file gets it only for the
 	// cursors near the first differing line and near the end.
 	for i, x := range fa {
@@ -247,9 +237,9 @@ func (p *exPair) checkDone(pa, pb session.Prompt) {
 	p.maxStep = max(p.maxStep, pa.Step)
 	want := session.Differs
 	switch {
-	case bytes.Equal(p.rawA, p.rawB):
+	case bytes.Equal(p.fileA.raw, p.fileB.raw):
 		want = session.Identical
-	case exEqualLines(exLines(p.docA, 0, p.docA.Lines.Len()), exLines(p.docB, 0, p.docB.Lines.Len())):
+	case slices.Equal(p.fileA.lines, p.fileB.lines):
 		want = session.FormatOnly
 	}
 	if pa.Outcome != want || pb.Outcome != want {
@@ -267,19 +257,19 @@ func (p *exPair) checkDone(pa, pb session.Prompt) {
 	posA, posB := 0, 0
 	for i := range pa.Hunks {
 		ha, hb := pa.Hunks[i], pb.Hunks[i]
-		if ha.Start < posA || ha.End < ha.Start || ha.End > p.docA.Lines.Len() ||
-			hb.Start < posB || hb.End < hb.Start || hb.End > p.docB.Lines.Len() {
+		if ha.Start < posA || ha.End < ha.Start || ha.End > len(p.fileA.lines) ||
+			hb.Start < posB || hb.End < hb.Start || hb.End > len(p.fileB.lines) {
 			exFailf("P4", "place %d is out of order or out of range: A %v, B %v", i+1, ha, hb)
 		}
 		if ha.Start == ha.End && hb.Start == hb.End {
 			exFailf("P4", "place %d is empty on both sides", i+1)
 		}
-		if !exEqualLines(exLines(p.docA, posA, ha.Start), exLines(p.docB, posB, hb.Start)) {
+		if !slices.Equal(p.fileA.lines[posA:ha.Start], p.fileB.lines[posB:hb.Start]) {
 			exFailf("P4", "lines before place %d differ but are not reported: A %d..%d, B %d..%d", i+1, posA+1, ha.Start, posB+1, hb.Start)
 		}
 		posA, posB = ha.End, hb.End
 	}
-	if !exEqualLines(exLines(p.docA, posA, p.docA.Lines.Len()), exLines(p.docB, posB, p.docB.Lines.Len())) {
+	if !slices.Equal(p.fileA.lines[posA:], p.fileB.lines[posB:]) {
 		exFailf("P4", "lines after the last place differ but are not reported: A from %d, B from %d", posA+1, posB+1)
 	}
 }
@@ -295,31 +285,26 @@ type exFile struct {
 
 func exLF(lines []string) exFile { return exFile{lines, exJoin(lines)} }
 
-func exReadsAs(doc text.Document, want []string) bool {
-	if doc.Lines.Len() != len(want) {
-		return false
+// exLoad is the document of f, which must read as the lines that f holds.
+func exLoad(t *testing.T, f exFile) *text.Document {
+	t.Helper()
+	doc := text.Load(f.raw)
+	var got bytes.Buffer
+	doc.Reader().WriteLines(&got, doc.Facts.Lines)
+	if want := exJoin(f.lines); doc.Facts.Lines != len(f.lines) || !bytes.Equal(got.Bytes(), want) {
+		t.Fatalf("\nP3 VIOLATED: a file is read as different lines than it holds\nfile: %q\nholds: %q\nread as: %q\n", f.raw, want, got.Bytes())
 	}
-	for i, l := range exLines(doc, 0, doc.Lines.Len()) {
-		if string(l) != want[i] {
-			return false
-		}
-	}
-	return true
+	return doc
 }
 
 func exCheckPair(t *testing.T, seen map[exSeenKey]string, tot *exTotals, fileA, fileB exFile) {
 	t.Helper()
-	rawA, rawB := fileA.raw, fileB.raw
-	docA, docB := text.Load(rawA), text.Load(rawB)
-	for _, f := range []struct {
-		file *exFile
-		doc  *text.Document
-	}{{&fileA, &docA}, {&fileB, &docB}} {
-		if !exReadsAs(*f.doc, f.file.lines) {
-			t.Fatalf("\nP3 VIOLATED: a file is read as different lines than it holds\nfile: %q\nholds: %q\nread as: %q\n", f.file.raw, f.file.lines, exLines(*f.doc, 0, f.doc.Lines.Len()))
-		}
-	}
-	p := &exPair{rawA: rawA, rawB: rawB, docA: docA, docB: docB, a: session.New(docA), b: session.New(docB), seen: seen}
+	exPlay(t, tot, &exPair{fileA: fileA, fileB: fileB, seen: seen})
+}
+
+func exPlay(t *testing.T, tot *exTotals, p *exPair) {
+	t.Helper()
+	p.a, p.b = session.New(exLoad(t, p.fileA)), session.New(exLoad(t, p.fileB))
 	defer func() {
 		r := recover()
 		if r == nil {
@@ -332,8 +317,8 @@ func exCheckPair(t *testing.T, seen map[exSeenKey]string, tot *exTotals, fileA, 
 		if v, ok := r.(exViolation); ok {
 			property, detail = v.property, v.detail
 		}
-		t.Fatalf("\n%s VIOLATED: %s\nfile A: %q\nfile B: %q\nwhat the two people did:\n  %s\n",
-			property, detail, rawA, rawB, strings.Join(p.trail, "\n  "))
+		t.Fatalf("\n%s VIOLATED: %s\nfile A: %.2000q\nfile B: %.2000q\nwhat the two people did:\n  %s\n",
+			property, detail, p.fileA.raw, p.fileB.raw, strings.Join(p.trail, "\n  "))
 	}()
 	p.explore(0, 0)
 }
@@ -499,7 +484,7 @@ func exSoloFiles() [][]byte {
 	return raws
 }
 
-func exSolo(t *testing.T, raw []byte, keys string, body func(s *session.Session, doc text.Document)) {
+func exSolo(t *testing.T, raw []byte, keys string, body func(s *session.Session, doc *text.Document)) {
 	t.Helper()
 	defer func() {
 		if r := recover(); r != nil {
@@ -553,13 +538,13 @@ func TestExhaustiveAnyKeys(t *testing.T) {
 					}
 					sequences++
 					keys := prefix + string(seq)
-					exSolo(t, raw, keys, func(s *session.Session, doc text.Document) {
+					exSolo(t, raw, keys, func(s *session.Session, doc *text.Document) {
 						for k := range len(keys) {
 							exPress(s, keys[k])
 						}
 						pr := s.Prompt()
-						if pr.Step < 1 || pr.From < 0 || pr.From > pr.To || pr.To > doc.Lines.Len() {
-							exFailf("P7", "screen at step %d covers lines %d to %d of a %d-line file", pr.Step, pr.From, pr.To, doc.Lines.Len())
+						if pr.Step < 1 || pr.From < 0 || pr.From > pr.To || pr.To > doc.Facts.Lines {
+							exFailf("P7", "screen at step %d covers lines %d to %d of a %d-line file", pr.Step, pr.From, pr.To, doc.Facts.Lines)
 						}
 					})
 				}
@@ -580,7 +565,7 @@ func TestExhaustiveSearchEnds(t *testing.T) {
 			for i := range answers {
 				keys = append(keys, "sd"[bits>>i&1])
 			}
-			exSolo(t, raw, string(keys), func(s *session.Session, _ text.Document) {
+			exSolo(t, raw, string(keys), func(s *session.Session, _ *text.Document) {
 				for _, k := range keys {
 					if k := s.Prompt().Kind; k == session.Realign || k == session.Done {
 						return
@@ -594,4 +579,39 @@ func TestExhaustiveSearchEnds(t *testing.T) {
 		}
 	}
 	t.Logf("scope 6: %d answer sequences on %d files", 1<<answers, len(exSoloFiles()))
+}
+
+// Scope 7: files longer than two leaves of a fingerprint, which has 1024 lines
+// a leaf. A line near the start is changed, inserted or deleted, so the two
+// sides have different text and mostly a different number of lines before the
+// anchor. Behind it the files are equal, or one more line is changed next to
+// the end of a leaf, or the last line is. The people realign at any match of
+// the first 4 cursor positions.
+func TestExhaustiveLongFiles(t *testing.T) {
+	const n, leaf = 2100, 1024
+	tot := &exTotals{}
+	base := exUnique(n)
+	play := func(changed []string) {
+		exPlay(t, tot, &exPair{fileA: exLF(base), fileB: exLF(changed), seen: map[exSeenKey]string{}, cursors: 4})
+	}
+	for _, pos := range []int{0, 5, leaf - 1, leaf} {
+		for _, op := range []byte("cid") {
+			once := exApply(base, exEdit{op, pos}, "x")
+			play(once)
+			anchor := pos + 1
+			if op == 'd' {
+				anchor = pos
+			}
+			seconds := []int{len(once) - 1}
+			for d := -2; d <= 2; d++ {
+				seconds = append(seconds, anchor+leaf+d, anchor+2*leaf+d)
+			}
+			for _, at := range seconds {
+				if at < len(once) {
+					play(exApply(once, exEdit{'c', at}, "y"))
+				}
+			}
+		}
+	}
+	t.Logf("scope 7: one or two edits in %d lines: %d file pairs, %d complete runs, longest run %d steps", n, tot.pairs, tot.runs, tot.maxStep)
 }

@@ -4,10 +4,12 @@
 package tui_test
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 
@@ -27,7 +29,12 @@ type screen struct {
 
 func open(t *testing.T, content string, w, h int) *screen {
 	t.Helper()
-	s := &screen{t: t, m: tui.New("config.txt", text.Load([]byte(content))), w: w, h: h}
+	return show(t, text.Load([]byte(content)), w, h)
+}
+
+func show(t *testing.T, doc *text.Document, w, h int) *screen {
+	t.Helper()
+	s := &screen{t: t, m: tui.New("config.txt", doc), w: w, h: h}
 	s.m, _ = s.m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return s
 }
@@ -128,9 +135,13 @@ func lines(n int) string {
 	return b.String()
 }
 
+func bytesOf(content string) fingerprint.Fingerprint {
+	return fingerprint.Bytes(text.Load([]byte(content)))
+}
+
 func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	content := "hello\n"
-	fp := fingerprint.Bytes([]byte(content))
+	fp := bytesOf(content)
 	s := open(t, content, 80, 24)
 	s.contains("Step 1", "Whole file, exact bytes", spaced(strings.Join(fp.Words[:], " ")), "s same", "d different")
 	s.showsFingerprint(fp)
@@ -154,18 +165,18 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	s.contains("│ 1  hello", "(end of file)")
 }
 
-// "n = 59977" gives orange INCREASE ACCIDENT CHAMPION, as long as a
+// "n = 1396" gives yellow TRANSFER PURCHASE FAVORITE, as long as a
 // fingerprint gets. Spaced, its words leave no room for the name on a narrow
 // terminal, so they print unspaced there and never touch it.
 func TestTheLongestWordsNeverTouchTheName(t *testing.T) {
-	content := "n = 59977\n"
+	content := "n = 1396\n"
 	for w := minWidth; w <= 80; w++ {
 		for _, h := range []int{minHeight, 24} {
-			open(t, content, w, h).showsFingerprint(fingerprint.Bytes([]byte(content)))
+			open(t, content, w, h).showsFingerprint(bytesOf(content))
 		}
 	}
-	open(t, content, minWidth, minHeight).contains("INCREASE ACCIDENT CHAMPION")
-	open(t, content, 80, 24).contains(spaced("INCREASE ACCIDENT CHAMPION"))
+	open(t, content, minWidth, minHeight).contains("TRANSFER PURCHASE FAVORITE")
+	open(t, content, 80, 24).contains(spaced("TRANSFER PURCHASE FAVORITE"))
 }
 
 func TestEveryRoundBeforeARealignShowsTheLinesBehindTheFingerprint(t *testing.T) {
@@ -243,10 +254,9 @@ func TestRealignMovesTheCursor(t *testing.T) {
 	}
 }
 
-// words are the keys that type the three words over the lines from..to.
-func words(content string, from, to int) []string {
-	doc := text.Load([]byte(content))
-	fp := fingerprint.Window(doc.Lines.Range(from, to), false)
+// words are the keys that type the three words of a cursor at index line.
+func words(content string, line int) []string {
+	fp := fingerprint.Window(text.Load([]byte(content)), line)
 	return strings.Split(strings.Join(fp.Words[:], " "), "")
 }
 
@@ -257,7 +267,7 @@ func TestTypingTheOtherScreensWordsMovesTheCursorThere(t *testing.T) {
 		fmt.Fprintf(&b, "key%d\n", i+1)
 	}
 	content := b.String()
-	other := words(content, 149, 152)
+	other := words(content, 149)
 
 	s := open(t, content, 60, 16).press(toRealign...).press("/")
 	s.contains("The other screen's words: _", "Enter find  Esc cancel")
@@ -422,10 +432,32 @@ func TestQAndCtrlCQuit(t *testing.T) {
 	}
 }
 
+// countedReads is a file in memory that counts the bytes read from it.
+type countedReads struct {
+	*bytes.Reader
+	read atomic.Int64
+}
+
+func (c *countedReads) ReadAt(p []byte, at int64) (int, error) {
+	n, err := c.Reader.ReadAt(p, at)
+	c.read.Add(int64(n))
+	return n, err
+}
+
 // Drawing used to build one row for every line of the file and then show a
 // screenful of them. Drawing a large file must cost about what drawing a
-// small one costs, at every kind of step.
+// small one costs, at every kind of step. Both files are longer than a chunk,
+// the least that gapdiff reads at once.
 func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
+	const chunk = 256 << 10
+	counted := func(content string) (*screen, *countedReads) {
+		file := &countedReads{Reader: bytes.NewReader([]byte(content))}
+		doc, err := text.Open(file, int64(len(content)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return show(t, doc, 80, 24), file
+	}
 	drawBytes := func(s *screen) uint64 {
 		const draws = 20
 		var before, after runtime.MemStats
@@ -436,7 +468,8 @@ func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
 		runtime.ReadMemStats(&after)
 		return (after.TotalAlloc - before.TotalAlloc) / draws
 	}
-	small, large := open(t, lines(200), 80, 24), open(t, lines(200_000), 80, 24)
+	small, _ := counted(strings.Repeat("x", chunk) + "\n" + lines(200))
+	large, file := counted(strings.Repeat("x", chunk) + "\n" + lines(200_000))
 	for _, step := range []struct {
 		name string
 		keys []string
@@ -457,6 +490,11 @@ func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
 		a, b := drawBytes(small), drawBytes(large)
 		if b > 2*a+64<<10 {
 			t.Errorf("%s: drawing 200000 lines allocates %d bytes, drawing 200 lines %d", step.name, b, a)
+		}
+		before := file.read.Load()
+		large.raw()
+		if read := file.read.Load() - before; read > 4*chunk {
+			t.Errorf("%s: drawing reads %d bytes of the file, want at most 4 chunks", step.name, read)
 		}
 	}
 }
