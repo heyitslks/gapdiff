@@ -28,9 +28,9 @@ func prefix(content string, k int, cut bool) fingerprint.Fingerprint {
 	return fingerprint.NewLeaves(text.Load([]byte(content)), 0).Prefix(k, cut)
 }
 
-// The wanted values come from a separate encoder in Python, written from
-// docs/ARCHITECTURE.md. Two people can run two versions of gapdiff, so a
-// change to any of them is a breaking change.
+// The wanted values come from a separate encoder in Python, which follows the
+// format in docs/ARCHITECTURE.md. Two people can run two versions of gapdiff,
+// so a change to any of them is a breaking change.
 func TestMatchesVectorsFromAnIndependentEncoder(t *testing.T) {
 	// 648,900 bytes in 3 chunks, and 30,001 lines in 30 leaves.
 	var b strings.Builder

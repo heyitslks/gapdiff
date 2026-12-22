@@ -169,8 +169,8 @@ func (l *Leaves) fill(n int) {
 	tasks := tasksFor(l.doc, n-have)
 	l.doc.Parallel(tasks, func(r *text.Reader, task int) {
 		first, end := share(n-have, tasks, task)
-		from, _ := l.span(have + first)
-		r.Seek(from)
+		start, _ := l.span(have + first)
+		r.Seek(start)
 		h := sha256.New()
 		for i := have + first; i < have+end; i++ {
 			from, to := l.span(i)
