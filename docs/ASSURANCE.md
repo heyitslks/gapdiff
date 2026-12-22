@@ -96,7 +96,7 @@ These are the principles of Saltzer and Schroeder.
 | Injection into the terminal (CWE-150, CWE-74) | `visible` encodes all output that comes from the file. |
 | Command, SQL or code injection (CWE-78, CWE-89, CWE-94) | gapdiff starts no process, has no database, and evaluates nothing. |
 | Path traversal and unintended file access (CWE-22) | gapdiff opens only the path that the user typed, for reading. |
-| Uncontrolled resource consumption (CWE-400) | gapdiff reads the whole file into memory, which the Limits section states. Only a regular file is accepted. The screen cuts a long line before it draws the line. gapdiff sets no size limit, and a file of very many short lines needs about twice its size in memory. |
+| Uncontrolled resource consumption (CWE-400) | gapdiff reads the whole file into memory, which the Limits section states. Only a regular file is accepted. The screen cuts a long line before it draws the line. gapdiff refuses a file larger than 16 GB, and reads no more than the size the file had when gapdiff opened it. A file whose size is 0 when gapdiff opens it, such as one in `/proc`, is read to its end without a limit. A file of very many short lines needs about twice its size in memory, so a file below the limit can still need more memory than the machine has. |
 | Integer overflow (CWE-190) | Line counts and offsets are Go `int`, 64 bits on every supported platform, and bounded by the size of the file in memory. |
 | Missing or broken authentication, authorisation, and secrets handling (CWE-287, CWE-862, CWE-798) | gapdiff has no users, no privileges and no secrets. |
 | Weak cryptography (CWE-327, CWE-328) | SHA-256. The cut to 36 bits is a stated limit, not a hidden one. |
