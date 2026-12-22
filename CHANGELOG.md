@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/heyitslks/gapdiff/compare/v0.2.0...v0.3.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* this version shows other colours and words than 0.2.0 for the same file. Both machines need the same version.
+
+### Features
+
+* open large files 8 times faster, and keep them on disk instead of in memory ([#35](https://github.com/heyitslks/gapdiff/issues/35)) ([9b98e5a](https://github.com/heyitslks/gapdiff/commit/9b98e5a03b414a0f63d6538c5fcce1372d1aa19b0a63680a636aa34e895832bb))
+
 ## [0.2.0](https://github.com/heyitslks/gapdiff/compare/v0.1.7...v0.2.0) (2026-12-22)
 
 
