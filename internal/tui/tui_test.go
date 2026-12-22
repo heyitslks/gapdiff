@@ -128,9 +128,13 @@ func lines(n int) string {
 	return b.String()
 }
 
+func bytesOf(content string) fingerprint.Fingerprint {
+	return fingerprint.Bytes(text.Load([]byte(content)))
+}
+
 func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	content := "hello\n"
-	fp := fingerprint.Bytes([]byte(content))
+	fp := bytesOf(content)
 	s := open(t, content, 80, 24)
 	s.contains("Step 1", "Whole file, exact bytes", spaced(strings.Join(fp.Words[:], " ")), "s same", "d different")
 	s.showsFingerprint(fp)
@@ -154,18 +158,18 @@ func TestFirstScreenShowsTheBytesFingerprint(t *testing.T) {
 	s.contains("│ 1  hello", "(end of file)")
 }
 
-// "n = 59977" gives orange INCREASE ACCIDENT CHAMPION, as long as a
+// "n = 1396" gives yellow TRANSFER PURCHASE FAVORITE, as long as a
 // fingerprint gets. Spaced, its words leave no room for the name on a narrow
 // terminal, so they print unspaced there and never touch it.
 func TestTheLongestWordsNeverTouchTheName(t *testing.T) {
-	content := "n = 59977\n"
+	content := "n = 1396\n"
 	for w := minWidth; w <= 80; w++ {
 		for _, h := range []int{minHeight, 24} {
-			open(t, content, w, h).showsFingerprint(fingerprint.Bytes([]byte(content)))
+			open(t, content, w, h).showsFingerprint(bytesOf(content))
 		}
 	}
-	open(t, content, minWidth, minHeight).contains("INCREASE ACCIDENT CHAMPION")
-	open(t, content, 80, 24).contains(spaced("INCREASE ACCIDENT CHAMPION"))
+	open(t, content, minWidth, minHeight).contains("TRANSFER PURCHASE FAVORITE")
+	open(t, content, 80, 24).contains(spaced("TRANSFER PURCHASE FAVORITE"))
 }
 
 func TestEveryRoundBeforeARealignShowsTheLinesBehindTheFingerprint(t *testing.T) {
@@ -243,10 +247,9 @@ func TestRealignMovesTheCursor(t *testing.T) {
 	}
 }
 
-// words are the keys that type the three words over the lines from..to.
-func words(content string, from, to int) []string {
-	doc := text.Load([]byte(content))
-	fp := fingerprint.Window(doc.Lines.Range(from, to), false)
+// words are the keys that type the three words of a cursor at index line.
+func words(content string, line int) []string {
+	fp := fingerprint.Window(text.Load([]byte(content)), line)
 	return strings.Split(strings.Join(fp.Words[:], " "), "")
 }
 
@@ -257,7 +260,7 @@ func TestTypingTheOtherScreensWordsMovesTheCursorThere(t *testing.T) {
 		fmt.Fprintf(&b, "key%d\n", i+1)
 	}
 	content := b.String()
-	other := words(content, 149, 152)
+	other := words(content, 149)
 
 	s := open(t, content, 60, 16).press(toRealign...).press("/")
 	s.contains("The other screen's words: _", "Enter find  Esc cancel")

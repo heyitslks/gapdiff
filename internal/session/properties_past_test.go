@@ -77,11 +77,10 @@ func randomPastAction(rng *rand.Rand) pastAction {
 }
 
 // Property, guarding 3402845 (#21), which keeps the prompt of a step until
-// the step changes, and bf88283 (#23), which hashes a search step on from
-// the earlier steps of the same anchor: after any sequence of verdicts,
-// moves and undos, the prompt a session shows equals the prompt of a new
-// session given the same sequence, and a search step shows
-// fingerprint.Prefix of the lines it covers.
+// the step changes, and the leaves that a session keeps for all steps from
+// one anchor: after any sequence of verdicts, moves and undos, the prompt a
+// session shows equals the prompt of a new session given the same sequence,
+// and a search step shows the fingerprint of the lines it covers.
 func TestPropertyThePromptIsTheSameAsAfterAFreshReplay(t *testing.T) {
 	rng := rand.New(rand.NewPCG(21, 0xbf88283)) //nolint:gosec // G404: a fixed seed makes the cases repeatable, and nothing here is secret.
 	searches := 0
@@ -104,13 +103,13 @@ func TestPropertyThePromptIsTheSameAsAfterAFreshReplay(t *testing.T) {
 			}
 			if want := fresh.Prompt(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("case %d, %d lines, after %v: shows %+v, a fresh replay shows %+v",
-					c, doc.Lines.Len(), pastActionNames(played[:i+1]), got, want)
+					c, doc.Facts.Lines, pastActionNames(played[:i+1]), got, want)
 			}
 			if got.Kind == session.Search {
 				searches++
-				if want := fingerprint.Prefix(doc.Lines.Range(got.From, got.To), got.Cut); got.Fingerprint != want {
+				if want := fingerprint.NewLeaves(doc, got.From).Prefix(got.To-got.From, got.Cut); got.Fingerprint != want {
 					t.Fatalf("case %d, %d lines, after %v: search of lines %d to %d shows %v, want %v",
-						c, doc.Lines.Len(), pastActionNames(played[:i+1]), got.From, got.To, got.Fingerprint, want)
+						c, doc.Facts.Lines, pastActionNames(played[:i+1]), got.From, got.To, got.Fingerprint, want)
 				}
 			}
 		}

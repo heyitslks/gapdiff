@@ -4,45 +4,63 @@
 package fingerprint_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
-	"iter"
 	"math"
-	"math/rand/v2"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/heyitslks/gapdiff/internal/fingerprint"
+	"github.com/heyitslks/gapdiff/internal/text"
 )
 
-func lines(s ...string) [][]byte {
-	out := make([][]byte, len(s))
-	for i, l := range s {
-		out[i] = []byte(l)
-	}
-	return out
+func rest(content string) fingerprint.Fingerprint {
+	return fingerprint.NewLeaves(text.Load([]byte(content)), 0).Rest()
 }
 
-func rangeOf(ls [][]byte) fingerprint.Lines {
-	return func(from, to int) iter.Seq[[]byte] { return slices.Values(ls[from:to]) }
+func prefix(content string, k int, cut bool) fingerprint.Fingerprint {
+	return fingerprint.NewLeaves(text.Load([]byte(content)), 0).Prefix(k, cut)
 }
 
+// The wanted values come from a separate encoder in Python, written from
+// docs/ARCHITECTURE.md. Two people can run two versions of gapdiff, so a
+// change to any of them is a breaking change.
 func TestMatchesVectorsFromAnIndependentEncoder(t *testing.T) {
-	tests := []struct {
+	// 648,900 bytes in 3 chunks, and 30,001 lines in 30 leaves.
+	var b strings.Builder
+	b.WriteString("\xEF\xBB\xBF")
+	for i := range 30_000 {
+		fmt.Fprintf(&b, "line %d of a file\r\n", i)
+	}
+	b.WriteString("the end")
+	big, small, empty := text.Load([]byte(b.String())), text.Load([]byte("hello\n")), text.Load(nil)
+	from := func(anchor int) *fingerprint.Leaves { return fingerprint.NewLeaves(big, anchor) }
+	for _, tt := range []struct {
 		name string
 		got  fingerprint.Fingerprint
 		want string
 	}{
-		{"bytes", fingerprint.Bytes([]byte("hello\n")), "green mimic usual useful"},
-		{"rest", fingerprint.Rest(slices.Values(lines("a", "b"))), "cyan canyon drastic curious"},
-		{"prefix", fingerprint.Prefix(slices.Values(lines("a", "b")), true), "blue divert enroll moral"},
-		{"window", fingerprint.Window(slices.Values([][]byte(nil)), true), "red doctor syrup thrive"},
-	}
-	for _, tt := range tests {
+		{"bytes of a small file", fingerprint.Bytes(small), "yellow resist giggle thank"},
+		{"bytes of an empty file", fingerprint.Bytes(empty), "orange coin dwarf spare"},
+		{"bytes of a big file", fingerprint.Bytes(big), "green joke control claw"},
+		{"rest of a small file", fingerprint.NewLeaves(small, 0).Rest(), "cyan flock river drop"},
+		{"rest from line 0", from(0).Rest(), "blue rather pupil talk"},
+		{"rest from line 5000", from(5000).Rest(), "pink plastic risk robust"},
+		{"rest from the end", from(30_001).Rest(), "purple boss stick huge"},
+		{"8 lines", from(5000).Prefix(8, false), "orange devote dynamic domain"},
+		{"1 leaf", from(5000).Prefix(1024, false), "orange need rocket toss"},
+		{"3000 lines", from(5000).Prefix(3000, false), "orange wide heart edit"},
+		{"all lines and more", from(5000).Prefix(25_001, true), "red pipe around orient"},
+		{"window", fingerprint.Window(big, 7), "green wage clown obvious"},
+		{"window at the last line", fingerprint.Window(big, 30_000), "cyan atom glimpse reform"},
+		{"window at the end", fingerprint.Window(big, 30_001), "red doctor syrup thrive"},
+	} {
 		if got := tt.got.String(); got != tt.want {
 			t.Errorf("%s = %q, want %q", tt.name, got, tt.want)
 		}
@@ -50,20 +68,23 @@ func TestMatchesVectorsFromAnIndependentEncoder(t *testing.T) {
 }
 
 func TestInputsThatMustDiffer(t *testing.T) {
-	ab := lines("a", "b")
-	tests := []struct {
+	ab := "a\nb\nc\n"
+	window := func(content string) fingerprint.Fingerprint { return fingerprint.Window(text.Load([]byte(content)), 0) }
+	for _, tt := range []struct {
 		name string
 		x, y fingerprint.Fingerprint
 	}{
-		{"rest and prefix", fingerprint.Rest(slices.Values(ab)), fingerprint.Prefix(slices.Values(ab), false)},
-		{"prefix and window", fingerprint.Prefix(slices.Values(ab), false), fingerprint.Window(slices.Values(ab), false)},
-		{"cut flag", fingerprint.Prefix(slices.Values(ab), false), fingerprint.Prefix(slices.Values(ab), true)},
-		{"line boundaries", fingerprint.Rest(slices.Values(lines("ab"))), fingerprint.Rest(slices.Values(lines("a", "b")))},
-		{"trailing empty line", fingerprint.Rest(slices.Values(lines("a"))), fingerprint.Rest(slices.Values(lines("a", "")))},
-		{"trailing space", fingerprint.Rest(slices.Values(lines("a"))), fingerprint.Rest(slices.Values(lines("a ")))},
-		{"bytes", fingerprint.Bytes([]byte("a\n")), fingerprint.Bytes([]byte("a\r\n"))},
-	}
-	for _, tt := range tests {
+		{"rest and prefix", rest(ab), prefix(ab, 3, false)},
+		{"prefix and window", prefix(ab, 3, false), window(ab)},
+		{"cut flag", prefix(ab, 3, false), prefix(ab, 3, true)},
+		{"line boundaries", rest("ab\n"), rest("a\nb\n")},
+		{"line boundaries in a window", window("ab\nc\nd\n"), window("a\nbc\nd\n")},
+		{"trailing empty line", rest("a\n"), rest("a\n\n")},
+		{"trailing empty line at the end of a window", window("a\n"), window("a\n\n")},
+		{"trailing space", rest("a\n"), rest("a \n")},
+		{"second CR", rest("a\r\n"), rest("a\r\r\n")},
+		{"bytes", fingerprint.Bytes(text.Load([]byte("a\n"))), fingerprint.Bytes(text.Load([]byte("a\r\n")))},
+	} {
 		if tt.x == tt.y {
 			t.Errorf("%s: both are %v", tt.name, tt.x)
 		}
@@ -74,7 +95,7 @@ func TestEveryColourAndManyWordsAppear(t *testing.T) {
 	colours := map[fingerprint.Colour]bool{}
 	words := map[string]bool{}
 	for i := range 4000 {
-		fp := fingerprint.Rest(slices.Values(lines(strconv.Itoa(i))))
+		fp := rest(strconv.Itoa(i))
 		colours[fp.Colour] = true
 		for _, w := range fp.Words {
 			words[w] = true
@@ -143,226 +164,190 @@ func luminance(t *testing.T, hex string) float64 {
 	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
 }
 
-// plain encodes a fingerprint the slow, obvious way: every length and every
-// item goes to SHA-256 on its own.
-func plain(t *testing.T, domain string, cut *bool, items ...[]byte) string {
-	t.Helper()
-	each := plainEach(t, domain, cut, items)
-	return each[len(each)-1]
-}
-
-// plainEach is plain of items[:k] for every k from 0 to len(items).
-func plainEach(t *testing.T, domain string, cut *bool, items [][]byte) []string {
+// plain encodes a fingerprint the slow, obvious way, from pieces of the file
+// that are all in memory.
+func plain(t *testing.T, round string, cut *bool, leaves [][]byte) string {
 	t.Helper()
 	list, err := os.ReadFile("bip39_english.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
 	words := strings.Fields(string(list))
-	h := sha256.New()
-	item := func(b []byte) {
-		h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(b))))
-		h.Write(b)
-	}
-	item([]byte("gapdiff " + domain))
+	name := "gapdiff " + round
+	root := append(binary.BigEndian.AppendUint64(nil, uint64(len(name))), name...)
 	if cut != nil {
-		flag := byte(0)
-		if *cut {
-			flag = 1
-		}
-		h.Write([]byte{flag})
+		root = append(root, map[bool]byte{false: 0, true: 1}[*cut])
 	}
-	say := func() string {
-		v := binary.BigEndian.Uint64(h.Sum(nil))
-		return strings.Join([]string{
-			fingerprint.Colour(v >> 61).String(),
-			words[v>>50&0x7FF], words[v>>39&0x7FF], words[v>>28&0x7FF],
-		}, " ")
+	for _, leaf := range leaves {
+		sum := sha256.Sum256(leaf)
+		root = append(root, sum[:]...)
 	}
-	each := []string{say()}
-	for _, b := range items {
-		item(b)
-		each = append(each, say())
-	}
-	return each
+	sum := sha256.Sum256(root)
+	v := binary.BigEndian.Uint64(sum[:])
+	return strings.Join([]string{
+		fingerprint.Colour(v >> 61).String(),
+		words[v>>50&0x7FF], words[v>>39&0x7FF], words[v>>28&0x7FF],
+	}, " ")
 }
 
-func fill(n int, seed byte) []byte {
-	b := make([]byte, n)
-	for i := range b {
-		b[i] = seed + byte(i*7)
-	}
-	return b
+// plainFile is a file and its lines, split the plain way.
+type plainFile struct {
+	raw   []byte
+	lines [][]byte
 }
 
-// The fingerprint must not depend on how its input is gathered before it is
-// hashed. These sizes put a line, or the length in front of it, on every
-// side of 32 KiB and its multiples, and well past them.
-func TestLongInputsMatchThePlainEncoding(t *testing.T) {
-	sizes := []int{0, 1, 7, 8, 9, 100}
-	for _, edge := range []int{32 << 10, 64 << 10} {
-		for d := -40; d <= 40; d++ {
-			sizes = append(sizes, edge+d)
-		}
+func plainFileOf(raw []byte) plainFile {
+	pieces := bytes.Split(bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF")), []byte("\n"))
+	if last := len(pieces) - 1; len(pieces[last]) == 0 {
+		pieces = pieces[:last]
 	}
-	sizes = append(sizes, 200_000, 1<<20+3)
-	yes, no := true, false
-	for i, n := range sizes {
-		// A short line, a line of the size under test, and two more lines, so
-		// that the size under test starts at different places in the input.
-		ls := [][]byte{fill(i%13, 1), fill(n, 2), fill(5, 3), fill(n/2, 4)}
-		for _, c := range []struct {
-			name      string
-			got, want string
-		}{
-			{"Bytes", fingerprint.Bytes(ls[1]).String(), plain(t, "bytes", nil, ls[1])},
-			{"Rest", fingerprint.Rest(slices.Values(ls)).String(), plain(t, "rest", nil, ls...)},
-			{"Prefix", fingerprint.Prefix(slices.Values(ls), false).String(), plain(t, "prefix", &no, ls...)},
-			{"Window cut", fingerprint.Window(slices.Values(ls[:2]), true).String(), plain(t, "window", &yes, ls[:2]...)},
-		} {
-			if c.got != c.want {
-				t.Errorf("%s with a line of %d bytes = %q, want %q", c.name, n, c.got, c.want)
+	for i, p := range pieces {
+		pieces[i] = bytes.TrimSuffix(p, []byte("\r"))
+	}
+	return plainFile{raw, pieces}
+}
+
+func (f plainFile) bytes(t *testing.T) string {
+	t.Helper()
+	return plain(t, "bytes", nil, slices.Collect(slices.Chunk(f.raw, 256<<10)))
+}
+
+// leaves are the lines from one up to another in groups of n, each line
+// followed by an LF.
+func (f plainFile) leaves(from, to, n int) [][]byte {
+	var out [][]byte
+	for group := range slices.Chunk(f.lines[from:to], n) {
+		out = append(out, append(bytes.Join(group, []byte("\n")), '\n'))
+	}
+	return out
+}
+
+func (f plainFile) rest(t *testing.T, anchor int) string {
+	t.Helper()
+	return plain(t, "rest", nil, f.leaves(anchor, len(f.lines), 1024))
+}
+
+func (f plainFile) prefix(t *testing.T, anchor, k int, cut bool) string {
+	t.Helper()
+	return plain(t, "prefix", &cut, f.leaves(anchor, anchor+k, 1024))
+}
+
+func (f plainFile) window(t *testing.T, line int) string {
+	t.Helper()
+	cut := line+3 > len(f.lines)
+	return plain(t, "window", &cut, f.leaves(line, min(line+3, len(f.lines)), 1))
+}
+
+// Files of every size around one and two leaves, from every anchor near the
+// start, a leaf and the end, with every prefix near the end of a leaf.
+func TestLeavesMatchThePlainEncodingAroundTheirEnds(t *testing.T) {
+	var b bytes.Buffer
+	ends := []int{0}
+	for i := range 2100 {
+		fmt.Fprintf(&b, "%d%s", i*i, []string{"\n", "\r\n"}[i%2])
+		ends = append(ends, b.Len())
+	}
+	near := func(max int, at ...int) []int {
+		var out []int
+		for _, a := range at {
+			for d := -2; d <= 2; d++ {
+				if n := a + d; n >= 0 && n <= max {
+					out = append(out, n)
+				}
+			}
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	checked := 0
+	for _, n := range near(2100, 0, 1024, 2048, 2100) {
+		f := plainFileOf(b.Bytes()[:ends[n]])
+		doc := text.Load(f.raw)
+		for _, anchor := range near(n, 0, 7, 1024, n) {
+			fresh, used := fingerprint.NewLeaves(doc, anchor), fingerprint.NewLeaves(doc, anchor)
+			if got, want := used.Rest().String(), f.rest(t, anchor); got != want {
+				t.Fatalf("%d lines: rest from %d = %q, want %q", n, anchor, got, want)
+			}
+			for _, k := range near(n-anchor, 0, 8, 1024, 2048, n-anchor) {
+				for _, cut := range []bool{false, true} {
+					want := f.prefix(t, anchor, k, cut)
+					if got := used.Prefix(k, cut).String(); got != want {
+						t.Fatalf("%d lines: %d lines from %d, cut %v, after the rest = %q, want %q", n, k, anchor, cut, got, want)
+					}
+					if got := fresh.Prefix(k, cut).String(); got != want {
+						t.Fatalf("%d lines: %d lines from %d, cut %v, without the rest = %q, want %q", n, k, anchor, cut, got, want)
+					}
+					checked++
+				}
+			}
+			if got, want := fresh.Rest().String(), f.rest(t, anchor); got != want {
+				t.Fatalf("%d lines: rest from %d after the prefixes = %q, want %q", n, anchor, got, want)
 			}
 		}
 	}
+	t.Logf("%d prefixes agree", checked)
 }
 
-// A search asks for prefixes of the same lines in any order, and each one
-// hashes on from the states that earlier ones kept. Every prefix must still
-// be its plain encoding.
-func TestPrefixesMatchThePlainEncodingInAnyOrder(t *testing.T) {
-	short := make([][]byte, 2000)
-	for i := range short {
-		short[i] = []byte("line " + strconv.Itoa(i))
-	}
-	// Lines of 0 to 16 KiB, about 7 MiB in all.
-	varied := make([][]byte, 900)
-	for i := range varied {
-		varied[i] = fill(i*7919%(16<<10), byte(i))
-	}
-	sets := []struct {
-		name  string
-		lines [][]byte
-	}{
-		{"no lines", nil},
-		{"short lines", short},
-		{"lines longer than the buffer", [][]byte{fill(40<<10, 1), fill(3, 2), fill(100<<10, 3), nil, fill(32<<10-8, 5), fill(33<<10, 6)}},
-		{"lines of a MiB and more", [][]byte{fill(1<<20+3, 1), fill(5, 2), fill(1<<20, 3), fill(1<<20-8, 4), nil, fill(2<<20, 6), fill(7, 7)}},
-		{"several MiB of lines", varied},
-	}
-	yes, no := true, false
-	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a fixed seed makes the order repeatable, and nothing here is secret.
-	for _, set := range sets {
-		n := len(set.lines)
-		want, wantCut := plainEach(t, "prefix", &no, set.lines), plainEach(t, "prefix", &yes, set.lines)
-		up := make([]int, n+1)
-		for k := range up {
-			up[k] = k
-		}
-		down := slices.Clone(up)
-		slices.Reverse(down)
-		shuffled := slices.Clone(up)
-		rng.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
-		for _, order := range []struct {
-			name string
-			ks   []int
-		}{{"ascending", up}, {"descending", down}, {"shuffled", shuffled}} {
-			p := fingerprint.NewPrefixes(rangeOf(set.lines))
-			check := func(k int, cut bool) {
-				t.Helper()
-				w := want[k]
-				if cut {
-					w = wantCut[k]
-				}
-				if got := p.Of(k, cut).String(); got != w {
-					t.Fatalf("%s, k in %s order: Of(%d, %v) = %q, want %q", set.name, order.name, k, cut, got, w)
-				}
-			}
-			for i, k := range order.ks {
-				if i%97 == 0 {
-					check(n, true)
-					check(k, true)
-				}
-				check(k, false)
-			}
-			check(n, true)
-		}
-	}
+func ordinaryFile(lines int) *text.Document {
+	return text.Load([]byte(strings.Repeat("service.123.option = some value of ordinary length\n", lines)))
 }
 
-func TestManyShortLinesMatchThePlainEncoding(t *testing.T) {
-	for _, n := range []int{1, 2, 1000, 4095, 4096, 4097, 100_000} {
-		ls := make([][]byte, n)
-		for i := range ls {
-			ls[i] = []byte(strconv.Itoa(i % 977))
+// A fingerprint that covers the file, and a search for words that no line
+// shows, must not allocate for each line.
+func TestNoFingerprintAllocatesPerLine(t *testing.T) {
+	doc := ordinaryFile(100_000)
+	most := float64(50 + 50*runtime.GOMAXPROCS(0))
+	for name, f := range map[string]func(){
+		"Rest": func() { fingerprint.NewLeaves(doc, 0).Rest() },
+		"Find": func() { fingerprint.Find(doc, 0, [3]string{"zoo", "zoo", "zoo"}) },
+	} {
+		if got := testing.AllocsPerRun(5, f); got > most {
+			t.Errorf("%s of %d lines allocates %v times, want at most %v", name, doc.Facts.Lines, got, most)
 		}
-		if got, want := fingerprint.Rest(slices.Values(ls)).String(), plain(t, "rest", nil, ls...); got != want {
-			t.Errorf("Rest of %d lines = %q, want %q", n, got, want)
-		}
-	}
-}
-
-// A fingerprint of lines used to allocate once per line.
-func TestALineFingerprintDoesNotAllocatePerLine(t *testing.T) {
-	ls := make([][]byte, 10_000)
-	for i := range ls {
-		ls[i] = []byte("a line of ordinary length")
-	}
-	if got := testing.AllocsPerRun(10, func() { fingerprint.Rest(slices.Values(ls)) }); got > 20 {
-		t.Errorf("Rest of %d lines allocates %v times", len(ls), got)
 	}
 }
 
 func BenchmarkRest(b *testing.B) {
-	ls := make([][]byte, 1_000_000)
-	size := 0
-	for i := range ls {
-		ls[i] = []byte("service.123.option = some value of ordinary length")
-		size += len(ls[i])
-	}
-	b.SetBytes(int64(size))
+	doc := ordinaryFile(2_000_000)
+	b.SetBytes(int64(doc.Facts.Bytes))
 	b.ReportAllocs()
 	for b.Loop() {
-		fingerprint.Rest(slices.Values(ls))
+		fingerprint.NewLeaves(doc, 0).Rest()
 	}
 }
 
-// BenchmarkBisect times the halving steps of a search for one changed line
-// near the end of 1 million lines. The doubling steps before them run
-// untimed, and leave the states that the halving steps hash on from.
-func BenchmarkBisect(b *testing.B) {
-	ls := make([][]byte, 1_000_000)
-	for i := range ls {
-		ls[i] = []byte("service.123.option = some value of ordinary length")
-	}
-	// The prefix lengths a search asks for when only line changed differs:
-	// doubling until a prefix holds that line, then halving down to it.
-	changed := len(ls) - 1000
-	var gallop, bisect []int
-	lo, hi := 0, 8
-	for ; hi <= changed; lo, hi = hi, 2*hi {
-		gallop = append(gallop, hi)
-	}
-	gallop = append(gallop, hi)
-	for hi-lo > 1 {
-		mid := (lo + hi) / 2
-		bisect = append(bisect, mid)
-		if mid > changed {
-			hi = mid
-		} else {
-			lo = mid
-		}
-	}
+func BenchmarkFind(b *testing.B) {
+	doc := ordinaryFile(2_000_000)
+	b.SetBytes(int64(doc.Facts.Bytes))
 	b.ReportAllocs()
 	for b.Loop() {
-		b.StopTimer()
-		p := fingerprint.NewPrefixes(rangeOf(ls))
-		for _, k := range gallop {
-			p.Of(min(k, len(ls)), k > len(ls))
+		fingerprint.Find(doc, 0, [3]string{"zoo", "zoo", "zoo"})
+	}
+}
+
+// BenchmarkSearch times the search steps for one changed line near the end of
+// a file, after the Rest round that comes before them.
+func BenchmarkSearch(b *testing.B) {
+	doc := ordinaryFile(1_000_000)
+	n := doc.Facts.Lines
+	changed := n - 1000
+	l := fingerprint.NewLeaves(doc, 0)
+	l.Rest()
+	b.ReportAllocs()
+	for b.Loop() {
+		ask := func(k int) { l.Prefix(min(k, n), k > n) }
+		lo, hi := 0, 8
+		for ask(hi); hi <= changed; ask(hi) {
+			lo, hi = hi, 2*hi
 		}
-		b.StartTimer()
-		for _, k := range bisect {
-			p.Of(min(k, len(ls)), k > len(ls))
+		for hi-lo > 1 {
+			mid := (lo + hi) / 2
+			ask(mid)
+			if mid > changed {
+				hi = mid
+			} else {
+				lo = mid
+			}
 		}
 	}
 }

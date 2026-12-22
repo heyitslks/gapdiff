@@ -244,8 +244,15 @@ func TestRandomEdits(t *testing.T) {
 }
 
 func loadLines(raw string) [][]byte {
-	ls := text.Load([]byte(raw)).Lines
-	return slices.Collect(ls.Range(0, ls.Len()))
+	doc := text.Load([]byte(raw))
+	r := doc.Reader()
+	lines := make([][]byte, doc.Facts.Lines)
+	for i := range lines {
+		var b bytes.Buffer
+		r.WriteLines(&b, 1)
+		lines[i] = bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+	}
+	return lines
 }
 
 func checkResult(t *testing.T, a, b string, r run) {
@@ -403,9 +410,9 @@ func TestAskingForTheSamePromptAgainDoesNoWork(t *testing.T) {
 	check("after undo")
 }
 
-// A search step hashes on from what earlier steps hashed. Whatever came
-// before, after undo too and after a realign moved the anchor, it must show
-// what fingerprint.Prefix gives its lines.
+// A search step uses what earlier steps from the same anchor hashed. Whatever
+// came before, after undo too and after a realign moved the anchor, it must
+// show what a search shows that starts with this step.
 func TestEverySearchStepShowsThePrefixFingerprint(t *testing.T) {
 	// About 6 MiB.
 	base := make([]string, 20_000)
@@ -431,7 +438,7 @@ func TestEverySearchStepShowsThePrefixFingerprint(t *testing.T) {
 				continue
 			}
 			searches++
-			if want := fingerprint.Prefix(side.doc.Lines.Range(p.From, p.To), p.Cut); p.Fingerprint != want {
+			if want := fingerprint.NewLeaves(side.doc, p.From).Prefix(p.To-p.From, p.Cut); p.Fingerprint != want {
 				t.Fatalf("%s, step %d, lines %d to %d: shows %v, want %v", when, p.Step, p.From, p.To, p.Fingerprint, want)
 			}
 		}
@@ -472,44 +479,46 @@ func TestEverySearchStepShowsThePrefixFingerprint(t *testing.T) {
 // A prompt that is remembered must still follow every change of the step.
 func TestThePromptFollowsEveryChangeOfTheStep(t *testing.T) {
 	doc := text.Load([]byte(file(numbered(50))))
-	lines := doc.Lines
 	s := session.New(doc)
-	want := func(what string, got, want fingerprint.Fingerprint) {
+	want := func(what string, want fingerprint.Fingerprint) {
 		t.Helper()
-		if got != want {
+		if got := s.Prompt().Fingerprint; got != want {
 			t.Errorf("%s shows %v, want %v", what, got, want)
 		}
 	}
-	want("step 1", s.Prompt().Fingerprint, fingerprint.Bytes(doc.Raw))
+	bytes, all := fingerprint.Bytes(doc), fingerprint.NewLeaves(doc, 0)
+	want("step 1", bytes)
 	s.Answer(session.Different)
-	want("the rest", s.Prompt().Fingerprint, fingerprint.Rest(lines.Range(0, lines.Len())))
+	want("the rest", all.Rest())
 	s.Answer(session.Different)
-	want("the first 8 lines", s.Prompt().Fingerprint, fingerprint.Prefix(lines.Range(0, 8), false))
+	want("the first 8 lines", all.Prefix(8, false))
 	s.Undo()
-	want("the rest after undo", s.Prompt().Fingerprint, fingerprint.Rest(lines.Range(0, lines.Len())))
+	want("the rest after undo", all.Rest())
 	s.Undo()
-	want("step 1 after undo", s.Prompt().Fingerprint, fingerprint.Bytes(doc.Raw))
+	want("step 1 after undo", bytes)
 	for s.Prompt().Kind != session.Realign {
 		s.Answer(session.Different)
 	}
-	want("the realign window", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(0, 3), false))
+	want("the realign window", fingerprint.Window(doc, 0))
 	s.Move(2)
-	want("the window after a move", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(2, 5), false))
+	want("the window after a move", fingerprint.Window(doc, 2))
 	s.Move(100)
-	want("the window at the end", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(0, 0), true))
+	want("the window at the end", fingerprint.Window(doc, 50))
 	s.Answer(session.Different)
-	want("the window after a key realign ignores", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(0, 0), true))
+	want("the window after a key realign ignores", fingerprint.Window(doc, 50))
+	s.Move(-100)
+	s.Move(1)
+	s.Answer(session.Same)
+	want("the rest from a cursor", fingerprint.NewLeaves(doc, 1).Rest())
 }
 
 func TestFindGoesToTheFirstPlaceThatShowsTheWords(t *testing.T) {
 	// The three lines at line 9 are also at line 4 and line 14.
 	doc := text.Load([]byte(strings.Repeat("x\ny\nz\na\nb\n", 4)))
-	n := doc.Lines.Len()
+	n := doc.Facts.Lines
 	s := session.New(doc)
-	shown := func(from, to int, cut bool) [3]string {
-		return fingerprint.Window(doc.Lines.Range(from, to), cut).Words
-	}
-	if s.Find(shown(3, 6, false)) || s.Prompt().Kind != session.Bytes {
+	shown := func(line int) [3]string { return fingerprint.Window(doc, line).Words }
+	if s.Find(shown(3)) || s.Prompt().Kind != session.Bytes {
 		t.Error("Find before a realign round found something")
 	}
 	for s.Prompt().Kind != session.Realign {
@@ -521,10 +530,10 @@ func TestFindGoesToTheFirstPlaceThatShowsTheWords(t *testing.T) {
 		words [3]string
 		at    int
 	}{
-		{"the first of four", shown(8, 11, false), 3},
-		{"the first differing line, behind the cursor", shown(0, 3, false), 0},
-		{"the last line", shown(n-1, n, true), n - 1},
-		{"the end of the file", shown(n, n, true), n},
+		{"the first of four", shown(8), 3},
+		{"the first differing line, behind the cursor", shown(0), 0},
+		{"the last line", shown(n - 1), n - 1},
+		{"the end of the file", shown(n), n},
 	} {
 		if !s.Find(tt.words) || s.Prompt().From != tt.at {
 			t.Errorf("%s: cursor at index %d, want %d", tt.name, s.Prompt().From, tt.at)

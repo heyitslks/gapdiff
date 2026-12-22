@@ -10,10 +10,12 @@ import (
 	_ "embed"
 	"encoding/binary"
 	"hash"
-	"iter"
+	"runtime"
 	"slices"
-	"sort"
 	"strings"
+	"sync/atomic"
+
+	"github.com/heyitslks/gapdiff/internal/text"
 )
 
 // Colour is one of the 8 fingerprint colours.
@@ -73,173 +75,208 @@ var words = strings.Fields(wordlist)
 // IsWord says whether a fingerprint can show w.
 func IsWord(w string) bool { return slices.Contains(words, w) }
 
-// Bytes fingerprints a whole file byte for byte.
-func Bytes(raw []byte) Fingerprint {
-	h := start("bytes")
-	item(h, raw)
-	return finish(h)
-}
+// A fingerprint is one SHA-256 over the name of the kind of round, in some
+// rounds a flag, and the digests of its leaves. A leaf is a piece of what the
+// fingerprint covers, so that every core can hash another leaf. Two people
+// compare the result, so a change to a name or to the size of a leaf makes two
+// versions of gapdiff disagree.
+type digest = [sha256.Size]byte
 
-// Rest fingerprints all lines from an anchor to the end of the file.
-func Rest(lines iter.Seq[[]byte]) Fingerprint {
-	h := start("rest")
-	items(h, lines)
-	return finish(h)
-}
+// leafLines is how many lines a leaf of Rest and Prefix covers, counted from
+// the anchor. The lines before the anchor can differ between the two sides,
+// so a leaf that counted from the start of the file would never match.
+const leafLines = 1024
 
-// Prefix fingerprints up to k lines after an anchor. cut says that the file
-// ended before k lines.
-func Prefix(lines iter.Seq[[]byte], cut bool) Fingerprint {
-	h := start("prefix")
-	flag(h, cut)
-	items(h, lines)
-	return finish(h)
-}
+// WindowLines is how many lines a realign window covers.
+const WindowLines = 3
 
-// Lines yields the half-open range of lines between two line indexes.
-type Lines func(from, to int) iter.Seq[[]byte]
-
-// Prefixes fingerprints prefixes of the lines after one anchor, as Prefix
-// does. A search asks for many prefixes of the same lines, so Prefixes keeps
-// the SHA-256 state at marks along them, and a prefix hashes only the lines
-// after the nearest mark.
-type Prefixes struct {
-	lines Lines
-	// buf is the buffer that Of gathers input in, empty between calls.
-	buf []byte
-	// marks are sorted by line count, with no count twice. marks[0] is at 0
-	// lines.
-	marks []mark
-	// cut is the cut prefix of cutAt lines, or cutAt is -1. The cut flag is
-	// hashed before the lines, so a cut prefix shares no state with marks.
-	cutAt int
-	cut   Fingerprint
-}
-
-// mark is the state after the domain, the cut flag false and that many
-// lines.
-type mark struct {
-	lines int
-	sum   hash.Hash
-}
-
-// markEvery is how many bytes of input go into the hash before Of keeps a
-// mark that nobody asked for.
-const markEvery = 1 << 20
-
-// NewPrefixes prepares to fingerprint prefixes of lines.
-func NewPrefixes(lines Lines) *Prefixes {
-	h := start("prefix")
-	flag(h, false)
-	h.flush()
-	return &Prefixes{lines: lines, buf: h.buf, marks: []mark{{0, h.sum}}, cutAt: -1}
-}
-
-// Of is Prefix(lines(0, k), cut) for the lines given to NewPrefixes. It hashes
-// from the last mark at or before k, and keeps a mark at k and after every
-// markEvery bytes on the way.
-func (p *Prefixes) Of(k int, cut bool) Fingerprint {
-	if cut {
-		if p.cutAt != k {
-			p.cutAt, p.cut = k, Prefix(p.lines(0, k), true)
-		}
-		return p.cut
+// Bytes fingerprints a whole file byte for byte. Its leaves are the chunks
+// that the file was read in.
+func Bytes(doc *text.Document) Fingerprint {
+	h := sha256.New()
+	h.Write(name(nil, "bytes"))
+	for sum := range doc.Sums() {
+		h.Write(sum[:])
 	}
-	i := sort.Search(len(p.marks), func(i int) bool { return p.marks[i].lines > k }) - 1
-	at := p.marks[i]
-	h := &hasher{sum: clone(at.sum), buf: p.buf}
-	var added []mark
-	since, done := 0, at.lines
-	for l := range p.lines(at.lines, k) {
-		item(h, l)
-		done++
-		since += 8 + len(l)
-		if since >= markEvery && done < k {
-			h.flush()
-			added = append(added, mark{done, clone(h.sum)})
-			since = 0
-		}
+	return show(digest(h.Sum(nil)))
+}
+
+// Leaves fingerprints the lines after one anchor. The Rest round and every
+// search step from an anchor share their leaves, so Leaves keeps the digests.
+type Leaves struct {
+	doc    *text.Document
+	anchor int
+	// sums are the digests of the first leaves, as many as were needed yet.
+	sums []digest
+}
+
+// NewLeaves prepares to fingerprint the lines of doc from anchor on.
+func NewLeaves(doc *text.Document, anchor int) *Leaves {
+	return &Leaves{doc: doc, anchor: anchor}
+}
+
+// Rest fingerprints all lines from the anchor to the end of the file.
+func (l *Leaves) Rest() Fingerprint {
+	h := sha256.New()
+	h.Write(name(nil, "rest"))
+	l.write(h, l.doc.Facts.Lines-l.anchor)
+	return show(digest(h.Sum(nil)))
+}
+
+// Prefix fingerprints the first k lines from the anchor on. cut says that the
+// round asks about more lines than the file has.
+func (l *Leaves) Prefix(k int, cut bool) Fingerprint {
+	h := sha256.New()
+	h.Write(flag(name(nil, "prefix"), cut))
+	l.write(h, k)
+	return show(digest(h.Sum(nil)))
+}
+
+// write writes the digests of the leaves of the first k lines to h. The last
+// leaf is shorter if k is no multiple of leafLines, and is not kept unless the
+// file ends there.
+func (l *Leaves) write(h hash.Hash, k int) {
+	n := k / leafLines
+	if from, to := l.span(n); to == l.anchor+k && from < to {
+		n++
 	}
-	f := finish(h)
-	if k > at.lines {
-		// No mark lies after at and at or before k.
-		p.marks = slices.Insert(p.marks, i+1, append(added, mark{k, h.sum})...)
+	l.fill(n)
+	for i := range l.sums[:n] {
+		h.Write(l.sums[i][:])
 	}
-	return f
-}
-
-// Window fingerprints the realign window at a cursor. cut says that the file
-// ended inside the window. A search for a window fingerprints one per line of
-// the file, so its buffer is small.
-func Window(lines iter.Seq[[]byte], cut bool) Fingerprint {
-	h := startSized("window", 512)
-	flag(h, cut)
-	items(h, lines)
-	return finish(h)
-}
-
-// hasher gathers what a fingerprint covers in a buffer and hashes it a
-// buffer at a time. A fingerprint of lines is two short writes per line, and
-// SHA-256 is slow when it gets them one by one.
-type hasher struct {
-	sum hash.Hash
-	buf []byte
-}
-
-func start(domain string) *hasher { return startSized(domain, 32<<10) }
-
-func startSized(domain string, size int) *hasher {
-	h := &hasher{sum: sha256.New(), buf: make([]byte, 0, size)}
-	item(h, []byte("gapdiff "+domain))
-	return h
-}
-
-// clone copies a SHA-256 state, which crypto/sha256 can always do.
-func clone(sum hash.Hash) hash.Hash {
-	if c, ok := sum.(hash.Cloner); ok {
-		if d, err := c.Clone(); err == nil {
-			return d
-		}
-	}
-	panic("fingerprint: cannot copy a SHA-256 state")
-}
-
-func (h *hasher) flush() {
-	h.sum.Write(h.buf)
-	h.buf = h.buf[:0]
-}
-
-// flag follows the domain, so the buffer has room for it.
-func flag(h *hasher, b bool) {
-	if b {
-		h.buf = append(h.buf, 1)
-	} else {
-		h.buf = append(h.buf, 0)
+	if from, _ := l.span(n); from < l.anchor+k {
+		r := l.doc.Reader()
+		r.Seek(from)
+		var part digest
+		leaf(&part, sha256.New(), r, l.anchor+k-from)
+		h.Write(part[:])
 	}
 }
 
-func items(h *hasher, lines iter.Seq[[]byte]) {
-	for l := range lines {
-		item(h, l)
-	}
+// span is the half-open range of lines that leaf i covers.
+func (l *Leaves) span(i int) (from, to int) {
+	from = l.anchor + i*leafLines
+	return from, min(from+leafLines, l.doc.Facts.Lines)
 }
 
-func item(h *hasher, b []byte) {
-	if len(b)+8 > cap(h.buf)-len(h.buf) {
-		h.flush()
-	}
-	h.buf = binary.BigEndian.AppendUint64(h.buf, uint64(len(b)))
-	if len(b) > cap(h.buf)-len(h.buf) {
-		h.flush()
-		h.sum.Write(b)
+// fill works out the first n leaves, apart from those it has.
+func (l *Leaves) fill(n int) {
+	have := len(l.sums)
+	if n <= have {
 		return
 	}
-	h.buf = append(h.buf, b...)
+	l.sums = append(l.sums, make([]digest, n-have)...)
+	tasks := tasksFor(l.doc, n-have)
+	l.doc.Parallel(tasks, func(r *text.Reader, task int) {
+		first, end := share(n-have, tasks, task)
+		from, _ := l.span(have + first)
+		r.Seek(from)
+		h := sha256.New()
+		for i := have + first; i < have+end; i++ {
+			from, to := l.span(i)
+			leaf(&l.sums[i], h, r, to-from)
+		}
+	})
 }
 
-func finish(h *hasher) Fingerprint {
-	h.flush()
-	v := binary.BigEndian.Uint64(h.sum.Sum(nil))
+// leaf sets sum to the digest of the next n lines that r reads, each followed
+// by an LF. h is any SHA-256.
+func leaf(sum *digest, h hash.Hash, r *text.Reader, n int) {
+	h.Reset()
+	r.WriteLines(h, n)
+	h.Sum(sum[:0])
+}
+
+// tasksFor is how many tasks to split n pieces of work on doc into. There are
+// several for each core, because some take longer than others. A task covers a
+// MiB or more on average, because two neighbours both read the chunk that they
+// meet in.
+func tasksFor(doc *text.Document, n int) int {
+	return min(n, 8*runtime.GOMAXPROCS(0), 1+doc.Facts.Bytes>>20)
+}
+
+// share is the half-open range of n pieces of work that one of tasks tasks
+// does.
+func share(n, tasks, task int) (from, to int) {
+	return n * task / tasks, n * (task + 1) / tasks
+}
+
+// Window fingerprints the realign window that starts at a line, or at the end
+// of the file. Each line of the window is a leaf.
+func Window(doc *text.Document, line int) Fingerprint {
+	r := doc.Reader()
+	r.Seek(line)
+	sums := make([]digest, min(WindowLines, doc.Facts.Lines-line))
+	for i := range sums {
+		leaf(&sums[i], sha256.New(), r, 1)
+	}
+	return window(sums)
+}
+
+// Find is the first line from a line on whose Window shows these three words,
+// and whether there is one. The end of the file counts as a line.
+func Find(doc *text.Document, from int, words [3]string) (line int, found bool) {
+	lines := doc.Facts.Lines
+	n := lines + 1 - from
+	tasks := tasksFor(doc, n)
+	var first atomic.Int64
+	first.Store(int64(lines + 1))
+	doc.Parallel(tasks, func(r *text.Reader, task int) {
+		at, end := share(n, tasks, task)
+		at, end = from+at, from+end
+		r.Seek(at)
+		h := sha256.New()
+		// sums are the leaves of the window at line at.
+		sums := make([]digest, 0, WindowLines)
+		for ; at < end && int64(at) < first.Load(); at++ {
+			for at+len(sums) < min(at+WindowLines, lines) {
+				sums = append(sums, digest{})
+				leaf(&sums[len(sums)-1], h, r, 1)
+			}
+			if window(sums).Words == words {
+				// A task further on in the file can be the first to get here.
+				for old := first.Load(); int64(at) < old; old = first.Load() {
+					first.CompareAndSwap(old, int64(at))
+				}
+				return
+			}
+			sums = sums[:copy(sums, sums[min(1, len(sums)):])]
+		}
+	})
+	line = int(first.Load())
+	return line, line <= lines
+}
+
+// window fingerprints the leaves of a realign window. The window has fewer
+// lines than others only where the file ends inside it. A search calls this
+// for every line of the file, so it allocates nothing.
+func window(sums []digest) Fingerprint {
+	b := flag(name(make([]byte, 0, 128), "window"), len(sums) < WindowLines)
+	for i := range sums {
+		b = append(b, sums[i][:]...)
+	}
+	return show(sha256.Sum256(b))
+}
+
+// name appends the name of a kind of round to b, so that the same lines give
+// different fingerprints in different kinds of round. The size in front of it
+// says where it ends.
+func name(b []byte, round string) []byte {
+	b = binary.BigEndian.AppendUint64(b, uint64(len("gapdiff ")+len(round)))
+	b = append(b, "gapdiff "...)
+	return append(b, round...)
+}
+
+func flag(b []byte, set bool) []byte {
+	if set {
+		return append(b, 1)
+	}
+	return append(b, 0)
+}
+
+// show is the colour and the words for the first 36 bits of a digest.
+func show(sum digest) Fingerprint {
+	v := binary.BigEndian.Uint64(sum[:])
 	return Fingerprint{
 		Colour: Colour(v >> 61),
 		Words: [3]string{

@@ -30,25 +30,41 @@ type mutant struct {
 	what     string
 }
 
-const session = "internal/session/session.go"
+const (
+	session     = "internal/session/session.go"
+	fingerprint = "internal/fingerprint/fingerprint.go"
+	reader      = "internal/text/reader.go"
+)
 
 var mutants = []mutant{
 	{
-		name: "lines-run-together", property: "P0", file: "internal/fingerprint/fingerprint.go", nth: 1,
-		old:  "\tfor l := range lines {\n\t\titem(h, l)\n",
-		new:  "\tfor l := range lines {\n\t\th.buf = append(h.buf, l...)\n",
-		what: "items() hashes lines without their lengths",
+		name: "lines-run-together", property: "P0", file: fingerprint, nth: 1,
+		old:  "\tr.WriteLines(h, n)\n",
+		new:  "\tvar b strings.Builder\n\tr.WriteLines(&b, n)\n\th.Write([]byte(strings.ReplaceAll(b.String(), \"\\n\", \"\")))\n",
+		what: "a leaf hashes its lines without the LFs between them",
 	},
 	{
-		name: "resume-from-wrong-state", property: "P0", file: "internal/fingerprint/fingerprint.go", nth: 1,
-		old:  "sum: clone(at.sum)",
-		new:  "sum: clone(p.marks[0].sum)",
-		what: "Of() hashes the lines after the nearest mark onto the state at 0 lines",
+		name: "partial-leaf-dropped", property: "P0", file: fingerprint, nth: 1,
+		old:  "if from, _ := l.span(n); from < l.anchor+k {",
+		new:  "if from, _ := l.span(n); from < 0 {",
+		what: "a search step leaves out the lines after its last full leaf",
+	},
+	{
+		name: "leaves-from-file-start", property: "P3", file: fingerprint, nth: 1,
+		old:  "\tfrom = l.anchor + i*leafLines\n\treturn from, min(",
+		new:  "\tfrom = (l.anchor/leafLines + i) * leafLines\n\treturn max(from, l.anchor), min(",
+		what: "leaves end at multiples of 1024 lines of the file, not of the lines after the anchor",
+	},
+	{
+		name: "leaves-of-old-anchor", property: "P0", file: session, nth: 1,
+		old:  "if s.leaves == nil || s.leavesAnchor != anchor {",
+		new:  "if s.leaves == nil {",
+		what: "the rounds after a place show the fingerprints of the rounds before it",
 	},
 	{
 		name: "sides-fall-out-of-step", property: "P1", file: session, nth: 1,
 		old:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same {",
-		new:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same || s.doc.Lines.Len() == 0 {",
+		new:  "\tcase gallopRound:\n\t\tk := r.k()\n\t\tif v == Same || s.doc.Facts.Lines == 0 {",
 		what: "an empty file treats every doubling round as answered s",
 	},
 	{
@@ -76,10 +92,10 @@ var mutants = []mutant{
 		what: "equal bytes are reported as a format difference",
 	},
 	{
-		name: "cr-kept", property: "P3", file: "internal/text/text.go", nth: 1,
-		old:  "yield(bytes.TrimSuffix(line, []byte{'\\r'}))",
-		new:  "yield(line)",
-		what: "Range() keeps the CR of a CRLF line ending",
+		name: "cr-kept", property: "P3", file: reader, nth: 1,
+		old:  "w.Write(b[:i])",
+		new:  "w.Write(b[:i+1])",
+		what: "WriteLines() keeps the CR of a CRLF line ending",
 	},
 	{
 		name: "place-loses-lines", property: "P4", file: session, nth: 1,
@@ -89,8 +105,8 @@ var mutants = []mutant{
 	},
 	{
 		name: "end-of-file-unreachable", property: "P5", file: session, nth: 1,
-		old:  "min(max(r.cursor+delta, r.start), s.doc.Lines.Len())",
-		new:  "min(max(r.cursor+delta, r.start), max(r.start, s.doc.Lines.Len()-1))",
+		old:  "min(max(r.cursor+delta, r.start), s.doc.Facts.Lines)",
+		new:  "min(max(r.cursor+delta, r.start), max(r.start, s.doc.Facts.Lines-1))",
 		what: "the realign cursor cannot move past the last line",
 	},
 	{
@@ -101,14 +117,14 @@ var mutants = []mutant{
 	},
 	{
 		name: "cursor-leaves-file", property: "P7", file: session, nth: 1,
-		old:  "min(max(r.cursor+delta, r.start), s.doc.Lines.Len())",
+		old:  "min(max(r.cursor+delta, r.start), s.doc.Facts.Lines)",
 		new:  "r.cursor + delta",
 		what: "the realign cursor is not kept inside the file",
 	},
 	{
-		name: "find-misses-the-end", property: "P8", file: session, nth: 1,
-		old:  "for ; cursor <= n; cursor++ {",
-		new:  "for ; cursor < n; cursor++ {",
+		name: "find-misses-the-end", property: "P8", file: fingerprint, nth: 1,
+		old:  "n := lines + 1 - from",
+		new:  "n := lines - from",
 		what: "Find() does not look at the end of the file",
 	},
 }

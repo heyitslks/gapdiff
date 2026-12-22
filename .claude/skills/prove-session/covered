@@ -1,3 +1,4 @@
 internal/session/session.go
 internal/fingerprint/fingerprint.go
 internal/text/text.go
+internal/text/reader.go

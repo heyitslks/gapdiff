@@ -125,6 +125,16 @@ func (r *Reader) from(at int) []byte {
 // pastLF is the size of the start of b that holds its first n LFs, or of all
 // of b if it has fewer, and how many LFs that is.
 func pastLF(b []byte, n int) (size, lfs int) {
+	// Counting the LFs of a block is faster than finding each of them.
+	const block = 4096
+	for n > 64 && len(b)-size > block {
+		c := bytes.Count(b[size:size+block], lf)
+		if lfs+c >= n {
+			break
+		}
+		size += block
+		lfs += c
+	}
 	for lfs < n {
 		i := bytes.IndexByte(b[size:], '\n')
 		if i < 0 {
