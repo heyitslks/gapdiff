@@ -1,0 +1,19 @@
+.claude/skills/prove-session/confirmed
+  s_91f58cc3b2d015::t_7ee2aa80e6474f 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d8c332c2c0628367e62aefb5a50c3cb0f318adaa19cc7ed083c622d775d0e98",
+  "prompts": {},
+  "sessions": {
+    "s_91f58cc3b2d015": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e9df982-7979-4d10-83cf-2dde3dc9e52d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
