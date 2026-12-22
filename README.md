@@ -45,7 +45,11 @@ The one rule is that both people press the same key at every step. The step numb
 
 gapdiff needs a terminal of at least 60 columns and 12 rows. That size shows the step number, the colour's name, the three words and every format fact in full. On a smaller terminal gapdiff says so and takes no answer.
 
-When gapdiff finds the first line that differs, it asks you to move to where the files agree again. Each person moves their own cursor with `j` and `k`. Read the lines to each other to find the place where the files continue the same way. When both screens show the same colour and words, both press `s`. Lines above your cursor that are marked `≠` are reported as different.
+When gapdiff finds the first line that differs, it asks you to move to where the files agree again. Each person moves their own cursor with `j` and `k`. Read the lines to each other to find the place where the files continue the same way. When both screens show the same colour and words, both press `s`.
+
+In a file with many changes, let gapdiff find the place on one side. One person moves the cursor to a line that is probably the same in both files and appears only once, and reads the three words out. The other person presses `/`, types the words and presses `Enter`. The cursor goes to the first place that shows them. If the file has no such place, gapdiff says so, and the first person tries another line. Only the person who types uses `/`. It is not a step, so the step numbers stay the same.
+
+Lines above your cursor that are marked `≠` are reported as different.
 
 After a difference, the line numbers on the two screens can differ. Compare only the colour and the words.
 
@@ -60,11 +64,13 @@ After a difference, the line numbers on the two screens can differ. Compare only
 | `PgUp`, `PgDn` | realign | Move the cursor half a screen. |
 | `g`, `Home` | realign | Move the cursor to the first line that differs. |
 | `G`, `End` | realign | Move the cursor to the end of the file. |
+| `/` | realign | Type the three words on the other screen, then `Enter`, to move the cursor to them. `Esc` cancels. |
 | `n`, `p`, `j`, `k`, arrow keys | result | Select the next or the previous range that differs. |
 | `PgUp`, `PgDn` | result | Move the selection by half a screen of ranges. |
 | `g`, `Home`, `G`, `End` | result | Select the first or the last range that differs. |
-| `?` | any time | Show or hide the help. |
-| `q`, `Ctrl+C` | any time | Quit. |
+| `?` | any time, except while you type words | Show or hide the help. |
+| `q` | any time, except while you type words | Quit. |
+| `Ctrl+C` | any time | Quit. |
 
 ## Results
 

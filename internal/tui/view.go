@@ -127,10 +127,14 @@ func (m Model) question() []string {
 	case session.Search:
 		return []string{bold.Render(rangeQuestion(p)), faint.Render(compare)}
 	case session.Realign:
-		return []string{
-			bold.Render("Move to where both files agree again"),
-			faint.Render("Both move j/k until colour and words match, then press s."),
+		how := faint.Render("Both move j/k until colour and words match, then press s.")
+		switch f := m.find; {
+		case f.note != "":
+			how = f.note
+		case f.open:
+			how = "The other screen's words: " + f.typed + "_"
 		}
+		return []string{bold.Render("Move to where both files agree again"), how}
 	case session.Done:
 		// The result, below.
 	}
@@ -240,10 +244,10 @@ var helpText = []string{
 	"  s  both screens show the same colour and words",
 	"  d  the screens differ",
 	"  u  undo the last step after a wrong key",
+	"  /  type the other screen's words to move the cursor there",
 	"Compare the colour's name and the three words, not the shade.",
 	"Check that both screens show the same step number.",
 	"The file lines can differ between screens. That is fine.",
-	"",
 	"│ marks lines behind the colour and words, ▶ the cursor.",
 	"≠ marks lines on this side that differ.",
 }
@@ -462,27 +466,36 @@ func describe(h session.Hunk) string {
 }
 
 func (m Model) footer() string {
-	type key struct{ k, what string }
-	var keys []key
-	switch m.prompt.Kind {
-	case session.Realign:
-		keys = []key{{"j/k", "move"}, {"PgUp/PgDn", "page"}, {"s", "same"}}
-	case session.Done:
-		if len(m.prompt.Hunks) > 0 {
-			keys = []key{{"n/p", "browse"}}
-		}
-	default:
-		keys = []key{{"s", "same"}, {"d", "different"}}
-	}
-	if m.prompt.Step > 1 {
-		keys = append(keys, key{"u", "undo"})
-	}
-	keys = append(keys, key{"?", "help"}, key{"q", "quit"})
+	keys := m.keys()
 	parts := make([]string, len(keys))
 	for i, k := range keys {
 		parts[i] = bold.Render(k.k) + " " + faint.Render(k.what)
 	}
 	return strings.Join(parts, "  ")
+}
+
+type footerKey struct{ k, what string }
+
+// keys are the keys that the footer names.
+func (m Model) keys() []footerKey {
+	var keys []footerKey
+	switch m.prompt.Kind {
+	case session.Realign:
+		if m.find.open {
+			return []footerKey{{"Enter", "find"}, {"Esc", "cancel"}}
+		}
+		keys = []footerKey{{"j/k", "move"}, {"/", "find words"}, {"s", "same"}}
+	case session.Done:
+		if len(m.prompt.Hunks) > 0 {
+			keys = []footerKey{{"n/p", "browse"}}
+		}
+	default:
+		keys = []footerKey{{"s", "same"}, {"d", "different"}}
+	}
+	if m.prompt.Step > 1 {
+		keys = append(keys, footerKey{"u", "undo"})
+	}
+	return append(keys, footerKey{"?", "help"}, footerKey{"q", "quit"})
 }
 
 // Result is a plain-text summary of a finished comparison, or "" before

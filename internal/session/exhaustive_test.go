@@ -22,7 +22,7 @@ import (
 
 // The exhaustive check drives two real sessions over every pair of files in a
 // stated scope and over every choice two people could make while realigning.
-// .claude/skills/prove-session/SKILL.md names each property (P0 to P7) and
+// .claude/skills/prove-session/SKILL.md names each property (P0 to P8) and
 // says how to read a failure.
 
 const exStepCap = 400
@@ -216,6 +216,29 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 	}
 	if choices == 0 {
 		exFailf("P5", "no cursor pair makes the screens match at step %d", step)
+	}
+	// Each check reads all of B's lines, so a long file gets it only for the
+	// cursors near the first differing line and near the end.
+	for i, x := range fa {
+		if i < 4 || i >= len(fa)-4 {
+			p.checkFind(x.Words, fb, pb, pa.Start+i)
+		}
+	}
+}
+
+// checkFind types the words at A's cursor on side B. fb holds B's
+// fingerprints from its first differing line on.
+func (p *exPair) checkFind(words [3]string, fb []fingerprint.Fingerprint, pb session.Prompt, cursorA int) {
+	first := slices.IndexFunc(fb, func(fp fingerprint.Fingerprint) bool { return fp.Words == words })
+	// The cursor starts at the end of the file, and stays there without a match.
+	want := pb.Start + first
+	if first < 0 {
+		want = pb.Start + len(fb) - 1
+	}
+	exMoveTo(p.b, pb.Start, pb.Start+len(fb)-1)
+	found := p.b.Find(words)
+	if at := p.b.Prompt(); found != (first >= 0) || at.From != want || at.Step != pb.Step {
+		exFailf("P8", "typing the words at A line %d leaves the B cursor at line %d of step %d, found %v, want line %d of step %d, found %v", cursorA+1, at.From+1, at.Step, found, want+1, pb.Step, first >= 0)
 	}
 }
 

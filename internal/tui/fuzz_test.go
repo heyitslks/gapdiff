@@ -17,7 +17,7 @@ import (
 	"github.com/heyitslks/gapdiff/internal/tui"
 )
 
-var fuzzKeys = []string{"s", "d", "u", "j", "k", "n", "p", "g", "G", "?", "q", "up", "down", "home", "end", "pgup", "pgdown", "x", "enter", "esc"}
+var fuzzKeys = []string{"s", "d", "u", "j", "k", "n", "p", "g", "G", "?", "q", "up", "down", "home", "end", "pgup", "pgdown", "x", "enter", "esc", "/", "backspace"}
 
 // Every escape sequence the styles in view.go produce is SGR.
 var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
@@ -45,12 +45,13 @@ func FuzzScreen(f *testing.F) {
 		{"\xff\xfe\n\xc3\n", "config.txt", d6, 60, 16},
 		{lines(30), "config.txt", differs, 80, 24},
 		{lines(30), "config.txt", slices.Concat(d6, []string{"j", "pgdown", "pgup", "G", "g", "down", "up", "end", "home", "?", "?", "s", "u"}), 60, 16},
+		{lines(30), "config.txt", slices.Concat(d6, []string{"/", "s", "d", "backspace", "x", "enter", "esc", "j", "/", "q", "enter"}), 60, 12},
 		{lines(200) + strings.Repeat("long ", 100) + "\n", strings.Repeat("name", 100), slices.Concat(d6, []string{"G", "?"}), 20, 5},
 		{lines(200) + strings.Repeat("long ", 100) + "\n", "config.txt", slices.Concat(d6, []string{"x", "enter", "esc", "q", "j", "s"}), 200, 60},
 	} {
 		presses := make([]byte, len(seed.keys))
 		for i, k := range seed.keys {
-			presses[i] = byte(slices.Index(fuzzKeys, k)) //nolint:gosec // G115: fuzzKeys has 20 keys, so every index fits in a byte.
+			presses[i] = byte(slices.Index(fuzzKeys, k)) //nolint:gosec // G115: fuzzKeys has 22 keys, so every index fits in a byte.
 		}
 		f.Add([]byte(seed.content), seed.name, presses, seed.w-1, seed.h-1)
 	}
