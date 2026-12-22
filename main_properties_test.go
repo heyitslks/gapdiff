@@ -188,7 +188,7 @@ func TestPropertyLoadReadsRegularFilesAndRefusesTheRestAtOnce(t *testing.T) {
 		}
 
 		type loaded struct {
-			doc text.Document
+			doc *text.Document
 			err error
 		}
 		done := make(chan loaded, 1)

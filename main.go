@@ -163,31 +163,31 @@ const maxFileSize = 16e9
 // change between the check and the read. O_NONBLOCK keeps the open from
 // waiting for a writer when path is a FIFO. Windows ignores the flag, and
 // opening a named pipe there does not wait.
-func load(path string) (text.Document, error) {
+func load(path string) (*text.Document, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: reading the file named on the command line is the program's job.
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return text.Document{}, fmt.Errorf("%q: no such file", path)
+		return nil, fmt.Errorf("%q: no such file", path)
 	case errors.Is(err, fs.ErrPermission):
-		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
+		return nil, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
 	case err != nil:
-		return text.Document{}, fmt.Errorf("%q: %w", path, withoutPath(err))
+		return nil, fmt.Errorf("%q: %w", path, withoutPath(err))
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	switch {
 	case err != nil:
-		return text.Document{}, fmt.Errorf("%q: %w", path, withoutPath(err))
+		return nil, fmt.Errorf("%q: %w", path, withoutPath(err))
 	case info.IsDir():
-		return text.Document{}, fmt.Errorf("%q is a directory, give a file", path)
+		return nil, fmt.Errorf("%q is a directory, give a file", path)
 	case !info.Mode().IsRegular():
-		return text.Document{}, fmt.Errorf("%q is not a regular file", path)
+		return nil, fmt.Errorf("%q is not a regular file", path)
 	case info.Size() > maxFileSize:
-		return text.Document{}, fmt.Errorf("%q is too large, gapdiff reads at most %d GB", path, int64(maxFileSize/1e9))
+		return nil, fmt.Errorf("%q is too large, gapdiff reads at most %d GB", path, int64(maxFileSize/1e9))
 	}
 	raw, err := read(f, info.Size())
 	if err != nil {
-		return text.Document{}, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
+		return nil, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
 	}
 	return text.Load(raw), nil
 }

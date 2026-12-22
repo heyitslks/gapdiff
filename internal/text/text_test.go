@@ -122,8 +122,8 @@ func TestLoadAllocatesTheIndexOnce(t *testing.T) {
 		strings.Repeat("a line\r\n", 100_000) + "no final newline",
 	} {
 		b := []byte(raw)
-		if got := testing.AllocsPerRun(10, func() { text.Load(b) }); got > 2 {
-			t.Errorf("Load of %d lines allocates %v times, want at most 2", strings.Count(raw, "\n"), got)
+		if got := testing.AllocsPerRun(10, func() { text.Load(b) }); got > 3 {
+			t.Errorf("Load of %d lines allocates %v times, want at most 3", strings.Count(raw, "\n"), got)
 		}
 	}
 }

@@ -106,7 +106,7 @@ func TestPropertyATerminalThatIsTooSmallTakesNoAnswer(t *testing.T) {
 	}
 }
 
-func allLines(doc text.Document) [][]byte {
+func allLines(doc *text.Document) [][]byte {
 	return slices.Collect(doc.Lines.Range(0, doc.Lines.Len()))
 }
 

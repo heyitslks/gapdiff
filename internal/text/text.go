@@ -132,7 +132,7 @@ var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
 // Load splits raw on LF, strips a leading UTF-8 BOM and one trailing CR per
 // line, and does not create an empty last line for a final newline.
-func Load(raw []byte) Document {
+func Load(raw []byte) *Document {
 	body, hasBOM := bytes.CutPrefix(raw, utf8BOM)
 	lines := Lines{body: body}
 	if len(body) > 0 {
@@ -189,7 +189,7 @@ func Load(raw []byte) Document {
 		crlfLines = append(crlfLines, run)
 	}
 
-	return Document{
+	return &Document{
 		Raw:   raw,
 		Lines: lines,
 		CRLF:  crlfLines,

@@ -424,7 +424,7 @@ func TestEverySearchStepShowsThePrefixFingerprint(t *testing.T) {
 		t.Helper()
 		for _, side := range []struct {
 			s   *session.Session
-			doc text.Document
+			doc *text.Document
 		}{{a, docA}, {b, docB}} {
 			p := side.s.Prompt()
 			if p.Kind != session.Search {

@@ -92,7 +92,7 @@ type snapshot struct {
 // Session is one side of a comparison. Its state is a function of its own
 // document and the verdicts it has been given.
 type Session struct {
-	doc     text.Document
+	doc     *text.Document
 	now     snapshot
 	history []snapshot
 	// prompt is the prompt of now, or nil until someone asks for it. Its
@@ -106,7 +106,7 @@ type Session struct {
 }
 
 // New starts a comparison of doc at its first step, the bytes round.
-func New(doc text.Document) *Session {
+func New(doc *text.Document) *Session {
 	return &Session{doc: doc, now: snapshot{round: bytesRound{}}}
 }
 

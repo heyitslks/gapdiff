@@ -19,7 +19,7 @@ import (
 // Model is the Bubble Tea model for one side of a comparison.
 type Model struct {
 	name    string
-	doc     text.Document
+	doc     *text.Document
 	session *session.Session
 	prompt  session.Prompt
 	width   int
@@ -43,7 +43,7 @@ type find struct {
 const maxTyped = 27
 
 // New starts a comparison of doc, shown under fileName.
-func New(fileName string, doc text.Document) Model {
+func New(fileName string, doc *text.Document) Model {
 	s := session.New(doc)
 	return Model{name: fileName, doc: doc, session: s, prompt: s.Prompt(), width: 80, height: 24}
 }

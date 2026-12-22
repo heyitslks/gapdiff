@@ -24,7 +24,7 @@ func randomFile(r *rand.Rand) []byte {
 }
 
 // rebuild writes a file back from what Load keeps of it.
-func rebuild(doc text.Document) []byte {
+func rebuild(doc *text.Document) []byte {
 	var raw []byte
 	if doc.Facts.BOM {
 		raw = append(raw, 0xEF, 0xBB, 0xBF)

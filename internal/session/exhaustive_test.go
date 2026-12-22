@@ -35,7 +35,7 @@ type exViolation struct {
 type exPair struct {
 	rawA, rawB []byte
 	a, b       *session.Session
-	docA, docB text.Document
+	docA, docB *text.Document
 	seen       map[exSeenKey]string
 	trail      []string
 	runs       int
@@ -63,7 +63,7 @@ func (p *exPair) notef(format string, args ...any) {
 
 // content is what a prompt's fingerprint must stand for, taken from the
 // document and the range the prompt reports.
-func exContent(doc text.Document, pr session.Prompt) string {
+func exContent(doc *text.Document, pr session.Prompt) string {
 	if pr.Kind == session.Bytes {
 		return "bytes:" + string(doc.Raw)
 	}
@@ -75,7 +75,7 @@ func exContent(doc text.Document, pr session.Prompt) string {
 	return b.String()
 }
 
-func (p *exPair) see(doc text.Document, pr session.Prompt) {
+func (p *exPair) see(doc *text.Document, pr session.Prompt) {
 	if pr.Kind == session.Done {
 		return
 	}
@@ -89,14 +89,14 @@ func (p *exPair) see(doc text.Document, pr session.Prompt) {
 	p.seen[k] = c
 }
 
-func exLine(doc text.Document, i int) (string, bool) {
+func exLine(doc *text.Document, i int) (string, bool) {
 	if i >= doc.Lines.Len() {
 		return "", false
 	}
 	return string(doc.Lines.At(i)), true
 }
 
-func exLines(doc text.Document, from, to int) [][]byte {
+func exLines(doc *text.Document, from, to int) [][]byte {
 	return slices.Collect(doc.Lines.Range(from, to))
 }
 
@@ -169,7 +169,7 @@ func (p *exPair) realign(pa, pb session.Prompt, anchorA, anchorB int) {
 	step := pa.Step
 	// A person can only put the cursor where the j key takes it, so the
 	// reachable cursors are found by pressing j until the screen stops moving.
-	windows := func(s *session.Session, doc text.Document) []fingerprint.Fingerprint {
+	windows := func(s *session.Session, doc *text.Document) []fingerprint.Fingerprint {
 		var fps []fingerprint.Fingerprint
 		s.Move(-1 << 30)
 		for at := -1; ; s.Move(1) {
@@ -295,7 +295,7 @@ type exFile struct {
 
 func exLF(lines []string) exFile { return exFile{lines, exJoin(lines)} }
 
-func exReadsAs(doc text.Document, want []string) bool {
+func exReadsAs(doc *text.Document, want []string) bool {
 	if doc.Lines.Len() != len(want) {
 		return false
 	}
@@ -314,9 +314,9 @@ func exCheckPair(t *testing.T, seen map[exSeenKey]string, tot *exTotals, fileA, 
 	for _, f := range []struct {
 		file *exFile
 		doc  *text.Document
-	}{{&fileA, &docA}, {&fileB, &docB}} {
-		if !exReadsAs(*f.doc, f.file.lines) {
-			t.Fatalf("\nP3 VIOLATED: a file is read as different lines than it holds\nfile: %q\nholds: %q\nread as: %q\n", f.file.raw, f.file.lines, exLines(*f.doc, 0, f.doc.Lines.Len()))
+	}{{&fileA, docA}, {&fileB, docB}} {
+		if !exReadsAs(f.doc, f.file.lines) {
+			t.Fatalf("\nP3 VIOLATED: a file is read as different lines than it holds\nfile: %q\nholds: %q\nread as: %q\n", f.file.raw, f.file.lines, exLines(f.doc, 0, f.doc.Lines.Len()))
 		}
 	}
 	p := &exPair{rawA: rawA, rawB: rawB, docA: docA, docB: docB, a: session.New(docA), b: session.New(docB), seen: seen}
@@ -499,7 +499,7 @@ func exSoloFiles() [][]byte {
 	return raws
 }
 
-func exSolo(t *testing.T, raw []byte, keys string, body func(s *session.Session, doc text.Document)) {
+func exSolo(t *testing.T, raw []byte, keys string, body func(s *session.Session, doc *text.Document)) {
 	t.Helper()
 	defer func() {
 		if r := recover(); r != nil {
@@ -553,7 +553,7 @@ func TestExhaustiveAnyKeys(t *testing.T) {
 					}
 					sequences++
 					keys := prefix + string(seq)
-					exSolo(t, raw, keys, func(s *session.Session, doc text.Document) {
+					exSolo(t, raw, keys, func(s *session.Session, doc *text.Document) {
 						for k := range len(keys) {
 							exPress(s, keys[k])
 						}
@@ -580,7 +580,7 @@ func TestExhaustiveSearchEnds(t *testing.T) {
 			for i := range answers {
 				keys = append(keys, "sd"[bits>>i&1])
 			}
-			exSolo(t, raw, string(keys), func(s *session.Session, _ text.Document) {
+			exSolo(t, raw, string(keys), func(s *session.Session, _ *text.Document) {
 				for _, k := range keys {
 					if k := s.Prompt().Kind; k == session.Realign || k == session.Done {
 						return
