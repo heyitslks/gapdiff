@@ -239,6 +239,23 @@ func TestMemoryDoesNotGrowWithTheFile(t *testing.T) {
 	}
 }
 
+// A file that switches between LF and CRLF on every line needs 16 bytes for
+// each run of CRLF lines. Putting the runs of all chunks together must not
+// need several times that again.
+func TestMemoryForMixedLineEndings(t *testing.T) {
+	const runs = 2_000_000
+	raw := bytes.Repeat([]byte("a\nb\r\n"), runs)
+	var doc *text.Document
+	got := allocated(func() { doc = text.Load(raw) })
+	if len(doc.CRLF) != runs {
+		t.Fatalf("%d runs of CRLF lines, want %d", len(doc.CRLF), runs)
+	}
+	if got > 128*runs {
+		t.Errorf("Open allocates %d bytes for each run, want at most 128", got/runs)
+	}
+	t.Logf("%d bytes for each run", got/runs)
+}
+
 func numbered(n int) []byte {
 	var b bytes.Buffer
 	for i := range n {

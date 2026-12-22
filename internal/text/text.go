@@ -143,6 +143,14 @@ func Open(file io.ReaderAt, size int64) (*Document, error) {
 		return nil, err
 	}
 
+	// Growing this in steps would need twice its size for a moment. A chunk
+	// can add the run of a CRLF that starts in the chunk before it.
+	runs := len(parts)
+	for _, p := range parts {
+		runs += len(p.crlf)
+	}
+	d.CRLF = make([]Span, 0, runs)
+
 	f := &d.Facts
 	lfs, crlfs := 0, 0
 	var last byte
