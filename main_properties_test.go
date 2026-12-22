@@ -9,8 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -205,9 +205,12 @@ func TestPropertyLoadReadsRegularFilesAndRefusesTheRestAtOnce(t *testing.T) {
 		switch {
 		case regular && got.err != nil:
 			t.Fatalf("case %d: load(%s), a regular file: %v", c, path, got.err)
-		case regular && !reflect.DeepEqual(got.doc, text.Load(content)):
-			t.Fatalf("case %d: load(%s) = %+v, want text.Load of %q", c, path, got.doc, content)
-		case !regular && got.err == nil:
+		case regular:
+			want := text.Load(content)
+			if got.doc.Facts != want.Facts || !slices.Equal(got.doc.CRLF, want.CRLF) || linesOf(got.doc) != linesOf(want) {
+				t.Fatalf("case %d: load(%s) has facts %+v and lines %q, want those of %q", c, path, got.doc.Facts, linesOf(got.doc), content)
+			}
+		case got.err == nil:
 			t.Fatalf("case %d: load(%s), which names %s, gave no error, want one", c, path, target)
 		}
 	}

@@ -6,12 +6,10 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -109,6 +107,13 @@ func TestLicensesPrintsEveryLicenseFileInTheArchive(t *testing.T) {
 	}
 }
 
+// linesOf is every line of doc, each with an LF.
+func linesOf(doc *text.Document) string {
+	var b strings.Builder
+	doc.Reader().WriteLines(&b, doc.Facts.Lines)
+	return b.String()
+}
+
 func TestLoadReadsTheLinesAndFormatOfTheFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.txt")
 	if err := os.WriteFile(path, []byte("\xEF\xBB\xBFa\r\nb\n"), 0o600); err != nil {
@@ -118,8 +123,8 @@ func TestLoadReadsTheLinesAndFormatOfTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%q", slices.Collect(doc.Lines.Range(0, doc.Lines.Len()))); got != `["a" "b"]` {
-		t.Errorf("lines = %s, want [\"a\" \"b\"]", got)
+	if got := linesOf(doc); got != "a\nb\n" {
+		t.Errorf("lines = %q, want a and b", got)
 	}
 	want := text.Facts{LineEnding: text.Mixed, FinalNewline: true, BOM: true, Bytes: 8, Lines: 2}
 	if doc.Facts != want {

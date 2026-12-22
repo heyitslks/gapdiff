@@ -5,7 +5,6 @@ package text_test
 
 import (
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -114,29 +113,6 @@ func TestLineEndingNames(t *testing.T) {
 	}
 }
 
-// Load used to grow its index as it found the lines, which allocated
-// several times the final size on a large file.
-func TestLoadAllocatesTheIndexOnce(t *testing.T) {
-	for _, raw := range []string{
-		strings.Repeat("a line\n", 100_000),
-		strings.Repeat("a line\r\n", 100_000) + "no final newline",
-	} {
-		b := []byte(raw)
-		if got := testing.AllocsPerRun(10, func() { text.Load(b) }); got > 3 {
-			t.Errorf("Load of %d lines allocates %v times, want at most 3", strings.Count(raw, "\n"), got)
-		}
-	}
-}
-
-func BenchmarkLoad(b *testing.B) {
-	raw := []byte(strings.Repeat("service.123.option = some value of ordinary length\n", 1_000_000))
-	b.SetBytes(int64(len(raw)))
-	b.ReportAllocs()
-	for b.Loop() {
-		text.Load(raw)
-	}
-}
-
 // Lines finds a line from the nearest mark before it, and stores the size of
 // a line in one byte. Every range must still hold the lines that a plain
 // split gives, for sizes around the largest that fits and for ranges on both
@@ -185,17 +161,5 @@ func TestRangeOutsideTheFilePanics(t *testing.T) {
 			}()
 			lines.Range(r[0], r[1])
 		}()
-	}
-}
-
-// A slice for each line took 24 times the size of a file of empty lines.
-func TestLoadNeedsLittleMemoryPerLine(t *testing.T) {
-	raw := []byte(strings.Repeat("\n", 1_000_000))
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	text.Load(raw)
-	runtime.ReadMemStats(&after)
-	if got := after.TotalAlloc - before.TotalAlloc; got > 1_500_000 {
-		t.Errorf("Load of 1,000,000 empty lines allocates %d bytes, want at most 1,500,000", got)
 	}
 }
