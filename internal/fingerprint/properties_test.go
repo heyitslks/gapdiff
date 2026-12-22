@@ -24,7 +24,7 @@ func randomFile(rng *rand.Rand) []byte {
 		b.WriteString("\xEF\xBB\xBF")
 	}
 	for size := rng.IntN([]int{100, 30_000, 2 << 20}[rng.IntN(3)]); b.Len() < size; {
-		b.Write(bytes.Repeat([]byte{byte('a' + rng.IntN(26))}, rng.IntN(longest)))
+		b.Write(bytes.Repeat([]byte{byte('a' + rng.IntN(26))}, rng.IntN(longest))) //nolint:gosec // G115: a letter fits in a byte.
 		b.WriteString(ends[rng.IntN(len(ends))])
 	}
 	if rng.IntN(3) == 0 {

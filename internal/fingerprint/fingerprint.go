@@ -195,8 +195,8 @@ func tasksFor(doc *text.Document, n int) int {
 	return min(n, 8*runtime.GOMAXPROCS(0), 1+doc.Facts.Bytes>>20)
 }
 
-// share is the half-open range of n pieces of work that one of tasks tasks
-// does.
+// share is the half-open range of n pieces of work that one task does, when
+// they are split into that many tasks.
 func share(n, tasks, task int) (from, to int) {
 	return n * task / tasks, n * (task + 1) / tasks
 }

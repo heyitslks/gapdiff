@@ -144,10 +144,10 @@ func TestAFileReadsTheSameWhereverItsChunksEnd(t *testing.T) {
 		for _, edge := range edges {
 			for before := range len(edge) + 1 {
 				for _, start := range []string{"", "\xEF\xBB\xBF"} {
-					raw := append([]byte(start), fill(chunk-before-len(start))...)
-					raw = append(raw, edge...)
+					head := append([]byte(start), fill(chunk-before-len(start))...)
+					head = append(head, edge...)
 					for _, end := range []string{"", "tail\n", string(fill(chunk-len(edge)+before)) + edge} {
-						raw := append(slices.Clone(raw), end...)
+						raw := append(slices.Clone(head), end...)
 						if err := differences(rng, text.Load(raw), plainOf(raw)); err != nil {
 							t.Fatalf("%s, then %q with %d bytes of it before the edge of the chunk, BOM %v, then %d bytes: %v",
 								name, edge, before, start != "", len(end), err)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,10 +89,10 @@ func TestAFileThatChangesStopsEveryRound(t *testing.T) {
 		"rest":         {"d"},
 		"search":       {"d", "d"},
 		"realign":      d6,
-		"typing words": append(d6[:len(d6):len(d6)], "/", "z", "o", "o"),
+		"typing words": append(slices.Clip(d6), "/", "z", "o", "o"),
 		"identical":    {"s"},
 		"format only":  {"d", "s"},
-		"differs":      append(d6[:len(d6):len(d6)], "G", "s"),
+		"differs":      append(slices.Clip(d6), "G", "s"),
 	}
 	for round, keys := range walks {
 		for how, change := range changes {
@@ -167,7 +168,7 @@ func TestALineThatCrossesChunksLooksLikeAnyOther(t *testing.T) {
 	} {
 		row := func(content string) string {
 			s := open(t, content, 80, 24)
-			for _, l := range strings.Split(s.press("d", "d", "d", "d", "d", "d", "j").text(), "\n") {
+			for l := range strings.SplitSeq(s.press("d", "d", "d", "d", "d", "d", "j").text(), "\n") {
 				if strings.Contains(l, "▶") {
 					return l
 				}

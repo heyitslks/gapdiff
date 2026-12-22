@@ -24,10 +24,6 @@ func rest(content string) fingerprint.Fingerprint {
 	return fingerprint.NewLeaves(text.Load([]byte(content)), 0).Rest()
 }
 
-func prefix(content string, k int, cut bool) fingerprint.Fingerprint {
-	return fingerprint.NewLeaves(text.Load([]byte(content)), 0).Prefix(k, cut)
-}
-
 // The wanted values come from a separate encoder in Python, which follows the
 // format in docs/ARCHITECTURE.md. Two people can run two versions of gapdiff,
 // so a change to any of them is a breaking change.
@@ -70,13 +66,16 @@ func TestMatchesVectorsFromAnIndependentEncoder(t *testing.T) {
 func TestInputsThatMustDiffer(t *testing.T) {
 	ab := "a\nb\nc\n"
 	window := func(content string) fingerprint.Fingerprint { return fingerprint.Window(text.Load([]byte(content)), 0) }
+	prefix := func(cut bool) fingerprint.Fingerprint {
+		return fingerprint.NewLeaves(text.Load([]byte(ab)), 0).Prefix(3, cut)
+	}
 	for _, tt := range []struct {
 		name string
 		x, y fingerprint.Fingerprint
 	}{
-		{"rest and prefix", rest(ab), prefix(ab, 3, false)},
-		{"prefix and window", prefix(ab, 3, false), window(ab)},
-		{"cut flag", prefix(ab, 3, false), prefix(ab, 3, true)},
+		{"rest and prefix", rest(ab), prefix(false)},
+		{"prefix and window", prefix(false), window(ab)},
+		{"cut flag", prefix(false), prefix(true)},
 		{"line boundaries", rest("ab\n"), rest("a\nb\n")},
 		{"line boundaries in a window", window("ab\nc\nd\n"), window("a\nbc\nd\n")},
 		{"trailing empty line", rest("a\n"), rest("a\n\n")},
@@ -247,11 +246,11 @@ func TestLeavesMatchThePlainEncodingAroundTheirEnds(t *testing.T) {
 		fmt.Fprintf(&b, "%d%s", i*i, []string{"\n", "\r\n"}[i%2])
 		ends = append(ends, b.Len())
 	}
-	near := func(max int, at ...int) []int {
+	near := func(limit int, at ...int) []int {
 		var out []int
 		for _, a := range at {
 			for d := -2; d <= 2; d++ {
-				if n := a + d; n >= 0 && n <= max {
+				if n := a + d; n >= 0 && n <= limit {
 					out = append(out, n)
 				}
 			}
