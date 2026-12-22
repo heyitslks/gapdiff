@@ -23,7 +23,7 @@ It compares the covered files with their recorded contents. The covered files ar
 
 | File | What the check relies on |
 | --- | --- |
-| `internal/session/session.go` | `New`, `Prompt`, `Answer`, `Move`, `Undo`, the round types and `narrow` |
+| `internal/session/session.go` | `New`, `Prompt`, `Answer`, `Move`, `Find`, `Undo`, the round types and `narrow` |
 | `internal/fingerprint/fingerprint.go` | `Bytes`, `Rest`, `Prefix`, `Window`, `Prefixes` and the marks it hashes on from, and how `items` and `item` feed the hash |
 | `internal/text/text.go` | `Load` and `Lines`, and how they split lines, strip CR and BOM, and treat the final newline |
 
@@ -53,6 +53,7 @@ Each property is one sentence, then the harm if it breaks.
 | P5 | In every realign round the two people can reach at least one pair of cursor positions where the screens match. | The run is stuck with no key that moves on. |
 | P6 | Undo back to a realign step restores exactly the screen that was there. | A wrong key cannot be taken back, or taking it back corrupts the run. |
 | P7 | No key sequence makes the code panic or show a line range outside the file. | The program crashes or shows garbage. |
+| P8 | In a realign round, the three words at a cursor position of one side take the other side to the first position that shows them. If there is none, its cursor stays. The step does not change. | Typing the words says "no match" for lines that are there, or moves to other lines. |
 
 "Honest" means both people press `s` exactly when the two fingerprints are equal. The checker reads both fingerprints from `Prompt()` and compares them, the way two people would.
 
@@ -69,7 +70,7 @@ Each property is one sentence, then the harm if it breaks.
 
 "Every realign choice" means every pair of cursor positions, reached by pressing `j`, where the two screens match. People are free to pick any of them, so all are explored.
 
-Scopes 1, 3 and 4 check P0 to P7 on honest runs. Scope 2 does the same and is where line endings and the BOM enter. Scopes 5 and 6 check P7 and P2 for people who press anything.
+Scopes 1, 3 and 4 check P0 to P8 on honest runs. Scope 2 does the same and is where line endings and the BOM enter. Scopes 5 and 6 check P7 and P2 for people who press anything.
 
 Raise a bound when a change makes larger cases interesting, for example `GAPDIFF_PROVE_ONE=300 .claude/skills/prove-session/prove` after changing the first probe of the search. Scope 1 grows by about four times per extra line.
 
@@ -80,8 +81,9 @@ Raise a bound when a change makes larger cases interesting, for example `GAPDIFF
 - Lines of 255 bytes and more, whose size `Lines` works out again on each read. The tests in `internal/text` compare every range of a file that has them with a plain split.
 - Fingerprint collisions between unrelated contents. A fingerprint has 36 bits. P0 only shows that no two contents inside one scope collide.
 - Runs where the two people press different keys, or press `s` on screens that differ. P1, P3 and P4 are promised for honest runs only.
+- Typing the words of a cursor position in the middle of a long file. P8 is checked for the first 4 and the last 4 positions of each realign round, which is every position in scope 2.
 - How many steps a run takes. A slower search still passes.
-- The screen, the keys' mapping to `Answer`, `Move` and `Undo`, and the printed result. Those are `internal/tui` and `main.go`.
+- The screen, the keys' mapping to `Answer`, `Move`, `Find` and `Undo`, and the printed result. Those are `internal/tui` and `main.go`.
 - Three or more separate edits in files longer than scope 1's 8 lines, mixed line endings inside one file, and lines containing a CR that is not part of CRLF.
 
 ## Read a failure
@@ -114,7 +116,7 @@ A build error in `exhaustive_test.go` after an API change in `session`, `fingerp
 .claude/skills/prove-session/prove breaks
 ```
 
-This copies the working tree to a temporary directory and breaks the real code there in twelve ways, one at a time. It runs the check with small bounds on each and requires the property that break targets to be reported. It never changes the working tree, and it takes about 35 seconds.
+This copies the working tree to a temporary directory and breaks the real code there in thirteen ways, one at a time. It runs the check with small bounds on each and requires the property that break targets to be reported. It never changes the working tree, and it takes about 35 seconds.
 
 Every line must start with `caught`. The other outcomes:
 
@@ -125,7 +127,7 @@ Every line must start with `caught`. The other outcomes:
 | `STALE` | the code no longer contains the text that break replaces | The code changed. Update that break's `old` and `new` text in `mutants.go` to the new code. |
 | `NO REPORT` | the run failed without naming a property | Usually a build error in the broken variant. Fix the break. |
 
-Each property P0 to P7 has at least one break. When you add a property, add a break for it and see it caught.
+Each property P0 to P8 has at least one break. When you add a property, add a break for it and see it caught.
 
 ## When the covered code changes
 
@@ -138,6 +140,6 @@ Each property P0 to P7 has at least one break. When you add a property, add a br
 ## Files
 
 - `prove`: the runner. `prove`, `prove stale`, `prove confirm`, `prove breaks`.
-- `mutants.go`: the twelve breaks, each with the property it targets and a sentence saying what it breaks.
+- `mutants.go`: the thirteen breaks, each with the property it targets and a sentence saying what it breaks.
 - `covered`, `confirmed`: the coverage record.
 - `internal/session/exhaustive_test.go`: the checker. Property IDs in its failure messages match the table above.

@@ -6,6 +6,7 @@ package tui
 import (
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -126,10 +127,14 @@ func (m Model) question() []string {
 	case session.Search:
 		return []string{bold.Render(rangeQuestion(p)), faint.Render(compare)}
 	case session.Realign:
-		return []string{
-			bold.Render("Move to where both files agree again"),
-			faint.Render("Both move j/k until colour and words match, then press s."),
+		how := faint.Render("Both move j/k until colour and words match, then press s.")
+		switch f := m.find; {
+		case f.note != "":
+			how = f.note
+		case f.open:
+			how = "The other screen's words: " + f.typed + "_"
 		}
+		return []string{bold.Render("Move to where both files agree again"), how}
 	case session.Done:
 		// The result, below.
 	}
@@ -239,10 +244,10 @@ var helpText = []string{
 	"  s  both screens show the same colour and words",
 	"  d  the screens differ",
 	"  u  undo the last step after a wrong key",
+	"  /  type the other screen's words to move the cursor there",
 	"Compare the colour's name and the three words, not the shade.",
 	"Check that both screens show the same step number.",
 	"The file lines can differ between screens. That is fine.",
-	"",
 	"│ marks lines behind the colour and words, ▶ the cursor.",
 	"≠ marks lines on this side that differ.",
 }
@@ -394,9 +399,13 @@ func (m Model) pane(v fileView, w, rows int) []string {
 	top = max(0, min(max(top, focus-rows+1), total-rows))
 	end := min(top+max(rows, 0), total)
 
+	// The lines in view are read in one pass. Finding one line on its own can
+	// scan the 63 before it.
+	first := sort.Search(n+1, func(line int) bool { return rowOf(line) >= top })
+	lines := slices.Collect(m.doc.Lines.Range(min(first, n), min(first+max(rows, 0), n)))
+
 	var out []string
-	// Row top belongs to a line no more than len(extras) above line top.
-	for line := max(0, top-len(extras)); line <= n; line++ {
+	for line := first; line <= n; line++ {
 		// A line's extra row is the row above it.
 		row := rowOf(line)
 		if _, extra := slices.BinarySearch(extras, line); extra && row > top && row <= end {
@@ -405,9 +414,11 @@ func (m Model) pane(v fileView, w, rows int) []string {
 		if row >= end {
 			break
 		}
-		if row >= top {
-			out = append(out, m.lineRow(v.mark(line), line, inside(v.covered, line), w))
+		var content []byte
+		if line < n {
+			content = lines[line-first]
 		}
+		out = append(out, m.lineRow(v.mark(line), line, content, inside(v.covered, line), w))
 	}
 	return out
 }
@@ -426,14 +437,14 @@ func (v fileView) mark(i int) string {
 
 func inside(h session.Hunk, i int) bool { return i >= h.Start && i < h.End }
 
-func (m Model) lineRow(mark string, i int, highlight bool, w int) string {
+func (m Model) lineRow(mark string, i int, content []byte, highlight bool, w int) string {
 	n := m.doc.Lines.Len()
 	digits := len(strconv.Itoa(n))
 	if i == n {
 		return fmt.Sprintf("%s %*s  %s", mark, digits, "", faint.Render("(end of file)"))
 	}
 	num := fmt.Sprintf("%*d", digits, i+1)
-	line := visible(m.doc.Lines.At(i), w)
+	line := visible(content, w)
 	if highlight {
 		num, line = window.Render(num), window.Render(line)
 	} else {
@@ -455,27 +466,36 @@ func describe(h session.Hunk) string {
 }
 
 func (m Model) footer() string {
-	type key struct{ k, what string }
-	var keys []key
-	switch m.prompt.Kind {
-	case session.Realign:
-		keys = []key{{"j/k", "move"}, {"PgUp/PgDn", "page"}, {"s", "same"}}
-	case session.Done:
-		if len(m.prompt.Hunks) > 0 {
-			keys = []key{{"n/p", "browse"}}
-		}
-	default:
-		keys = []key{{"s", "same"}, {"d", "different"}}
-	}
-	if m.prompt.Step > 1 {
-		keys = append(keys, key{"u", "undo"})
-	}
-	keys = append(keys, key{"?", "help"}, key{"q", "quit"})
+	keys := m.keys()
 	parts := make([]string, len(keys))
 	for i, k := range keys {
 		parts[i] = bold.Render(k.k) + " " + faint.Render(k.what)
 	}
 	return strings.Join(parts, "  ")
+}
+
+type footerKey struct{ k, what string }
+
+// keys are the keys that the footer names.
+func (m Model) keys() []footerKey {
+	var keys []footerKey
+	switch m.prompt.Kind {
+	case session.Realign:
+		if m.find.open {
+			return []footerKey{{"Enter", "find"}, {"Esc", "cancel"}}
+		}
+		keys = []footerKey{{"j/k", "move"}, {"/", "find words"}, {"s", "same"}}
+	case session.Done:
+		if len(m.prompt.Hunks) > 0 {
+			keys = []footerKey{{"n/p", "browse"}}
+		}
+	default:
+		keys = []footerKey{{"s", "same"}, {"d", "different"}}
+	}
+	if m.prompt.Step > 1 {
+		keys = append(keys, footerKey{"u", "undo"})
+	}
+	return append(keys, footerKey{"?", "help"}, footerKey{"q", "quit"})
 }
 
 // Result is a plain-text summary of a finished comparison, or "" before
@@ -522,6 +542,8 @@ func size(n int) string {
 	case n < 999_950:
 		// From 999,950 bytes on, one decimal place rounds up to 1000.0 kB.
 		return fmt.Sprintf("%.1f kB", float64(n)/1e3)
+	case n < 999_950_000:
+		return fmt.Sprintf("%.1f MB", float64(n)/1e6)
 	}
-	return fmt.Sprintf("%.1f MB", float64(n)/1e6)
+	return fmt.Sprintf("%.1f GB", float64(n)/1e9)
 }

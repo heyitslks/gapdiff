@@ -16,6 +16,7 @@ You cannot expect these things. The README's [Limits](../README.md#limits) secti
 - **Protection against a crafted collision.** A fingerprint has 36 bits. An attacker who can edit a file and try about 69 billion versions can make a different file show the same colour and words at one step.
 - **Protection on a machine that the attacker controls.** gapdiff trusts the operating system, the terminal, and the binary that runs.
 - **Protection against a person who presses the wrong key or misreads a word.** The step number and undo help two honest people to stay in step. They do not detect a person who lies.
+- **A visible difference in every line that differs.** Letters that look alike in two scripts, and an accented letter written as one character or as two, look the same on the screen. Their fingerprints differ, so gapdiff still reports the line.
 - **Secrecy.** gapdiff shows the file on the screen, and the people read fingerprints aloud.
 
 ## Threat model
@@ -46,7 +47,7 @@ The two people, their keyboards, their voices, and their machines are trusted.
 - The session is a deterministic function of the file and the answers. Two honest people are therefore always in the same round.
 - A fingerprint input names its kind of round and writes each line with its length, so two different sequences of lines never give the same hash input. What remains is a chance collision in 36 bits, about 1 in 69 billion per step.
 - The first step compares all bytes, so "identical" is reported only after a fingerprint of the whole file matched.
-- The exhaustive check in `.claude/skills/prove-session` runs the real `session`, `fingerprint` and `text` packages over every pair of files in six stated scopes and requires eight properties, among them the right verdict and that no differing line is outside a place. Its guide lists the bounds and what it does not cover. CI runs it, and CI runs 11 planted defects against it to show that it can fail.
+- The exhaustive check in `.claude/skills/prove-session` runs the real `session`, `fingerprint` and `text` packages over every pair of files in six stated scopes and requires nine properties, among them the right verdict and that no differing line is outside a place. Its guide lists the bounds and what it does not cover. CI runs it, and CI runs 13 planted defects against it to show that it can fail.
 - A random simulator and the unit tests cover larger files than the exhaustive check does.
 
 ### A file cannot take over the program or the terminal

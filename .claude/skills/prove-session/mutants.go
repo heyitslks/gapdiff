@@ -105,6 +105,12 @@ var mutants = []mutant{
 		new:  "r.cursor + delta",
 		what: "the realign cursor is not kept inside the file",
 	},
+	{
+		name: "find-misses-the-end", property: "P8", file: session, nth: 1,
+		old:  "for ; cursor <= n; cursor++ {",
+		new:  "for ; cursor < n; cursor++ {",
+		what: "Find() does not look at the end of the file",
+	},
 }
 
 func copyTree(src, dst string) error {

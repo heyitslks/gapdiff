@@ -41,7 +41,11 @@ func plainPane(m Model, v fileView, w, rows int) []string {
 			out = append(out, differs.Render("+ the other side has extra lines here"))
 			continue
 		}
-		out = append(out, m.lineRow(v.mark(r.line), r.line, inside(v.covered, r.line), w))
+		var content []byte
+		if r.line < m.doc.Lines.Len() {
+			content = m.doc.Lines.At(r.line)
+		}
+		out = append(out, m.lineRow(v.mark(r.line), r.line, content, inside(v.covered, r.line), w))
 	}
 	return out
 }

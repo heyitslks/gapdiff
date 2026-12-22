@@ -35,11 +35,15 @@ func open(t *testing.T, content string, w, h int) *screen {
 var namedKeys = map[string]rune{
 	"up": tea.KeyUp, "down": tea.KeyDown, "home": tea.KeyHome, "end": tea.KeyEnd,
 	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "enter": tea.KeyEnter, "esc": tea.KeyEscape,
+	"backspace": tea.KeyBackspace,
 }
 
 func keyPress(k string) tea.KeyPressMsg {
 	if code, ok := namedKeys[k]; ok {
 		return tea.KeyPressMsg{Code: code}
+	}
+	if k == "shift+space" {
+		return tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModShift}
 	}
 	r, _ := utf8.DecodeRuneInString(k)
 	return tea.KeyPressMsg{Text: k, Code: r}
@@ -65,7 +69,7 @@ func (s *screen) result() string {
 
 func (s *screen) text() string { return ansi.Strip(s.raw()) }
 
-func (s *screen) contains(want ...string) {
+func (s *screen) contains(want ...string) *screen {
 	s.t.Helper()
 	got := s.text()
 	for _, w := range want {
@@ -73,6 +77,7 @@ func (s *screen) contains(want ...string) {
 			s.t.Errorf("screen lacks %q:\n%s", w, got)
 		}
 	}
+	return s
 }
 
 func (s *screen) lacks(unwanted ...string) {
@@ -238,6 +243,64 @@ func TestRealignMovesTheCursor(t *testing.T) {
 	}
 }
 
+// words are the keys that type the three words over the lines from..to.
+func words(content string, from, to int) []string {
+	doc := text.Load([]byte(content))
+	fp := fingerprint.Window(doc.Lines.Range(from, to), false)
+	return strings.Split(strings.Join(fp.Words[:], " "), "")
+}
+
+func TestTypingTheOtherScreensWordsMovesTheCursorThere(t *testing.T) {
+	toRealign := []string{"d", "d", "d", "d", "d", "d"}
+	var b strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&b, "key%d\n", i+1)
+	}
+	content := b.String()
+	other := words(content, 149, 152)
+
+	s := open(t, content, 60, 16).press(toRealign...).press("/")
+	s.contains("The other screen's words: _", "Enter find  Esc cancel")
+	step := "Step 7"
+	s.press(other...).contains("The other screen's words: "+strings.Join(other, "")+"_", step)
+	s.press("enter").contains("▶ 150  key150", "Both move j/k", step)
+	s.press("s").contains("Everything from line 150 on", "Step 8")
+
+	// The other screen shows capitals, and Shift can stay held for the space.
+	s = open(t, content, 80, 24).press(toRealign...).press("/")
+	s.press(typedWithShift(other)...).press("enter").contains("▶ 150  key150")
+}
+
+func typedWithShift(keys []string) []string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = strings.ToUpper(k)
+		if k == " " {
+			out[i] = "shift+space"
+		}
+	}
+	return out
+}
+
+func TestEnterSaysWhatIsWrongWithTheWords(t *testing.T) {
+	s := open(t, lines(30), 60, 12).press("d", "d", "d", "d", "d", "d", "/")
+	s.press(strings.Split("zoo wolf", "")...).press("enter").contains("Type three words: zoo wolf")
+	s.press(strings.Split(" xzoo", "")...).press("enter").contains("gapdiff never shows this word: xzoo")
+	s.press("backspace").contains("The other screen's words: zoo wolf xzo_")
+}
+
+func TestWordsThatNoPlaceShowsLeaveTheCursor(t *testing.T) {
+	s := open(t, lines(30), 60, 16).press("d", "d", "d", "d", "d", "d", "j", "/")
+	s.press(strings.Split("zoo wolf zoo", "")...).press("enter").contains("No match in this file: zoo wolf zoo", "▶  2  line")
+	s.press("a").contains("The other screen's words: a_")
+	s.press("esc").contains("Both move j/k", "▶  2  line")
+	s.press("j").contains("▶  3  line")
+}
+
+func TestSlashDoesNothingOutsideRealign(t *testing.T) {
+	open(t, lines(30), 80, 24).press("/").contains("Whole file, exact bytes").press("s").contains("Result")
+}
+
 func TestRealignKeepsTheFirstDifferingLineInViewOn60x16(t *testing.T) {
 	s := open(t, lines(30), 60, 16).press("d", "d", "s", "d", "s", "d", "d")
 	s.contains("▶ 13  line")
@@ -265,6 +328,13 @@ func TestControlBytesInTheFileAreShownNotSent(t *testing.T) {
 			t.Errorf("screen sends %q to the terminal", bad)
 		}
 	}
+}
+
+// The end of the line is off the screen, so the marks are the only sign that
+// everything after the text is trailing space.
+func TestTrailingSpacesAreMarkedOnALineTooLongForTheScreen(t *testing.T) {
+	open(t, "key:"+strings.Repeat(" ", 2000)+"\n", 80, 24).contains("1  key:" + strings.Repeat("·", 40))
+	open(t, "key:"+strings.Repeat(" ", 2000)+"value\n", 80, 24).lacks("·")
 }
 
 func TestFileNameReachesTitleAndResultWithoutControlBytes(t *testing.T) {
@@ -388,6 +458,22 @@ func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
 		if b > 2*a+64<<10 {
 			t.Errorf("%s: drawing 200000 lines allocates %d bytes, drawing 200 lines %d", step.name, b, a)
 		}
+	}
+}
+
+// Drawing a screen of long lines must find the end of each line once, not once
+// for every row below it.
+func BenchmarkDrawLongLines(b *testing.B) {
+	line := strings.Repeat("x", 1_000_000) + "\n"
+	var m tea.Model = tui.New("config.txt", text.Load([]byte(strings.Repeat(line, 64))))
+	for range 6 {
+		m, _ = m.Update(keyPress("d"))
+	}
+	for _, k := range []string{"d", "d", "G"} {
+		m, _ = m.Update(keyPress(k))
+	}
+	for b.Loop() {
+		_ = m.View()
 	}
 }
 

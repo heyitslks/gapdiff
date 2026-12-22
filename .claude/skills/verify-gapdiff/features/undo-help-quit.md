@@ -40,3 +40,4 @@ Preconditions:
 - Moving the realign cursor is not a step. The step number stays the same while `j` and `k` change the fingerprint.
 - Quitting before the result screen prints nothing. An empty `after-quit.txt` is correct there.
 - `keys` presses `q` itself at the end when gapdiff is still running. Do not add a final `q` unless quitting is what you are proving.
+- While a person types words after `/` in a realign round, `q`, `u` and `?` do not act as keys. Only Ctrl+C quits.
