@@ -504,6 +504,10 @@ func (m Model) Result() string {
 	return b.String()
 }
 
+// Outcome is the result of a finished comparison, or 0 before the comparison
+// ends.
+func (m Model) Outcome() session.Outcome { return m.prompt.Outcome }
+
 func plural(n int, unit string) string {
 	if n == 1 {
 		return "1 " + unit

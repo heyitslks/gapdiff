@@ -23,7 +23,7 @@ Preconditions:
 - `verify doctor` reports no `FAIL`.
 - `diff $W/fixtures/base.conf $W/fixtures/edited.conf | grep '^[0-9]'` prints `12c12`, `40a41,43`, `61d63`, `75c77`.
 
-- **Full run.** Run `verify pair locate $W/fixtures/base.conf $W/fixtures/edited.conf`. The first line reads `done at step 35` with exit codes `0 and 0`.
+- **Full run.** Run `verify pair locate $W/fixtures/base.conf $W/fixtures/edited.conf`. The first line reads `done at step 35` with exit codes `1 and 1`.
 - **Side A result.** The `A printed` block reads `base.conf: differs in 4 places`, then `Line 12`, `After line 40, the other side has extra lines`, `Line 61`, `Line 75`.
 - **Side B result.** The `B printed` block reads `edited.conf: differs in 4 places`, then `Line 12`, `Lines 41 to 43`, `After line 63, the other side has extra lines`, `Line 77`.
 - **Agreement with diff.** Run `verify agree locate`. It prints `ok    side A printed the 4 places diff finds` and the same for side B. It reads `diff-says.txt` as `A-range letter B-range`. For `c` both sides list their range. For `a` side A reports `After line <A-range>` and side B lists its range. For `d` side A lists its range and side B reports `After line <B-range>`.

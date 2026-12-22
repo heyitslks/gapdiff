@@ -40,17 +40,17 @@ func TestRunWithoutStartingTheScreen(t *testing.T) {
 		{"no file", nil, 2, "", "give exactly one file"},
 		{"two files", []string{"a", "b"}, 2, "", "give exactly one file"},
 		{"unknown flag", []string{"--color"}, 2, "", "flag provided but not defined: -color"},
-		{"missing file", []string{filepath.Join(dir, "nope.txt")}, 1, "", `nope.txt": no such file`},
-		{"directory", []string{dir}, 1, "", "is a directory, give a file"},
-		{"device", []string{os.DevNull}, 1, "", "is not a regular file"},
+		{"missing file", []string{filepath.Join(dir, "nope.txt")}, 2, "", `nope.txt": no such file`},
+		{"directory", []string{dir}, 2, "", "is a directory, give a file"},
+		{"device", []string{os.DevNull}, 2, "", "is not a regular file"},
 	}
 	// Windows still reads a file with mode 0, and root reads any file.
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
-		tests = append(tests, invocation{"unreadable file", []string{unreadable}, 1, "", `secret.txt": cannot read: permission denied`})
+		tests = append(tests, invocation{"unreadable file", []string{unreadable}, 2, "", `secret.txt": cannot read: permission denied`})
 	}
 	// Windows reports a path through a file as a path that does not exist.
 	if runtime.GOOS != "windows" {
-		tests = append(tests, invocation{"path through a file", []string{filepath.Join(unreadable, "x")}, 1, "", `x": not a directory`})
+		tests = append(tests, invocation{"path through a file", []string{filepath.Join(unreadable, "x")}, 2, "", `x": not a directory`})
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -73,11 +73,11 @@ type brokenPipe struct{}
 
 func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
-func TestFailedWriteToStdoutExitsOne(t *testing.T) {
+func TestFailedWriteToStdoutExitsTwo(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"--version"}, {"--licenses"}} {
 		var stderr bytes.Buffer
-		if code := run(args, brokenPipe{}, &stderr); code != 1 {
-			t.Errorf("%v with a broken stdout: exit code = %d, want 1", args, code)
+		if code := run(args, brokenPipe{}, &stderr); code != 2 {
+			t.Errorf("%v with a broken stdout: exit code = %d, want 2", args, code)
 		}
 	}
 }

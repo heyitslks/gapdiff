@@ -174,7 +174,7 @@ func TestRunWritesNoFileWhenTheEnvironmentAsksBubbleTeaForLogs(t *testing.T) {
 		stdout string
 	}{
 		{"finished run", nil, 0, "service.conf: identical on both machines\n"},
-		{"run that panics", []tea.ProgramOption{tea.WithFilter(panicOnKey)}, 1, ""},
+		{"run that panics", []tea.ProgramOption{tea.WithFilter(panicOnKey)}, 2, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -194,6 +194,37 @@ func TestRunWritesNoFileWhenTheEnvironmentAsksBubbleTeaForLogs(t *testing.T) {
 			}
 			if left := files(t, cwd); len(left) > 0 {
 				t.Errorf("the run wrote %q, want no file", left)
+			}
+		})
+	}
+}
+
+// The exit status follows diff and cmp. A run that ends without a result must
+// not look like a run that found identical files.
+func TestTheExitStatusTellsTheResult(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "service.conf")
+	if err := os.WriteFile(file, []byte("a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, keys string
+		code       int
+		stdout     string
+	}{
+		{"identical", "sq", 0, "service.conf: identical on both machines\n"},
+		{"same lines, different format", "dsq", 1, "service.conf: same lines, different format\n"},
+		{"different lines", "dddddddsq", 1, "service.conf: differs in 1 place\n"},
+		{"quit before the result", "dq", 2, ""},
+		{"quit after undoing the result", "suq", 2, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			screenWithoutTerminal(t, tt.keys)
+			var stdout, stderr bytes.Buffer
+			if code := run([]string{file}, &stdout, &stderr); code != tt.code {
+				t.Errorf("exit code = %d, want %d, stderr %q", code, tt.code, stderr.String())
+			}
+			if !strings.HasPrefix(stdout.String(), tt.stdout) || (tt.stdout == "" && stdout.Len() > 0) {
+				t.Errorf("stdout = %q, want it to start with %q", stdout.String(), tt.stdout)
 			}
 		})
 	}
