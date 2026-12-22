@@ -6,7 +6,6 @@
 package main
 
 import (
-	"bytes"
 	_ "embed"
 	"errors"
 	"flag"
@@ -115,11 +114,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	path := flags.Arg(0)
-	doc, err := load(path)
+	file, doc, err := load(path)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
 		return exitNoResult
 	}
+	// Every step reads the file again.
+	defer func() { _ = file.Close() }()
 	// Bubble Tea writes a trace to the file TEA_TRACE names, and a panic log
 	// when TEA_DEBUG is true. No option turns either off, and gapdiff writes
 	// no file.
@@ -128,6 +129,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	final, err := tea.NewProgram(tui.New(filepath.Base(path), doc), programOptions...).Run()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "gapdiff:", err)
+		return exitNoResult
+	}
+	if err := doc.Err(); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gapdiff: %q: %v\n", path, withoutPath(err))
 		return exitNoResult
 	}
 	m := final.(tui.Model) //nolint:forcetypeassert // tui.Model.Update only returns a tui.Model, so a panic here is a bug in tui.
@@ -154,55 +159,57 @@ func say(stdout io.Writer, s string) int {
 	return 0
 }
 
-// maxFileSize refuses a file that no memory holds, such as a sparse file of
-// many terabytes, with a message instead of a crash. A smaller file can still
-// need more memory than this machine has.
+// maxFileSize refuses a file that would take minutes to read at every step,
+// such as a sparse file of many terabytes.
 const maxFileSize = 16e9
 
 // load opens path once and checks the file it opened, so the path cannot
-// change between the check and the read. O_NONBLOCK keeps the open from
-// waiting for a writer when path is a FIFO. Windows ignores the flag, and
-// opening a named pipe there does not wait.
-func load(path string) (*text.Document, error) {
+// change between the check and the read. The document reads from the file, so
+// the caller closes it at the end. O_NONBLOCK keeps the open from waiting for
+// a writer when path is a FIFO. Windows ignores the flag, and opening a named
+// pipe there does not wait.
+func load(path string) (file *os.File, doc *text.Document, err error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: reading the file named on the command line is the program's job.
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, fmt.Errorf("%q: no such file", path)
+		return nil, nil, fmt.Errorf("%q: no such file", path)
 	case errors.Is(err, fs.ErrPermission):
-		return nil, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
+		return nil, nil, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
 	case err != nil:
-		return nil, fmt.Errorf("%q: %w", path, withoutPath(err))
+		return nil, nil, fmt.Errorf("%q: %w", path, withoutPath(err))
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if err != nil {
+			_ = f.Close()
+		}
+	}()
 	info, err := f.Stat()
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("%q: %w", path, withoutPath(err))
+		return nil, nil, fmt.Errorf("%q: %w", path, withoutPath(err))
 	case info.IsDir():
-		return nil, fmt.Errorf("%q is a directory, give a file", path)
+		return nil, nil, fmt.Errorf("%q is a directory, give a file", path)
 	case !info.Mode().IsRegular():
-		return nil, fmt.Errorf("%q is not a regular file", path)
+		return nil, nil, fmt.Errorf("%q is not a regular file", path)
 	case info.Size() > maxFileSize:
-		return nil, fmt.Errorf("%q is too large, gapdiff reads at most %d GB", path, int64(maxFileSize/1e9))
+		return nil, nil, fmt.Errorf("%q is too large, gapdiff reads at most %d GB", path, int64(maxFileSize/1e9))
 	}
-	raw, err := read(f, info.Size())
-	if err != nil {
-		return nil, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
+	if doc, err = read(f, info.Size()); err != nil {
+		return nil, nil, fmt.Errorf("%q: cannot read: %w", path, withoutPath(err))
 	}
-	return text.Load(raw), nil
+	return f, doc, nil
 }
 
-// read reads the size bytes that the file had when it was opened. Following
-// a file that still grows would copy it into a larger buffer. Linux gives
-// size 0 for a file it makes up on the fly, such as those in /proc, so a file
-// of size 0 is read to its end.
-func read(f io.Reader, size int64) ([]byte, error) {
+// read reads the size bytes that the file had when it was opened, and not
+// what a file that still grows gets after that. Linux gives size 0 for a file
+// it makes up on the fly, such as those in /proc, so a file of size 0 is read
+// to its end and kept in memory.
+func read(f *os.File, size int64) (*text.Document, error) {
 	if size > 0 {
-		f = io.LimitReader(f, size)
+		return text.Open(f, size)
 	}
-	raw := bytes.NewBuffer(make([]byte, 0, size+bytes.MinRead))
-	_, err := raw.ReadFrom(f)
-	return raw.Bytes(), err
+	raw, err := io.ReadAll(f)
+	return text.Load(raw), err
 }
 
 // withoutPath drops the operation and the path that package os puts before

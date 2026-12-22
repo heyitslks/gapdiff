@@ -9,11 +9,22 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/heyitslks/gapdiff/internal/text"
 )
 
+// visible is b as text that is safe to send to a terminal of w columns.
 func visible(b []byte, w int) string {
-	limit := 4*w + 16
-	trailing := len(bytes.TrimRight(b, " \t"))
+	return visibleHead(text.Head{Text: b, Blank: len(bytes.TrimRight(b, " \t"))}, w)
+}
+
+// headSize is how much of a line visibleHead needs for w columns. The last
+// byte is not drawn. It says that the line goes on.
+func headSize(w int) int { return 4*w + 16 + 1 }
+
+// visibleHead is visible for a line of the file.
+func visibleHead(head text.Head, w int) string {
+	b, limit := head.Text, headSize(w)-1
 	cut := len(b) > limit
 	if cut {
 		// Cut between two characters. A character cut in half would show as
@@ -37,7 +48,7 @@ func visible(b []byte, w int) string {
 		case r == '\t':
 			mark("→")
 			sb.WriteString("   ")
-		case r == ' ' && i >= trailing:
+		case r == ' ' && i >= head.Blank:
 			mark("·")
 		case r < 0x20:
 			mark("^" + string(r+'@'))

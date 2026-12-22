@@ -11,10 +11,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"hash/maphash"
 	"io"
-	"iter"
 	"runtime"
 	"slices"
 	"sync"
@@ -51,8 +49,8 @@ func (e LineEnding) String() string {
 type Facts struct {
 	LineEnding   LineEnding
 	FinalNewline bool
-	// LoneCR says that the last line has no LF and ends in a CR. Load
-	// strips that CR like the CR of a CRLF.
+	// LoneCR says that the last line has no LF and ends in a CR. The line does
+	// not hold that CR, like the CR of a CRLF.
 	LoneCR bool
 	BOM    bool
 	Bytes  int
@@ -64,74 +62,9 @@ type Span struct {
 	Start, End int
 }
 
-// Lines are the lines of a file, without their line breaks. They alias the
-// file. A slice for each line would need 24 bytes per line, many times the
-// size of a file of short lines, so Lines keeps one byte per line and the
-// place of every 64th line.
-type Lines struct {
-	body []byte
-	// sizes holds the size of each line with its line break, or longLine for
-	// a line of that size or more.
-	sizes []uint8
-	// marks[i] is the offset in body of line i*markEvery.
-	marks []int
-}
-
-const (
-	longLine  = 255
-	markEvery = 64
-)
-
-// Len is the number of lines.
-func (l Lines) Len() int { return len(l.sizes) }
-
-// At is line i.
-func (l Lines) At(i int) []byte {
-	var at []byte
-	for line := range l.Range(i, i+1) {
-		at = line
-	}
-	return at
-}
-
-// Range yields the half-open range of lines between two line indexes. Like a
-// slice expression, it panics on a range outside the file.
-func (l Lines) Range(from, to int) iter.Seq[[]byte] {
-	if from < 0 || from > to || to > l.Len() {
-		panic(fmt.Sprintf("text: lines %d to %d of %d", from, to, l.Len()))
-	}
-	return func(yield func([]byte) bool) {
-		if from == to {
-			return
-		}
-		rest := l.body[l.marks[from/markEvery]:]
-		for i := from - from%markEvery; i < to; i++ {
-			size := int(l.sizes[i])
-			if size == longLine {
-				size = lineSize(rest)
-			}
-			line := bytes.TrimSuffix(rest[:size], []byte{'\n'})
-			if i >= from && !yield(bytes.TrimSuffix(line, []byte{'\r'})) {
-				return
-			}
-			rest = rest[size:]
-		}
-	}
-}
-
-// lineSize is the size of the first line of rest with its LF, if it has one.
-func lineSize(rest []byte) int {
-	if i := bytes.IndexByte(rest, '\n'); i >= 0 {
-		return i + 1
-	}
-	return len(rest)
-}
-
 // Document is a file split into normalised lines. A line does not hold its
 // line break, nor one CR before it.
 type Document struct {
-	Raw   []byte
-	Lines Lines
 	Facts Facts
 	// CRLF holds the lines that end in CRLF, in order, when the line ending
 	// is Mixed. The lines, the facts and CRLF together determine the bytes, so
@@ -329,21 +262,5 @@ func (d *Document) bom() int {
 // Load is Open of a file that is already in memory.
 func Load(raw []byte) *Document {
 	d, _ := Open(bytes.NewReader(raw), int64(len(raw))) // Reading memory does not fail.
-	d.Raw = raw
-	body := raw[d.bom():]
-	lines := Lines{body: body}
-	if n := d.Facts.Lines; n > 0 {
-		lines.sizes = make([]uint8, 0, n)
-		lines.marks = make([]int, 0, n/markEvery+1)
-	}
-	for rest := body; len(rest) > 0; {
-		size := lineSize(rest)
-		if lines.Len()%markEvery == 0 {
-			lines.marks = append(lines.marks, len(body)-len(rest))
-		}
-		lines.sizes = append(lines.sizes, uint8(min(size, longLine))) //nolint:gosec // G115: longLine fits.
-		rest = rest[size:]
-	}
-	d.Lines = lines
 	return d
 }

@@ -54,6 +54,20 @@ func (m Model) View() tea.View {
 
 func (m Model) render() string {
 	w, h := max(m.width, 1), max(m.height, 1)
+	screen := m.screen(w, h)
+	// Drawing reads the file again, so only now is it known whether what the
+	// screen shows is true.
+	if err := m.doc.Err(); err != nil {
+		return frame([]string{
+			bold.Render("No result"),
+			"gapdiff stopped: " + visible([]byte(err.Error()), w),
+			"Quit, and start again on both machines.",
+		}, bold.Render("q")+" "+faint.Render("quit"), w, h)
+	}
+	return screen
+}
+
+func (m Model) screen(w, h int) string {
 	if m.tooSmall() {
 		return frame([]string{
 			bold.Render("Terminal too small"),
@@ -382,7 +396,7 @@ func (m Model) pane(v fileView, w, rows int) []string {
 		}
 		return line + above
 	}
-	n := m.doc.Lines.Len()
+	n := m.doc.Facts.Lines
 	total := n + 1 + len(extras)
 
 	// The pane starts at v.top, on the extra row above that line if it has
@@ -399,10 +413,8 @@ func (m Model) pane(v fileView, w, rows int) []string {
 	top = max(0, min(max(top, focus-rows+1), total-rows))
 	end := min(top+max(rows, 0), total)
 
-	// The lines in view are read in one pass. Finding one line on its own can
-	// scan the 63 before it.
 	first := sort.Search(n+1, func(line int) bool { return rowOf(line) >= top })
-	lines := slices.Collect(m.doc.Lines.Range(min(first, n), min(first+max(rows, 0), n)))
+	heads := m.doc.Heads(min(first, n), min(first+max(rows, 0), n), headSize(w))
 
 	var out []string
 	for line := first; line <= n; line++ {
@@ -414,11 +426,11 @@ func (m Model) pane(v fileView, w, rows int) []string {
 		if row >= end {
 			break
 		}
-		var content []byte
+		var head text.Head
 		if line < n {
-			content = lines[line-first]
+			head = heads[line-first]
 		}
-		out = append(out, m.lineRow(v.mark(line), line, content, inside(v.covered, line), w))
+		out = append(out, m.lineRow(v.mark(line), line, head, inside(v.covered, line), w))
 	}
 	return out
 }
@@ -437,14 +449,14 @@ func (v fileView) mark(i int) string {
 
 func inside(h session.Hunk, i int) bool { return i >= h.Start && i < h.End }
 
-func (m Model) lineRow(mark string, i int, content []byte, highlight bool, w int) string {
-	n := m.doc.Lines.Len()
+func (m Model) lineRow(mark string, i int, head text.Head, highlight bool, w int) string {
+	n := m.doc.Facts.Lines
 	digits := len(strconv.Itoa(n))
 	if i == n {
 		return fmt.Sprintf("%s %*s  %s", mark, digits, "", faint.Render("(end of file)"))
 	}
 	num := fmt.Sprintf("%*d", digits, i+1)
-	line := visible(content, w)
+	line := visibleHead(head, w)
 	if highlight {
 		num, line = window.Render(num), window.Render(line)
 	} else {
@@ -499,10 +511,10 @@ func (m Model) keys() []footerKey {
 }
 
 // Result is a plain-text summary of a finished comparison, or "" before
-// the comparison ends.
+// the comparison ends or when the document has an error.
 func (m Model) Result() string {
 	p := m.prompt
-	if p.Kind != session.Done {
+	if p.Kind != session.Done || m.doc.Err() != nil {
 		return ""
 	}
 	name := ansi.Strip(visible([]byte(m.name), 200))
@@ -525,8 +537,13 @@ func (m Model) Result() string {
 }
 
 // Outcome is the result of a finished comparison, or 0 before the comparison
-// ends.
-func (m Model) Outcome() session.Outcome { return m.prompt.Outcome }
+// ends or when the document has an error.
+func (m Model) Outcome() session.Outcome {
+	if m.doc.Err() != nil {
+		return 0
+	}
+	return m.prompt.Outcome
+}
 
 func plural(n int, unit string) string {
 	if n == 1 {

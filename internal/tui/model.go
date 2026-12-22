@@ -63,7 +63,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) key(k string) (tea.Model, tea.Cmd) {
-	end := m.doc.Lines.Len()
+	if m.doc.Err() != nil {
+		if k == "q" || k == "ctrl+c" {
+			return m, tea.Quit
+		}
+		return m, nil
+	}
+	end := m.doc.Facts.Lines
 	page := max(1, m.height/2)
 	if m.find.open && !m.tooSmall() && k != "ctrl+c" {
 		return m.typeWords(k), nil

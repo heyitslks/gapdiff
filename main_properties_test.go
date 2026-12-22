@@ -188,13 +188,14 @@ func TestPropertyLoadReadsRegularFilesAndRefusesTheRestAtOnce(t *testing.T) {
 		}
 
 		type loaded struct {
-			doc *text.Document
-			err error
+			file *os.File
+			doc  *text.Document
+			err  error
 		}
 		done := make(chan loaded, 1)
 		go func() {
-			doc, err := load(path)
-			done <- loaded{doc, err}
+			f, doc, err := load(path)
+			done <- loaded{f, doc, err}
 		}()
 		var got loaded
 		select {
@@ -209,6 +210,9 @@ func TestPropertyLoadReadsRegularFilesAndRefusesTheRestAtOnce(t *testing.T) {
 			want := text.Load(content)
 			if got.doc.Facts != want.Facts || !slices.Equal(got.doc.CRLF, want.CRLF) || linesOf(got.doc) != linesOf(want) {
 				t.Fatalf("case %d: load(%s) has facts %+v and lines %q, want those of %q", c, path, got.doc.Facts, linesOf(got.doc), content)
+			}
+			if err := got.file.Close(); err != nil {
+				t.Fatal(err)
 			}
 		case got.err == nil:
 			t.Fatalf("case %d: load(%s), which names %s, gave no error, want one", c, path, target)

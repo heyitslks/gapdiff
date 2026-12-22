@@ -4,10 +4,12 @@
 package tui_test
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 
@@ -27,7 +29,12 @@ type screen struct {
 
 func open(t *testing.T, content string, w, h int) *screen {
 	t.Helper()
-	s := &screen{t: t, m: tui.New("config.txt", text.Load([]byte(content))), w: w, h: h}
+	return show(t, text.Load([]byte(content)), w, h)
+}
+
+func show(t *testing.T, doc *text.Document, w, h int) *screen {
+	t.Helper()
+	s := &screen{t: t, m: tui.New("config.txt", doc), w: w, h: h}
 	s.m, _ = s.m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return s
 }
@@ -425,10 +432,32 @@ func TestQAndCtrlCQuit(t *testing.T) {
 	}
 }
 
+// countedReads is a file in memory that counts the bytes read from it.
+type countedReads struct {
+	*bytes.Reader
+	read atomic.Int64
+}
+
+func (c *countedReads) ReadAt(p []byte, at int64) (int, error) {
+	n, err := c.Reader.ReadAt(p, at)
+	c.read.Add(int64(n))
+	return n, err
+}
+
 // Drawing used to build one row for every line of the file and then show a
 // screenful of them. Drawing a large file must cost about what drawing a
-// small one costs, at every kind of step.
+// small one costs, at every kind of step. Both files are longer than a chunk,
+// the least that gapdiff reads at once.
 func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
+	const chunk = 256 << 10
+	counted := func(content string) (*screen, *countedReads) {
+		file := &countedReads{Reader: bytes.NewReader([]byte(content))}
+		doc, err := text.Open(file, int64(len(content)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return show(t, doc, 80, 24), file
+	}
 	drawBytes := func(s *screen) uint64 {
 		const draws = 20
 		var before, after runtime.MemStats
@@ -439,7 +468,8 @@ func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
 		runtime.ReadMemStats(&after)
 		return (after.TotalAlloc - before.TotalAlloc) / draws
 	}
-	small, large := open(t, lines(200), 80, 24), open(t, lines(200_000), 80, 24)
+	small, _ := counted(strings.Repeat("x", chunk) + "\n" + lines(200))
+	large, file := counted(strings.Repeat("x", chunk) + "\n" + lines(200_000))
 	for _, step := range []struct {
 		name string
 		keys []string
@@ -460,6 +490,11 @@ func TestDrawingDoesNotVisitEveryLine(t *testing.T) {
 		a, b := drawBytes(small), drawBytes(large)
 		if b > 2*a+64<<10 {
 			t.Errorf("%s: drawing 200000 lines allocates %d bytes, drawing 200 lines %d", step.name, b, a)
+		}
+		before := file.read.Load()
+		large.raw()
+		if read := file.read.Load() - before; read > 4*chunk {
+			t.Errorf("%s: drawing reads %d bytes of the file, want at most 4 chunks", step.name, read)
 		}
 	}
 }

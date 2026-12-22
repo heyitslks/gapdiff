@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"fmt"
 	"math/rand/v2"
-	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -106,8 +105,10 @@ func TestPropertyATerminalThatIsTooSmallTakesNoAnswer(t *testing.T) {
 	}
 }
 
-func allLines(doc *text.Document) [][]byte {
-	return slices.Collect(doc.Lines.Range(0, doc.Facts.Lines))
+func allLines(doc *text.Document) string {
+	var b strings.Builder
+	doc.Reader().WriteLines(&b, doc.Facts.Lines)
+	return b.String()
 }
 
 // reformat writes the same lines with other line endings, another final
@@ -143,7 +144,7 @@ func TestPropertyAFormatOnlyResultSaysWhatDiffers(t *testing.T) {
 		}
 		rawA, rawB := reformat(r, lines), reformat(r, lines)
 		docA, docB := text.Load(rawA), text.Load(rawB)
-		if bytes.Equal(rawA, rawB) || !slices.EqualFunc(allLines(docA), allLines(docB), bytes.Equal) {
+		if bytes.Equal(rawA, rawB) || allLines(docA) != allLines(docB) {
 			continue
 		}
 		checked++

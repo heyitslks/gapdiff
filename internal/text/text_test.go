@@ -4,7 +4,6 @@
 package text_test
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 
@@ -82,18 +81,15 @@ func TestLoad(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			doc := text.Load([]byte(tt.raw))
-			var got []string
-			for l := range doc.Lines.Range(0, doc.Lines.Len()) {
-				got = append(got, string(l))
+			var want strings.Builder
+			for _, l := range tt.lines {
+				want.WriteString(l + "\n")
 			}
-			if !reflect.DeepEqual(got, tt.lines) {
-				t.Errorf("lines = %q, want %q", got, tt.lines)
+			if got := string(next(doc.Reader(), doc.Facts.Lines)); got != want.String() {
+				t.Errorf("lines = %q, want %q", got, want.String())
 			}
 			if doc.Facts != tt.facts {
 				t.Errorf("facts = %+v, want %+v", doc.Facts, tt.facts)
-			}
-			if string(doc.Raw) != tt.raw {
-				t.Errorf("raw = %q, want %q", doc.Raw, tt.raw)
 			}
 		})
 	}
@@ -117,49 +113,3 @@ func TestLineEndingNames(t *testing.T) {
 // a line in one byte. Every range must still hold the lines that a plain
 // split gives, for sizes around the largest that fits and for ranges on both
 // sides of a mark.
-func TestRangeMatchesAPlainSplit(t *testing.T) {
-	var want []string
-	for i := range 200 {
-		n := i % 5
-		if i%3 == 0 {
-			n = 250 + i%9
-		}
-		want = append(want, strings.Repeat(string(rune('a'+i%26)), n))
-	}
-	for _, end := range []string{"\n", "\r\n"} {
-		for _, last := range []string{"", end} {
-			lines := text.Load([]byte("\xEF\xBB\xBF" + strings.Join(want, end) + last)).Lines
-			if lines.Len() != len(want) {
-				t.Fatalf("%d lines, want %d", lines.Len(), len(want))
-			}
-			for from := 0; from <= len(want); from++ {
-				for to := from; to <= len(want); to++ {
-					i := from
-					for l := range lines.Range(from, to) {
-						if string(l) != want[i] {
-							t.Fatalf("break %q: line %d of Range(%d, %d) = %q, want %q", end, i, from, to, l, want[i])
-						}
-						i++
-					}
-					if i != to {
-						t.Fatalf("Range(%d, %d) yields %d lines", from, to, i-from)
-					}
-				}
-			}
-		}
-	}
-}
-
-func TestRangeOutsideTheFilePanics(t *testing.T) {
-	lines := text.Load([]byte("a\nb\n")).Lines
-	for _, r := range [][2]int{{-1, 1}, {1, 0}, {0, 3}, {3, 3}} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("Range(%d, %d) of 2 lines does not panic", r[0], r[1])
-				}
-			}()
-			lines.Range(r[0], r[1])
-		}()
-	}
-}

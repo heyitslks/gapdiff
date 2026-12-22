@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
@@ -14,14 +15,14 @@ import (
 
 // plainPane lays out every row of the file and then cuts the pane out of
 // them. It is the definition that pane must agree with.
-func plainPane(m Model, v fileView, w, rows int) []string {
+func plainPane(m Model, lines [][]byte, v fileView, w, rows int) []string {
 	type row struct {
 		line  int
 		extra bool
 	}
 	var all []row
 	top, focus := 0, 0
-	for i := 0; i <= m.doc.Lines.Len(); i++ {
+	for i := 0; i <= len(lines); i++ {
 		if i == max(v.top, 0) {
 			top = len(all)
 		}
@@ -41,11 +42,12 @@ func plainPane(m Model, v fileView, w, rows int) []string {
 			out = append(out, differs.Render("+ the other side has extra lines here"))
 			continue
 		}
-		var content []byte
-		if r.line < m.doc.Lines.Len() {
-			content = m.doc.Lines.At(r.line)
+		var head text.Head
+		if r.line < len(lines) {
+			l := lines[r.line]
+			head = text.Head{Text: l, Blank: len(bytes.TrimRight(l, " \t"))}
 		}
-		out = append(out, m.lineRow(v.mark(r.line), r.line, content, inside(v.covered, r.line), w))
+		out = append(out, m.lineRow(v.mark(r.line), r.line, head, inside(v.covered, r.line), w))
 	}
 	return out
 }
@@ -55,6 +57,7 @@ func TestPaneShowsTheRowsOfThePlainLayout(t *testing.T) {
 	checked := 0
 	for n := range maxLines + 1 {
 		m := New("config.txt", text.Load([]byte(strings.Repeat("line\n", n))))
+		lines := slices.Repeat([][]byte{[]byte("line")}, n)
 		// Every set of places where the other side has extra lines, with one
 		// of them listed twice and one range of lines that differ.
 		for set := range 1 << (n + 1) {
@@ -69,7 +72,7 @@ func TestPaneShowsTheRowsOfThePlainLayout(t *testing.T) {
 				for focus := -1; focus <= n+2; focus++ {
 					for rows := range n + 4 {
 						v := fileView{differ: differ, top: top, focus: focus}
-						got, want := m.pane(v, 40, rows), plainPane(m, v, 40, rows)
+						got, want := m.pane(v, 40, rows), plainPane(m, lines, v, 40, rows)
 						checked++
 						if !slices.Equal(got, want) {
 							t.Fatalf("%d lines, extra rows %b, top %d, focus %d, %d rows:\ngot\n%s\nwant\n%s",

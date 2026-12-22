@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -139,7 +140,9 @@ func TestLoadDoesNotBlockWhenThePathBecomesAFIFO(t *testing.T) {
 		// An error is a safe answer while the path changes under load. macOS 15
 		// sometimes fails the open itself with EINVAL. Only blocking is wrong.
 		for range 3000 {
-			_, _ = load(path)
+			if f, _, err := load(path); err == nil {
+				_ = f.Close()
+			}
 		}
 		close(loaded)
 	}()
@@ -225,6 +228,47 @@ func TestTheExitStatusTellsTheResult(t *testing.T) {
 			}
 			if !strings.HasPrefix(stdout.String(), tt.stdout) || (tt.stdout == "" && stdout.Len() > 0) {
 				t.Errorf("stdout = %q, want it to start with %q", stdout.String(), tt.stdout)
+			}
+		})
+	}
+}
+
+// A file that changes after gapdiff opened it gives no result, whatever the
+// people answer after that.
+func TestAFileThatChangesWhileGapdiffRunsExitsTwo(t *testing.T) {
+	for _, tt := range []struct {
+		name, keys string
+		change     func(path string) error
+	}{
+		{"modified in place", "dsq", func(path string) error { return os.WriteFile(path, []byte("a\nB\n"), 0o600) }},
+		{"truncated", "dsq", func(path string) error { return os.Truncate(path, 2) }},
+		{"modified before an answer that ends the comparison", "sq", func(path string) error { return os.WriteFile(path, []byte("a\nB\n"), 0o600) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "service.conf")
+			if err := os.WriteFile(file, []byte("a\nb\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			changed := false
+			changeOnFirstKey := func(_ tea.Model, msg tea.Msg) tea.Msg {
+				if _, ok := msg.(tea.KeyPressMsg); ok && !changed {
+					changed = true
+					if err := tt.change(file); err != nil {
+						t.Error(err)
+					}
+				}
+				return msg
+			}
+			screenWithoutTerminal(t, tt.keys, tea.WithFilter(changeOnFirstKey))
+			var stdout, stderr bytes.Buffer
+			if code := run([]string{file}, &stdout, &stderr); code != 2 {
+				t.Errorf("exit code = %d, want 2", code)
+			}
+			if stdout.Len() > 0 {
+				t.Errorf("stdout = %q, want nothing", stdout.String())
+			}
+			if want := fmt.Sprintf("gapdiff: %q: the file changed while gapdiff ran\n", file); stderr.String() != want {
+				t.Errorf("stderr = %q, want %q", stderr.String(), want)
 			}
 		})
 	}
