@@ -33,8 +33,8 @@ var hostileText = []string{
 // Property, guarding e0b32a7 (#15), where an option gapdiff does not know
 // was echoed to stderr with its control characters: for any arguments that
 // start with -, mixing option letters with hostile runes, stderr holds
-// only valid UTF-8 that is printable or a newline, and exit code 2 comes
-// with the help.
+// only valid UTF-8 that is printable or a newline, and ends with the help
+// unless it is about the one file that the arguments name.
 func TestPropertyStderrIsPrintableForAnyOption(t *testing.T) {
 	// A file named after the arguments must not exist and start the screen.
 	t.Chdir(t.TempDir())
@@ -68,7 +68,7 @@ func TestPropertyStderrIsPrintableForAnyOption(t *testing.T) {
 				t.Fatalf("case %d: %q: stderr sends %U to the terminal: %q", c, args, r, got)
 			}
 		}
-		if code == 2 && !strings.HasSuffix(got, usage) {
+		if code == 2 && !strings.HasSuffix(got, usage) && !strings.HasPrefix(got, `gapdiff: "`) {
 			t.Fatalf("case %d: %q: exit code 2, stderr %q, want it to end with the help", c, args, got)
 		}
 	}
@@ -113,9 +113,15 @@ func TestPropertyRunWritesNoFileForAnyLogSettings(t *testing.T) {
 
 			var stdout, stderr bytes.Buffer
 			code := run([]string{file}, &stdout, &stderr)
-			want := 0
-			if panics {
-				want = 1
+			want := 1
+			switch {
+			case stdout.Len() == 0:
+				want = 2
+			case strings.Contains(stdout.String(), "identical"):
+				want = 0
+			}
+			if panics && stdout.Len() > 0 {
+				t.Errorf("a run that panics printed %q", stdout.String())
 			}
 			if code != want {
 				t.Errorf("exit code = %d, want %d, stderr %q", code, want, stderr.String())

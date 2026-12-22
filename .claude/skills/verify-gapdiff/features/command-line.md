@@ -9,9 +9,10 @@
 - `cli-licenses` prints gapdiff's license, the word list notice and the third-party notices to stdout and exits 0.
 - `cli-arg-count` exits 2 with `gapdiff: give exactly one file` and the usage for zero or two arguments.
 - `cli-unknown-flag` exits 2 and names the flag.
-- `cli-missing-file` exits 1 with `gapdiff: "<path>": no such file`.
-- `cli-directory` exits 1 with `gapdiff: "<path>" is a directory, give a file`.
-- `cli-no-terminal` exits 1 with an error that mentions `TTY` when no terminal is available.
+- `cli-missing-file` exits 2 with `gapdiff: "<path>": no such file`.
+- `cli-directory` exits 2 with `gapdiff: "<path>" is a directory, give a file`.
+- `cli-exit-status` exits 0 for identical files, 1 for files that differ in lines or format, and 2 without a result. The drives in [whole-file verdict](./whole-file-verdict.md), [locate differences](./locate-differences.md) and [undo, help and quit](./undo-help-quit.md) show each code.
+- `cli-no-terminal` exits 2 with an error that mentions `TTY` when no terminal is available.
 
 ## How to get to it (user POV)
 
@@ -31,9 +32,9 @@ Preconditions:
 - **No argument.** Run with no arguments. Code `2`. Stderr starts with `gapdiff: give exactly one file` and includes the usage. Stdout is empty.
 - **Two arguments.** Run with `a b`. Code `2` and the same stderr.
 - **Unknown flag.** Run with `--bogus`. Code `2`. Stderr contains `-bogus`.
-- **Missing file.** Run with `/nonexistent`. Code `1`. Stderr is `gapdiff: "/nonexistent": no such file`.
-- **Directory.** Run with `.`. Code `1`. Stderr is `gapdiff: "." is a directory, give a file`.
-- **No terminal.** Run `$G $W/fixtures/base.conf </dev/null` from a shell with no controlling terminal, such as an agent's command tool. Code `1`. Stderr contains `TTY`.
+- **Missing file.** Run with `/nonexistent`. Code `2`. Stderr is `gapdiff: "/nonexistent": no such file`.
+- **Directory.** Run with `.`. Code `2`. Stderr is `gapdiff: "." is a directory, give a file`.
+- **No terminal.** Run `$G $W/fixtures/base.conf </dev/null` from a shell with no controlling terminal, such as an agent's command tool. Code `2`. Stderr contains `TTY`.
 - **Empty file.** Run `: > $W/fixtures/empty.conf` and `verify pair empty $W/fixtures/empty.conf $W/fixtures/base.conf`. It ends `done at step 8`. Side A prints `empty.conf: differs in 1 place` and `Before line 1, the other side has extra lines`. Side B prints `Lines 1 to 90`. In `$E/empty/transcript.txt` side A shows the same fingerprint for every `search` step, because an empty file has nothing more to hash.
 
 ## Gotchas

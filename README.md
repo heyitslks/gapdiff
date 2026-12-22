@@ -80,6 +80,16 @@ After a difference, the line numbers on the two screens can differ. Compare only
 
 When you quit, gapdiff prints the result to the terminal, so it stays in your scrollback.
 
+The exit status tells a script the result. It follows `diff` and `cmp`:
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The two files are identical. |
+| 1 | The two files differ, in their lines or only in their format. |
+| 2 | There is no result. gapdiff could not read the file or start the screen, the arguments were wrong, or you quit before the result. |
+
+`--help`, `--version` and `--licenses` exit 0.
+
 gapdiff compares lines exactly. Trailing spaces and tabs count. The screen shows trailing spaces as `·` and tabs as `→`, and shows control characters and invalid UTF-8 as visible codes such as `^[` and `\x9B`. Characters that draw nothing or look like a space, such as a no-break space or a variation selector, show as their code point, such as `<U+00A0>`.
 
 ## How many steps it takes
