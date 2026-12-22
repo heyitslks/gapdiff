@@ -6,6 +6,7 @@ When the lines differ, gapdiff leads both people to each differing place. It sea
 
 - `locate-search` narrows to the first differing line with rounds titled `Lines N to M` and `Line N`.
 - `locate-realign` shows this side's text with `≠` on differing lines and a cursor `▶` that `j`, `k`, arrows, `PgUp`, `PgDn`, `g` and `G` move.
+- `locate-find-words` moves the cursor to the first place that shows three typed words, after `/` in a realign round.
 - `locate-insert-delete` reports lines only the other side has as `After line N, the other side has extra lines`.
 - `locate-result-list` lists every place on the result screen and browses them with `n` and `p`.
 - `locate-printed` prints `<name>: differs in N places` and the list after `q`.
@@ -31,6 +32,8 @@ Preconditions:
 - **Realign screens.** Read `$E/locate/realign-step17-A.txt` and `realign-step17-B.txt`. Both show the same colour and words. Side A has `▶` on line 41 and no `≠`. Side B has `≠` on lines 41 to 43 and `▶` on line 44.
 - **Result list.** Read `$E/locate/done-B.txt`. It shows `This file differs in 4 places. Browse them with n and p.`, the four entries with `›` on the first, and line 12 marked `≠` in the file view.
 - **Browse.** Run `verify keys browse $W/fixtures/edited.conf 80 24 d d d d d d G s n p`. The run reaches `done` at step 8. Compare `$E/browse/08-s.txt`, `09-n.txt` and `10-p.txt`. The `›` marker stays on the only entry and the file view does not break.
+- **Find the other screen's words.** Side A of the `locate` drive stands on line 41 in step 17. Read its three words in `$E/locate/transcript.txt`. Run `verify keys find $W/fixtures/edited.conf 80 24 d d d d d d / <letters> enter`, with each letter and each space between the words, `' '`, as one argument. The screen after `/` shows `The other screen's words: _`. The last line of the output reads `cursor at line 44`, with the same fingerprint as side A, still at step 7.
+- **Words that are not there.** Run `verify keys find-miss $W/fixtures/edited.conf 80 24 d d d d d d / z o o ' ' z o o ' ' z o o enter esc`. The screen after `enter` shows `No match in this file: zoo zoo zoo`, and the cursor stays at line 1.
 - **Your own files.** For a changed feature, make a pair that exercises it and run `verify pair <name> <a> <b>`. Cover an edit on line 1, an edit on the last line, appended lines, and two edits fewer than three lines apart.
 
 ## Gotchas

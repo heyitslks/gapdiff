@@ -273,6 +273,45 @@ func (s *Session) Move(delta int) {
 	s.enter(snapshot{r, s.now.hunks})
 }
 
+// Find moves the realign cursor to the first place, from the first differing
+// line on, that shows these three words, and says whether there is one. If
+// there is none, or outside Realign, it does nothing.
+func (s *Session) Find(words [3]string) bool {
+	r, ok := s.now.round.(realignRound)
+	if !ok {
+		return false
+	}
+	// window holds the lines at cursor, read in one pass over the file.
+	var window [][]byte
+	cursor := r.start
+	stopHere := func(cut bool) bool {
+		if fingerprint.Window(slices.Values(window), cut).Words != words {
+			return false
+		}
+		s.enter(snapshot{realignRound{r.start, cursor}, s.now.hunks})
+		return true
+	}
+	n := s.doc.Lines.Len()
+	for line := range s.doc.Lines.Range(r.start, n) {
+		window = append(window, line)
+		if len(window) < windowLines {
+			continue
+		}
+		if stopHere(false) {
+			return true
+		}
+		window = window[1:]
+		cursor++
+	}
+	for ; cursor <= n; cursor++ {
+		if stopHere(true) {
+			return true
+		}
+		window = window[min(1, len(window)):]
+	}
+	return false
+}
+
 // Undo goes back one step. At the first step it does nothing.
 func (s *Session) Undo() {
 	if len(s.history) == 0 {

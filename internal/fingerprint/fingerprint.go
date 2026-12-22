@@ -70,6 +70,9 @@ var wordlist string
 
 var words = strings.Fields(wordlist)
 
+// IsWord says whether a fingerprint can show w.
+func IsWord(w string) bool { return slices.Contains(words, w) }
+
 // Bytes fingerprints a whole file byte for byte.
 func Bytes(raw []byte) Fingerprint {
 	h := start("bytes")
@@ -166,9 +169,10 @@ func (p *Prefixes) Of(k int, cut bool) Fingerprint {
 }
 
 // Window fingerprints the realign window at a cursor. cut says that the file
-// ended inside the window.
+// ended inside the window. A search for a window fingerprints one per line of
+// the file, so its buffer is small.
 func Window(lines iter.Seq[[]byte], cut bool) Fingerprint {
-	h := start("window")
+	h := startSized("window", 512)
 	flag(h, cut)
 	items(h, lines)
 	return finish(h)
@@ -182,8 +186,10 @@ type hasher struct {
 	buf []byte
 }
 
-func start(domain string) *hasher {
-	h := &hasher{sum: sha256.New(), buf: make([]byte, 0, 32<<10)}
+func start(domain string) *hasher { return startSized(domain, 32<<10) }
+
+func startSized(domain string, size int) *hasher {
+	h := &hasher{sum: sha256.New(), buf: make([]byte, 0, size)}
 	item(h, []byte("gapdiff "+domain))
 	return h
 }

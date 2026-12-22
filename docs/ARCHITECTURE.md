@@ -36,7 +36,7 @@ Each round shows a fingerprint. Both people answer `s` if the two fingerprints a
 | Realign | The 3 lines at this side's cursor | The files agree again from here. Record the place, then Rest from the cursor | Not offered. The people move their cursors instead |
 | Done | Nothing. The screen shows the result | | |
 
-The search ends at the first line that differs. The session then enters Realign. Each person moves a cursor on their own side until both screens show the same fingerprint. The lines between the first differing line and the cursor become one place that differs. The anchor moves to the cursor, and the comparison continues with Rest.
+The search ends at the first line that differs. The session then enters Realign. Each person moves a cursor on their own side until both screens show the same fingerprint. A person can also type the three words on the other screen, and `Find` moves the cursor to the first place on this side that shows them. Like any cursor move, that is not a step. The lines between the first differing line and the cursor become one place that differs. The anchor moves to the cursor, and the comparison continues with Rest.
 
 Undo restores the previous snapshot of the round and the places. Each answer pushes one snapshot.
 

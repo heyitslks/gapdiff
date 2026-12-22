@@ -1,6 +1,6 @@
 go test fuzz v1
 []byte("0")
 string("0")
-[]byte("0yx")
+[]byte("\b\x01\x00")
 byte('P')
 byte('\x06')

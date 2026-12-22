@@ -6,8 +6,12 @@
 package tui
 
 import (
+	"slices"
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/heyitslks/gapdiff/internal/fingerprint"
 	"github.com/heyitslks/gapdiff/internal/session"
 	"github.com/heyitslks/gapdiff/internal/text"
 )
@@ -22,7 +26,21 @@ type Model struct {
 	height  int
 	help    bool
 	hunk    int
+	find    find
 }
+
+// find is the search for the other screen's words in a realign round.
+type find struct {
+	open  bool
+	typed string
+	// note says why the last Enter did not move the cursor. The next key
+	// clears it.
+	note string
+}
+
+// maxTyped is the length of three words of 8 letters, the longest in the word
+// list, with a space after each.
+const maxTyped = 27
 
 // New starts a comparison of doc, shown under fileName.
 func New(fileName string, doc text.Document) Model {
@@ -47,6 +65,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) key(k string) (tea.Model, tea.Cmd) {
 	end := m.doc.Lines.Len()
 	page := max(1, m.height/2)
+	if m.find.open && !m.tooSmall() && k != "ctrl+c" {
+		return m.typeWords(k), nil
+	}
 	switch k {
 	case "q", "ctrl+c":
 		return m, tea.Quit
@@ -65,6 +86,8 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 		}
 	case "u":
 		m.session.Undo()
+	case "/":
+		m.find.open = m.prompt.Kind == session.Realign
 	case "j", "down", "n":
 		m = m.move(1)
 	case "k", "up", "p":
@@ -82,8 +105,49 @@ func (m Model) key(k string) (tea.Model, tea.Cmd) {
 	m.prompt = m.session.Prompt()
 	if m.prompt.Step != step {
 		m.hunk = 0
+		m.find = find{}
 	}
 	return m, nil
+}
+
+// typeWords handles a key while the person types the other screen's words.
+func (m Model) typeWords(k string) Model {
+	f := &m.find
+	f.note = ""
+	// People type the capitals on the other screen with Shift held, and some
+	// terminals then report Shift with Space, Enter and Backspace too.
+	switch k = strings.TrimPrefix(k, "shift+"); k {
+	case "esc":
+		m.find = find{}
+	case "enter":
+		words := strings.Fields(f.typed)
+		if len(words) != 3 {
+			f.note = "Type three words: " + f.typed
+			break
+		}
+		if i := slices.IndexFunc(words, func(w string) bool { return !fingerprint.IsWord(w) }); i >= 0 {
+			f.note = "gapdiff never shows this word: " + words[i]
+			break
+		}
+		if m.session.Find([3]string(words)) {
+			m.prompt = m.session.Prompt()
+			m.find = find{}
+		} else {
+			// The next words are for another place.
+			m.find = find{open: true, note: "No match in this file: " + f.typed}
+		}
+	case "backspace", "ctrl+h":
+		f.typed = f.typed[:max(len(f.typed)-1, 0)]
+	default:
+		if k == "space" {
+			k = " "
+		}
+		k = strings.ToLower(k)
+		if len(k) == 1 && (k == " " || k >= "a" && k <= "z") && len(f.typed) < maxTyped {
+			f.typed += k
+		}
+	}
+	return m
 }
 
 func (m Model) move(delta int) Model {

@@ -68,7 +68,7 @@ verify agree <name>
 verify keys <name> <file> <cols> <rows> [key ...]
 ```
 
-Each key is one argument. Printable keys are literal: `s`, `d`, `u`, `j`, `k`, `g`, `G`, `n`, `p`, `'?'`, `q`. Named keys are `up`, `down`, `pgup`, `pgdn`, `home`, `end`, `enter`, `esc`, `ctrl+c`. The harness saves the screen after every key and prints one line per key with the step number, the round kind (`bytes`, `rest`, `search`, `realign`, `done`), the fingerprint, and the cursor line in realign. It presses `q` at the end if gapdiff is still running.
+Each key is one argument. Printable keys are literal: `s`, `d`, `u`, `j`, `k`, `g`, `G`, `n`, `p`, `'?'`, `/`, `q`. Named keys are `up`, `down`, `pgup`, `pgdn`, `home`, `end`, `enter`, `esc`, `ctrl+c`. The harness saves the screen after every key and prints one line per key with the step number, the round kind (`bytes`, `rest`, `search`, `realign`, `done`), the fingerprint, and the cursor line in realign. It presses `q` at the end if gapdiff is still running.
 
 Stable handles on the screen, all plain text:
 

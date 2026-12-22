@@ -500,3 +500,41 @@ func TestThePromptFollowsEveryChangeOfTheStep(t *testing.T) {
 	s.Answer(session.Different)
 	want("the window after a key realign ignores", s.Prompt().Fingerprint, fingerprint.Window(lines.Range(0, 0), true))
 }
+
+func TestFindGoesToTheFirstPlaceThatShowsTheWords(t *testing.T) {
+	// The three lines at line 9 are also at line 4 and line 14.
+	doc := text.Load([]byte(strings.Repeat("x\ny\nz\na\nb\n", 4)))
+	n := doc.Lines.Len()
+	s := session.New(doc)
+	shown := func(from, to int, cut bool) [3]string {
+		return fingerprint.Window(doc.Lines.Range(from, to), cut).Words
+	}
+	if s.Find(shown(3, 6, false)) || s.Prompt().Kind != session.Bytes {
+		t.Error("Find before a realign round found something")
+	}
+	for s.Prompt().Kind != session.Realign {
+		s.Answer(session.Different)
+	}
+	step := s.Prompt().Step
+	for _, tt := range []struct {
+		name  string
+		words [3]string
+		at    int
+	}{
+		{"the first of four", shown(8, 11, false), 3},
+		{"the first differing line, behind the cursor", shown(0, 3, false), 0},
+		{"the last line", shown(n-1, n, true), n - 1},
+		{"the end of the file", shown(n, n, true), n},
+	} {
+		if !s.Find(tt.words) || s.Prompt().From != tt.at {
+			t.Errorf("%s: cursor at index %d, want %d", tt.name, s.Prompt().From, tt.at)
+		}
+	}
+	s.Move(-2)
+	if s.Find([3]string{"zoo", "zoo", "zoo"}) || s.Prompt().From != n-2 {
+		t.Errorf("words that no place shows: cursor at index %d, want it left at %d", s.Prompt().From, n-2)
+	}
+	if s.Prompt().Step != step {
+		t.Errorf("Find changed the step to %d", s.Prompt().Step)
+	}
+}
