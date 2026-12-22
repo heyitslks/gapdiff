@@ -1,0 +1,25 @@
+main_test.go
+  s_6caef05ec23b8c::t_ab04415c9a5a83 129-173
+main.go
+  s_6caef05ec23b8c::t_77fc7442ed28fc 134-138,149,151,157,162-178,180-189,191
+README.md
+  s_6caef05ec23b8c::t_594540698227ef 270-271
+docs/ASSURANCE.md
+  s_6caef05ec23b8c::t_7427416402786a 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "833e83045b4b399ca5fe84a0fe702517e780033441566c8e4949217ece3f1fa4",
+  "prompts": {},
+  "sessions": {
+    "s_6caef05ec23b8c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "023361c3-84ca-4877-b869-7c74074d0729",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
