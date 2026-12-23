@@ -1,0 +1,102 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// Command tools does the work around gapdiff: generated files, checks of the repository, and
+/// releases. Run it from the repository root.
+namespace tools
+
+priv const USAGE: str = """
+    Usage: blood run tools -- <command>
+
+    texts [--check]             write THIRD_PARTY_NOTICES and app/texts.blood from
+                                the license files, or check that they are current
+    headers [--fix]             list the source files without the copyright and
+                                license lines, or add the lines
+    signoff <base> <head>       check that every commit has its author's sign-off
+    mistakes                    plant mistakes in core one at a time, and check
+                                that its tests notice every one
+    build <platform> <dir>      build gapdiff with the settings of a release, for
+                                darwin_arm64, linux_amd64, linux_arm64 or
+                                windows_amd64
+    pack <version> <binaries> <out>
+                                pack the binaries of a release into archives
+    sbom <version> <file>       write the SBOM of a release, in SPDX
+    verify <version> <dir> [trusted_root.jsonl]
+                                check a downloaded release
+    demo                        record docs/demo.gif
+
+    """
+
+/// Why a command stops, ready to print.
+struct Stop { why: str }
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        let done = try {
+            match (args.get_cloned(0) ?? "", args.len()) {
+                ("texts", 1) => texts(false)?,
+                ("texts", 2) if args[1] == "--check" => texts(true)?,
+                ("headers", 1) => headers(false)?,
+                ("headers", 2) if args[1] == "--fix" => headers(true)?,
+                ("signoff", 3) => signoff(args[1], args[2])?,
+                ("mistakes", 1) => mistakes()?,
+                ("build", 3) => build(args[1], args[2])?,
+                ("pack", 4) => pack(args[1], args[2], args[3])?,
+                ("sbom", 3) => sbom(args[1], args[2])?,
+                ("verify", 3) => verify(args[1], args[2], .None)?,
+                ("verify", 4) => verify(args[1], args[2], .Some(args[3].clone()))?,
+                ("demo", 1) => demo()?,
+                _ => fail Stop { why: USAGE },
+            }
+        }
+        match done {
+            .Ok(_) => 0,
+            .Err(e) => { std.sys.Stdio.eprintln(e.why); 1 },
+        }
+    }
+}
+
+fn say(text: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out("$text\n") }
+
+fn read(path: str) -> str needs { std.sys.Fs } fails { Stop } {
+    match (try std.sys.Fs.read(path)) {
+        .Ok(bytes) => std.bytes.to_str(bytes) ?? fail Stop { why: "$path is not UTF-8 text" },
+        .Err(e) => fail Stop { why: "cannot read $path: ${e.kind}" },
+    }
+}
+
+fn save(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Stop } {
+    match (try std.sys.Fs.write(path, bytes.to_vec())) {
+        .Ok(_) => (),
+        .Err(e) => fail Stop { why: "cannot write $path: ${e.kind}" },
+    }
+}
+
+/// Runs a program and gives what it writes. Every exit status is an answer, but a program that
+/// does not start is not.
+fn attempt(program: str, args: Vec<str>, folder: str = "") -> std.sys.Output needs { std.sys.Process } fails { Stop } {
+    let command = std.sys.command(program)
+    command.args = args.clone()
+    command.cwd = folder.clone()
+    match (try std.sys.Process.run_status(command)) {
+        .Ok(output) => output,
+        .Err(e) => fail Stop { why: "cannot run $program: ${e.kind}" },
+    }
+}
+
+/// Runs a program that must succeed, and gives its output.
+fn run(program: str, args: Vec<str>, folder: str = "") -> str needs { std.sys.Process } fails { Stop } {
+    let output = attempt(program, args, folder)?
+    if output.status is .Code { code: 0 } {} else {
+        fail Stop { why: "$program ${std.text.join(args, " ")}: ${output.status}\n${output.stdout}${output.stderr}" }
+    }
+    output.stdout.clone()
+}
+
+/// The lines of a text, without an empty last one.
+fn lines(text: str) -> Vec<str> {
+    let all = std.text.split(text, "\n")
+    if all.len() > 0 && all[all.len() - 1].len() == 0 { let _ = all.pop() ?? "" }
+    all
+}

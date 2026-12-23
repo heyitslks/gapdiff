@@ -1,0 +1,57 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace gapdiff
+
+/// An argument as a person could type it, or as a shell could expand it from a file name.
+priv fn draw_argument(mut t: std.Tape) -> str {
+    let out = ["", "-", "--", "--help", "--version", "-x", "/"][t.pick(7)].clone()
+    for _ in 0..t.pick(4) { out.push(["a", " ", "=", "\x1b[2J", "\n", "\u{9B}", "\u{202E}", "é", "\""][t.pick(9)]) }
+    out
+}
+
+fn is_option(arg: str) -> bool { arg.len() > 1 && arg.starts_with("-") }
+
+test "an argument is an option or a file, and never the wrong one of the two" {
+    verify.property(name: "arguments", seed: 51, trials: 5000) { mut t =>
+        let arg = draw_argument(mut t)
+        let after = draw_argument(mut t)
+        let alone = match parse([arg.clone()]) {
+            .Compare { path } => path == arg && !is_option(arg),
+            .Print { text } => is_option(arg) && text.len() > 0,
+            .Wrong { why } => is_option(arg) && !why.contains("\x1b") && !why.contains("\n") && !why.contains("\u{9B}") && !why.contains("\u{202E}"),
+        }
+        alone
+            && parse(["--", arg.clone()]) == Request.Compare { path: arg.clone() }
+            && (is_option(arg) || parse([arg, after]) is .Wrong(_))
+    }
+}
+
+/// Every key press that a terminal can report, with what it holds down.
+priv fn presses(mods: u8, kind: u8) -> Vec<terminal.Event> {
+    let codes: Vec<u32> = Vec.from_fn(0x3000, { i => i.to_u32() })
+    for (code, _) in NAMED_KEYS { codes.push(code) }
+    [terminal.Event.Key { code, mods, kind } for code in codes]
+}
+
+priv fn commands(events: Vec<terminal.Event>) -> Vec<screen.Command> {
+    let found: Vec<screen.Command> = []
+    for event in events {
+        let .Some(name) = key_name(event) else { continue }
+        let .Some(command) = screen.Command.of_key(name) else { continue }
+        if !found.any({ c => c == command }) { found.push(command) }
+    }
+    found
+}
+
+test "a terminal can send a key for every command" {
+    let found = commands(presses(0, terminal.KEY_PRESS))
+    for command in screen.Command.values() { assert found.any({ c => c == command }) }
+}
+
+test "a key that is held with Ctrl or Alt only quits, and a key that is let go does nothing" {
+    assert commands(presses(terminal.MOD_CTRL, terminal.KEY_PRESS)) == [screen.Command.Quit]
+    assert commands(presses(terminal.MOD_ALT, terminal.KEY_PRESS)).len() == 0
+    assert commands(presses(terminal.MOD_SUPER, terminal.KEY_PRESS)).len() == 0
+    assert commands(presses(0, terminal.KEY_RELEASE)).len() == 0
+}

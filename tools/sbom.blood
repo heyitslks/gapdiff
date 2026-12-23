@@ -1,0 +1,145 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+/// An SPDX 2.3 document, with the fields that the format requires and those that a scanner of
+/// vulnerabilities uses.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Sbom {
+    spdx_version: str
+    data_license: str
+    @std.Json(rename: "SPDXID")
+    id: str
+    name: str
+    document_namespace: str
+    creation_info: Creation
+    packages: Vec<Part>
+    relationships: Vec<Relation>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Creation { created: str, creators: Vec<str> }
+
+/// Something that is in the binary.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Part {
+    @std.Json(rename: "SPDXID")
+    id: str
+    name: str
+    version_info: str
+    download_location: str
+    files_analyzed: bool = false
+    license_concluded: str = "NOASSERTION"
+    license_declared: str
+    copyright_text: str = "NOASSERTION"
+    external_refs: Vec<Reference>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Reference { reference_category: str, reference_type: str, reference_locator: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Relation { spdx_element_id: str, relationship_type: str, related_spdx_element: str }
+
+/// A package in package.lock.
+struct Locked { name: str, commit: str, path: str, deps: Vec<str> }
+
+/// Writes the SBOM of a release: every package in the binaries, at the version that package.lock
+/// names, and what the binaries contain beside packages.
+fn sbom(version: str, out: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let number = version.strip_prefix("v") ?? version
+    let blood = toolchain(read("workspace.blood")?)?
+    let commit = run("git", ["rev-parse", "HEAD"])?.trim()
+    let seconds = std.num.parse_i64(run("git", ["log", "-1", "--format=%ct"])?.trim()) ?? fail Stop { why: "the commit has no time" }
+    let made = std.time.format_rfc3339(std.time.Timestamp { ns: seconds * 1_000_000_000 })
+    let packages = linked(read("app/package.blood")?, locked(read("package.lock")?))?
+    let doc = document(number, blood, commit, made, packages)
+    save(out, "${std.json.encode_pretty(doc)}\n")?
+    say("wrote $out with ${doc.packages.len()} packages")
+}
+
+fn document(number: str, blood: str, commit: str, made: str, packages: Vec<Locked>) -> Sbom {
+    let source = "git+https://github.com/anomalyco/blood@v$blood"
+    let parts: Vec<Part> = [
+        part("gapdiff", number, "git+https://github.com/$REPOSITORY@$commit", "Apache-2.0", "pkg:github/$REPOSITORY@v$number"),
+        part("blood-std", blood, source, "MIT", "pkg:github/anomalyco/blood@v$blood#std"),
+        part("musl", "1.2.4", "https://musl.libc.org/releases/musl-1.2.4.tar.gz", "MIT", "pkg:generic/musl@1.2.4"),
+        part("bip39-english-word-list", "1", "https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt", "MIT", "pkg:github/bitcoin/bips#bip-0039"),
+    ]
+    for p in packages {
+        parts.push(part("blood-${p.name}", blood, "git+https://github.com/anomalyco/blood@${p.commit}#${p.path}", "MIT", "pkg:github/anomalyco/blood@v$blood#${p.path}"))
+    }
+    let relations: Vec<Relation> = [
+        Relation { spdx_element_id: "SPDXRef-DOCUMENT", relationship_type: "DESCRIBES", related_spdx_element: parts[0].id.clone() },
+    ]
+    for i in 1..parts.len() {
+        relations.push(Relation { spdx_element_id: parts[0].id.clone(), relationship_type: "CONTAINS", related_spdx_element: parts[i].id.clone() })
+    }
+    Sbom {
+        spdx_version: "SPDX-2.3",
+        data_license: "CC0-1.0",
+        id: "SPDXRef-DOCUMENT",
+        name: "gapdiff-$number",
+        document_namespace: "https://github.com/$REPOSITORY/sbom/$number-$commit",
+        creation_info: Creation { created: made.clone(), creators: ["Tool: gapdiff-tools-$number"] },
+        packages: parts,
+        relationships: relations,
+    }
+}
+
+priv fn part(name: str, version: str, from_url: str, license: str, purl: str) -> Part {
+    Part {
+        id: "SPDXRef-${name.replace(".", "-")}",
+        name: name.clone(),
+        version_info: version.clone(),
+        download_location: from_url.clone(),
+        license_declared: license.clone(),
+        external_refs: [Reference { reference_category: "PACKAGE-MANAGER", reference_type: "purl", reference_locator: purl.clone() }],
+    }
+}
+
+/// The packages of a lock file.
+fn locked(lock: str) -> Vec<Locked> {
+    let out: Vec<Locked> = []
+    for line in lines(lock) {
+        let field = line.trim()
+        let quoted = std.text.split(field, "\"")
+        if field.starts_with("LockedDep {") {
+            out.push(Locked { name: "", commit: "", path: "", deps: [] })
+        } else if out.len() > 0 && quoted.len() > 2 {
+            let last = out.len() - 1
+            if field.starts_with("name: ") { out[last].name = quoted[1].clone() }
+            if field.starts_with("commit: ") { out[last].commit = quoted[1].clone() }
+            if field.starts_with("path: ") { out[last].path = quoted[1].clone() }
+            if field.starts_with("deps: ") { out[last].deps = [quoted[i].clone() for i in 1..quoted.len() if i % 2 == 1] }
+        }
+    }
+    out
+}
+
+/// The packages that a package file names, and those that they need in turn. A package that only
+/// tests use is not in the binary.
+fn linked(package: str, lock: Vec<Locked>) -> Vec<Locked> fails { Stop } {
+    let names: Vec<str> = []
+    for line in lines(package) {
+        let field = line.trim()
+        if field.starts_with("test_deps:") { break }
+        if field.starts_with("Dep { name: \"") && field.contains("source: .Blood") { names.push(std.text.split(field, "\"")[1].clone()) }
+    }
+    let out: Vec<Locked> = []
+    let next: u64 = 0
+    while next < names.len() {
+        let found = [p.clone() for p in lock if p.name == names[next]]
+        if found.len() != 1 { fail Stop { why: "package.lock does not hold ${names[next]} once" } }
+        for dep in found[0].deps { if !names.any({ n => n == dep }) { names.push(dep.clone()) } }
+        out.push(found[0].clone())
+        next += 1
+    }
+    out
+}

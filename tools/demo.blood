@@ -1,0 +1,124 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+/// The file that the demo compares: `valkey/values.yaml` of valkey-helm at a fixed commit. The demo
+/// downloads it, and the repository holds no copy.
+priv const VALUES: str = "https://raw.githubusercontent.com/valkey-io/valkey-helm/c1f326f2c8f3a42d6f78906ba6ae77dda99a57a9/valkey/values.yaml"
+priv const VALUES_SUM: str = "45ec0a3b4baec70d6a13b2d8ea5247e30bf4b4fb0d6ca4e8d6b91fc6b9bd0a12"
+
+/// The keys that both people press, in order. `drive pair` on the two files prints them, and a `j`
+/// moves the cursor where the files go on differing.
+priv const KEYS: [str; 17] = ["d", "d", "s", "d", "d", "d", "d", "j", "s", "d", "d", "s", "s", "d", "j", "s", "s"]
+
+/// The settings of every tape. The width gives gapdiff 67 columns. Below 60 it takes no answer.
+priv const TAPE: str = """
+    Set Shell bash
+    Set FontSize 16
+    Set Width 740
+    Set Padding 20
+    Set Framerate 12
+    Set TypingSpeed 60ms
+    Set Theme "Catppuccin Mocha"
+
+    """
+
+/// One of the two people: the name of the host, the folder of their copy, and the picture above
+/// their terminal.
+priv struct Person { host: str, folder: str, label: str }
+
+/// Records docs/demo.gif: two terminals side by side that compare two copies of a Helm values
+/// file. The online host has the file as published, and the airgapped host has two changed lines.
+/// It needs vhs, ttyd, ffmpeg and curl, and the network for the download.
+fn demo() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Stop } {
+    in_folder { work =>
+        let published = run("curl", ["-sSfL", VALUES.clone()])?
+        if std.text.to_hex(std.crypto.sha256(published).to_vec()) != VALUES_SUM {
+            fail Stop { why: "$VALUES is not the file that the demo was made for" }
+        }
+        let changed = published.replace("registry: \"docker.io\"", "registry: \"registry.corp.internal:5000\"")
+        let people = [
+            Person { host: "build-01", folder: "online", label: "\\033[32m●\\033[0m online host \\033[2mbuild-01\\033[0m" },
+            Person { host: "vault-07", folder: "airgapped", label: "\\033[31m●\\033[0m airgapped host \\033[2mvault-07\\033[0m" },
+        ]
+        for folder in ["bin", "online", "airgapped"] { let _ = run("mkdir", ["$work/$folder"])? }
+        save("$work/online/values.yaml", published)?
+        save("$work/airgapped/values.yaml", second_change(changed)?)?
+        let _ = run("blood", ["build", "app", "--release", "-o", "$work/bin/gapdiff"])?
+
+        let tapes: Vec<str> = []
+        for person in people {
+            tapes.push("$work/${person.folder}-label.tape")
+            save(tapes[tapes.len() - 1], label(person, work))?
+            tapes.push("$work/${person.folder}.tape")
+            save(tapes[tapes.len() - 1], session(person, work))?
+        }
+        let results = std.tasks.par_map_dynamic(tapes, 1) { tape => (try run("vhs", [tape.clone()])) }
+        for recorded in results {
+            if recorded is .Err(e) { fail Stop { why: e.why.clone() } }
+        }
+        let _ = run("ffmpeg", [
+            "-loglevel", "error", "-y",
+            "-i", "$work/online.gif", "-i", "$work/airgapped.gif", "-i", "$work/online.png", "-i", "$work/airgapped.png",
+            "-filter_complex", FILTER.clone(), "docs/demo.gif",
+        ])?
+    }?
+    say("wrote docs/demo.gif")
+}
+
+priv const FILTER: str = """
+    [2:v][0:v]vstack[left];
+    [3:v][1:v]vstack[right];
+    [left]pad=iw+2:ih:0:0:color=0x45475a[left];
+    [left][right]hstack=shortest=1,split[a][b];
+    [a]palettegen=stats_mode=diff[palette];
+    [b][palette]paletteuse=dither=none
+    """
+
+/// Changes line 16, the first empty image tag.
+priv fn second_change(text: str) -> str fails { Stop } {
+    let all = std.text.split(text, "\n")
+    if all.len() < 16 || !all[15].contains("tag: \"\"") { fail Stop { why: "line 16 of values.yaml is no empty tag" } }
+    all[15] = all[15].replace("tag: \"\"", "tag: \"9.0.1\"")
+    std.text.join(all, "\n")
+}
+
+/// A tape that takes a picture of one line of text. It goes above a recording, where it stays while
+/// gapdiff fills the terminal. The sleep keeps the shell prompt out of the picture.
+priv fn label(p: Person, work: str) -> str {
+    """
+    ${TAPE}Set Height 62
+    Hide
+    Type "tput civis; clear; printf '${p.label}'; sleep 9"
+    Enter
+    Sleep 1s
+    Show
+    Screenshot "$work/${p.folder}.png"
+    Sleep 500ms
+
+    """
+}
+
+/// The tape of one person. Both get the same keys and the same pauses, so the two recordings stay
+/// in step.
+priv fn session(p: Person, work: str) -> str {
+    let tape = """
+        ${TAPE}Set Height 440
+        Output "$work/${p.folder}.gif"
+        Hide
+        Type "cd $work/${p.folder} && PATH=$work/bin:$$PATH && PS1='ops@${p.host}:~/valkey$$ ' && clear"
+        Enter
+        Sleep 1s
+        Show
+        Sleep 1s
+        Type "gapdiff values.yaml"
+        Sleep 500ms
+        Enter
+        Sleep 3s
+
+        """
+    for key in KEYS { tape.push("Type \"$key\"\nSleep ${if key == "j" { "1300ms" } else { "1100ms" }}\n") }
+    tape.push("Sleep 2s\nType \"n\"\nSleep 3s\nType \"q\"\nSleep 4s\n")
+    tape
+}

@@ -1,0 +1,12 @@
+/// Drives the real program in pseudo-terminals, as two people would, and checks what it prints
+/// against `diff`. It shares no code with gapdiff, so a mistake in gapdiff cannot hide here.
+Package {
+    name: "drive"
+    entry: "drive.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "pty", source: .Blood, allow_ffi: true }
+        Dep { name: "vt", source: .Blood, caps: [.Env] }
+    ]
+    ffi: Ffi {}
+}

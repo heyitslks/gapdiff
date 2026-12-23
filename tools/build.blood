@@ -1,0 +1,57 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+/// A platform that gapdiff is released for.
+struct Platform {
+    /// The name in the file names of a release.
+    name: str
+    target: str
+    program: str
+}
+
+const PLATFORMS: [Platform; 4] = [
+    Platform { name: "darwin_arm64", target: "macos-arm64", program: "gapdiff" },
+    // With musl the binary is static, so it runs on every Linux distribution.
+    Platform { name: "linux_amd64", target: "x86_64-unknown-linux-musl", program: "gapdiff" },
+    Platform { name: "linux_arm64", target: "aarch64-unknown-linux-musl", program: "gapdiff" },
+    Platform { name: "windows_amd64", target: "x86_64-pc-windows-msvc", program: "gapdiff.exe" },
+]
+
+/// Settings that change the binary. Without them Blood builds for the machines of recent years:
+/// for AVX2, for ARMv8.2 on Linux, and for macOS 15. Airgapped machines are often older.
+priv const SETTINGS: [str; 2] = ["BLOOD_CPU=generic", "MACOSX_DEPLOYMENT_TARGET=13.0"]
+
+/// Variables of the caller that say where the programs of the build are. No other variable
+/// reaches the build, so none can change the binary.
+priv const PASSED: [str; 5] = ["PATH", "HOME", "TMPDIR", "BLOOD_CC", "BLOOD_MUSL_SYSROOT"]
+
+priv fn named(platform: str) -> Platform fails { Stop } {
+    for p in PLATFORMS { if p.name == platform { return p.clone() } }
+    fail Stop { why: "$platform is not one of ${std.text.join([p.name.clone() for p in PLATFORMS], ", ")}" }
+}
+
+/// Builds gapdiff for one platform with the settings of a release, and writes it to `out`. For
+/// Windows it writes LLVM IR and a script, and `pwsh bootstrap.ps1` in that folder makes the
+/// binary on Windows.
+fn build(platform: str, out: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let p = named(platform)?
+    let command = std.sys.command("blood")
+    command.args = ["build", "app", "--release", "--target", p.target.clone()]
+    let windows = p.program.ends_with(".exe")
+    if windows { command.args.push("--emit-ir") }
+    let _ = run("mkdir", ["-p", out.clone()])?
+    command.args.push("-o")
+    command.args.push(if windows { out.clone() } else { "$out/${p.program}" })
+    let variables = [s.clone() for s in SETTINGS]
+    for name in PASSED { if std.sys.Env.var_non_empty(name) is .Some(value) { variables.push("$name=$value") } }
+    command.env = .Some(variables)
+    match (try std.sys.Process.run_status(command)) {
+        .Ok(output) => {
+            if output.status is .Code { code: 0 } {} else { fail Stop { why: "blood build: ${output.status}\n${output.stdout}${output.stderr}" } }
+        },
+        .Err(e) => fail Stop { why: "cannot run blood: ${e.kind}" },
+    }
+    say("built $out for $platform")
+}

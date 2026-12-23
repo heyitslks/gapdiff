@@ -1,0 +1,32 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+/// Checks that every commit in `base..head` has the line by which its author certifies the
+/// Developer Certificate of Origin. `git commit -s` writes it.
+fn signoff(base: str, head: str) needs { std.sys.Process, std.sys.Stdio } fails { Stop } {
+    // git puts these bytes between the fields and the commits. No name or subject can hold them.
+    let format = "--format=%h%x1f%an%x1f%ae%x1f%s%x1f%(trailers:key=Signed-off-by,valueonly)%x1e"
+    let log = run("git", ["log", "--no-merges", format, "$base..$head"])?
+    let missing = unsigned(log)
+    if missing.len() > 0 {
+        fail Stop { why: "${std.text.join(missing, "\n")}\nThese commits lack the sign-off. Add it with: git rebase --signoff $base" }
+    }
+    say("every commit has its author's sign-off")
+}
+
+/// The commits of a log that lack the line of their author. A bot cannot certify anything, so its
+/// commits need none.
+fn unsigned(log: str) -> Vec<str> {
+    let missing: Vec<str> = []
+    for commit in std.text.split(log, "\x1e") {
+        let fields = std.text.split(commit.trim(), "\x1f")
+        if fields.len() < 5 || fields[1].ends_with("[bot]") { continue }
+        let author = "${fields[1]} <${fields[2]}>"
+        let signed = false
+        for line in lines(fields[4]) { if line == author { signed = true } }
+        if !signed { missing.push("${fields[0]} ${fields[3]}: no \"Signed-off-by: $author\"") }
+    }
+    missing
+}

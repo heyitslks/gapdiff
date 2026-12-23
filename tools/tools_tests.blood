@@ -1,0 +1,148 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+/// Some bytes, with long runs of the same one, as in a program.
+fn some_bytes(mut t: std.Tape) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for _ in 0..t.pick(6) {
+        let b = t.pick(256).to_u8()
+        for _ in 0..t.pick(2000) { out.push(b) }
+    }
+    out
+}
+
+fn some_items(mut t: std.Tape) -> Vec<Item> {
+    [Item { name: "file$i", bytes: some_bytes(mut t), runs: t.pick(2) == 0 } for i in 0..1 + t.pick(5)]
+}
+
+test "a tar archive holds every file, its mode and the time of the commit" {
+    verify.property(name: "tar", seed: 41, trials: 300) { mut t =>
+        let items = some_items(mut t)
+        let time = t.pick(2_000_000_000).to_i64()
+        let packed = tarred("top", items, time)?
+        let plain = std.compress.gzip.decompress(packed, 1 << 30)?
+        let r = tar.Reader.new()
+        r.push(plain)
+        r.finish()
+        let unpacked: Vec<Item> = []
+        let good = true
+        loop {
+            match r.next()? {
+                .Entry { header } => {
+                    good = good && header.mtime == time && header.uid == 0
+                    if header.kind is .Directory { continue }
+                    unpacked.push(Item { name: header.path.clone(), bytes: [], runs: header.mode == 0o755 })
+                },
+                .Data { at, len } => {
+                    let chunk = r.buffer()[at..at + len].to_vec()
+                    unpacked[unpacked.len() - 1].bytes.append_copy(chunk)
+                },
+                .EntryEnd => (),
+                .End => break,
+                .NeedMore => return false,
+            }
+        }
+        if unpacked.len() != items.len() { return false }
+        for i in 0..items.len() {
+            good = good && unpacked[i].name == "top/${items[i].name}" && unpacked[i].runs == items[i].runs
+                && unpacked[i].bytes == items[i].bytes
+        }
+        good && packed == tarred("top", items, time)?
+    }
+}
+
+test "a zip archive holds every file" {
+    verify.property(name: "zip", seed: 42, trials: 300) { mut t =>
+        let items = some_items(mut t)
+        let packed = zipped("top", items)?
+        let archive = zip.Archive.from_bytes(packed)?
+        let good = archive.entries().len() == items.len()
+        for item in items { good = good && archive.bytes("top/${item.name}", zip.Options.default())? == item.bytes }
+        good
+    }
+}
+
+test "adding the header changes nothing else, and never happens twice" {
+    verify.property(name: "header", seed: 43, trials: 2000) { mut t =>
+        let script = t.pick(2) == 0
+        let shebang = if script { "#!/bin/sh\n" } else { "" }
+        let rest = std.text.join(["line ${t.pick(100)}" for _ in 0..t.pick(5)], "\n")
+        let path = if script { "run" } else { ["a.blood", "b.yml", "c.ps1"][t.pick(3)].clone() }
+        let .Some(fixed) = with_header(path, "$shebang$rest") else { return false }
+        fixed.starts_with(shebang) && fixed.ends_with(rest) && fixed.contains("SPDX-License-Identifier: Apache-2.0\n")
+            && with_header(path, fixed) is .None
+    }
+}
+
+test "a file that is no source file needs no header" {
+    assert with_header("README.md", "# gapdiff\n") is .None
+}
+
+/// What `git log` prints for one commit.
+fn commit(name: str, trailers: str) -> str { "abc\x1f$name\x1f$name@example.com\x1fsubject\x1f$trailers\x1e\n" }
+
+test "only the author can sign off a commit, and a bot needs no sign-off" {
+    let log = std.text.join([
+        commit("ann", "ann <ann@example.com>\n"),
+        commit("ben", "ann <ann@example.com>\n"),
+        commit("cat", "ann <ann@example.com>\ncat <cat@example.com>\n"),
+        commit("dan", ""),
+        commit("helper[bot]", ""),
+    ], "")
+    let missing = unsigned(log)
+    assert missing.len() == 2
+    assert missing[0].contains("Signed-off-by: ben <ben@example.com>")
+    assert missing[1].contains("Signed-off-by: dan <dan@example.com>")
+}
+
+test "the texts in the program are the files, byte for byte" {
+    let made = embedded("a \"quote\" \\ $$x\n\n  end\n", "words\n", "notices")?
+    assert made.contains("LICENSE: str = r#\"a \"quote\" \\ $$x\n\n  end\n\"#\n")
+    assert (try embedded("this \"# ends it", "", "")) is .Err(_)
+}
+
+test "the SBOM lists what the program needs, and nothing that only a test needs" {
+    let lock = """
+        Lock {
+          deps: [
+            LockedDep {
+              name: "used"
+              commit: "c1"
+              path: "pkg/used"
+              deps: ["below"]
+            }
+            LockedDep {
+              name: "tested"
+              commit: "c1"
+              path: "pkg/tested"
+            }
+            LockedDep {
+              name: "below"
+              commit: "c1"
+              path: "pkg/below"
+              deps: ["used"]
+            }
+          ]
+        }
+        """
+    let package = """
+        Package {
+            deps: [
+                Dep { name: "core", source: .Workspace }
+                Dep { name: "used", source: .Blood }
+            ]
+            test_deps: [
+                Dep { name: "tested", source: .Blood }
+            ]
+        }
+        """
+    let found = linked(package, locked(lock))?
+    assert [p.name.clone() for p in found] == ["used", "below"]
+    assert (try linked(package, [])) is .Err(_)
+    let text = std.json.encode(document("1.2.3", "9.9", "abc", "2026-01-01T00:00:00Z", found))
+    for part in ["\"SPDXID\":\"SPDXRef-DOCUMENT\"", "\"spdxVersion\":\"SPDX-2.3\"", "\"name\":\"blood-below\"", "\"name\":\"musl\""] {
+        assert text.contains(part)
+    }
+}

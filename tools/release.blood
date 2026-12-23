@@ -1,0 +1,81 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+/// The files next to the binary. The binary contains the word list and the code of others, and
+/// their licenses require the notices to go with every copy.
+priv const DOCUMENTS: [str; 4] = ["LICENSE", "README.md", "THIRD_PARTY_NOTICES", "core/bip39.NOTICE"]
+
+/// One file of an archive.
+struct Item { name: str, bytes: Vec<u8>, runs: bool }
+
+/// Packs `binaries/<platform>/gapdiff` for every platform, and writes SHA256SUMS. The same
+/// binaries and commit always give the same bytes: the files are in a fixed order, they have the
+/// time of the commit, and they belong to no one.
+fn pack(version: str, binaries: str, out: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let number = version.strip_prefix("v") ?? version
+    let time = std.num.parse_i64(run("git", ["log", "-1", "--format=%ct"])?.trim()) ?? fail Stop { why: "the commit has no time" }
+    let _ = run("mkdir", ["-p", out.clone()])?
+    let sums = ""
+    for platform in PLATFORMS {
+        let Platform { name, program, .. } = platform
+        let items: Vec<Item> = [Item { name: program.clone(), bytes: load("$binaries/$name/$program")?, runs: true }]
+        for path in DOCUMENTS {
+            items.push(Item { name: std.path.file_name(path) ?? path.clone(), bytes: load(path)?, runs: false })
+        }
+        items.sort_by { a, b => std.text.cmp(a.name, b.name) }
+        let folder = "gapdiff_${number}_$name"
+        let (archive, bytes) = if program.ends_with(".exe") {
+            ("$folder.zip", zipped(folder, items)?)
+        } else {
+            ("$folder.tar.gz", tarred(folder, items, time)?)
+        }
+        save("$out/$archive", bytes)?
+        sums.push("${std.text.to_hex(std.crypto.sha256(bytes).to_vec())}  $archive\n")
+        say("packed $archive")
+    }
+    save("$out/SHA256SUMS", sums)?
+}
+
+priv fn load(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Stop } {
+    match (try std.sys.Fs.read(path)) {
+        .Ok(bytes) => bytes,
+        .Err(e) => fail Stop { why: "cannot read $path: ${e.kind}" },
+    }
+}
+
+fn tarred(folder: str, items: Vec<Item>, time: i64) -> Vec<u8> fails { Stop } {
+    let made = try {
+        let archive: Vec<u8> = []
+        let w = tar.Writer.for_format(.Ustar, tar.Options.standard())
+        w.write_entry(tar.Header { path: "$folder/", kind: .Directory, mode: 0o755, mtime: time }, b"", mut archive)?
+        for item in items {
+            let header = tar.Header {
+                path: "$folder/${item.name}",
+                size: item.bytes.len(),
+                mode: if item.runs { 0o755 } else { 0o644 },
+                mtime: time,
+            }
+            w.write_entry(header, item.bytes, mut archive)?
+        }
+        tar.Writer.finish(move w, mut archive)?
+        archive
+    }
+    match made {
+        .Ok(archive) => std.compress.gzip.compress_level(archive, 9),
+        .Err(e) => fail Stop { why: "cannot pack $folder: $e" },
+    }
+}
+
+fn zipped(folder: str, items: Vec<Item>) -> Vec<u8> fails { Stop } {
+    let made = try {
+        let archive = zip.Archive.new()
+        for item in items { archive.put("$folder/${item.name}", item.bytes, .Deflated)? }
+        archive.to_bytes()
+    }
+    match made {
+        .Ok(archive) => archive,
+        .Err(e) => fail Stop { why: "cannot pack $folder: $e" },
+    }
+}

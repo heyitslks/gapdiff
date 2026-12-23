@@ -1,0 +1,109 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+priv const REPOSITORY: str = "heyitslks/gapdiff"
+/// The repository's numeric ID. A bundle names the repository that its signer ran in, and the ID
+/// tells this repository from any later one with its name.
+priv const REPOSITORY_ID: str = "1502344089"
+priv const WORKFLOW: str = "heyitslks/gapdiff/.github/workflows/build.yml"
+
+/// Checks a downloaded release: the checksums, the build provenance of every file, the SBOM
+/// attestation of every archive, and the signature of SHA256SUMS. The release workflow runs it
+/// before it publishes a release, and the README shows the same commands one by one.
+///
+/// Without a trusted root, gh fetches the attestations from GitHub, and gh and cosign fetch the
+/// current Sigstore keys. With the file that `gh attestation trusted-root` writes, every check
+/// runs from the bundles in `dir` and that file, and needs no network.
+fn verify(version: str, dir: str, root: Option<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let release = "gapdiff_${version.strip_prefix("v") ?? version}"
+    let archives = checked_sums(release, dir)?
+    say("ok    SHA256SUMS matches the ${archives.len()} archives")
+
+    let provenance = "$dir/${release}_provenance.sigstore.json"
+    let sbom = "${release}_sbom.spdx.json"
+    let files = archives.clone()
+    files.push("SHA256SUMS")
+    files.push(sbom)
+    for file in files {
+        attested("$dir/$file", provenance, [], root)?
+        say("ok    build provenance of $file")
+    }
+    for file in archives {
+        attested("$dir/$file", "$dir/${release}_sbom.sigstore.json", ["--predicate-type", "https://spdx.dev/Document/v2.3"], root)?
+        say("ok    SBOM attestation of $file")
+    }
+    signed(dir, root)?
+    say("ok    cosign signature of SHA256SUMS")
+}
+
+/// The archives that SHA256SUMS lists, one for each platform, after checking their sums.
+priv fn checked_sums(release: str, dir: str) -> Vec<str> needs { std.sys.Fs } fails { Stop } {
+    let archives: Vec<str> = []
+    for line in lines(read("$dir/SHA256SUMS")?) {
+        let fields = std.text.split_whitespace(line)
+        if fields.len() != 2 { fail Stop { why: "SHA256SUMS has a line that is no checksum: $line" } }
+        let (sum, name) = (fields[0].clone(), fields[1].clone())
+        if std.text.to_hex(std.crypto.sha256(load("$dir/$name")?).to_vec()) != sum {
+            fail Stop { why: "$name is not the file that SHA256SUMS describes" }
+        }
+        archives.push(name)
+    }
+    for platform in PLATFORMS {
+        let name = "${release}_${platform.name}"
+        if !archives.any({ a => a == "$name.tar.gz" || a == "$name.zip" }) || archives.len() != PLATFORMS.len() {
+            fail Stop { why: "SHA256SUMS does not list exactly one archive of $release for each platform" }
+        }
+    }
+    archives
+}
+
+/// Checks one attestation of a file. It must come from `build.yml` in this repository, run for a
+/// push to main on a runner of GitHub.
+priv fn attested(file: str, bundle: str, more: Vec<str>, root: Option<str>) needs { std.sys.Process } fails { Stop } {
+    let args: Vec<str> = [
+        "attestation", "verify", file.clone(), "--repo", REPOSITORY.clone(), "--signer-workflow", WORKFLOW.clone(),
+        "--source-ref", "refs/heads/main", "--deny-self-hosted-runners", "--format", "json",
+        "--jq", ".[].verificationResult.signature.certificate.sourceRepositoryIdentifier",
+    ]
+    for arg in more { args.push(arg.clone()) }
+    if root is .Some(path) {
+        for arg in ["--bundle", bundle.clone(), "--custom-trusted-root", path.clone()] { args.push(arg.clone()) }
+    }
+    let ids = lines(run("gh", args)?)
+    if ids.len() == 0 || ids.any({ id => id != REPOSITORY_ID }) {
+        fail Stop { why: "$file: attested in the repository ${std.text.join(ids, ", ")}, not $REPOSITORY_ID" }
+    }
+}
+
+priv fn signed(dir: str, root: Option<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Stop } {
+    let args: Vec<str> = [
+        "verify-blob", "$dir/SHA256SUMS", "--bundle", "$dir/SHA256SUMS.sigstore.json",
+        "--certificate-identity", "https://github.com/$WORKFLOW@refs/heads/main",
+        "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
+    ]
+    let .Some(path) = root else {
+        let _ = run("cosign", args)?
+        return
+    }
+    // cosign takes one trusted root, and gh writes a list. The public instance of Sigstore, which
+    // signs for public repositories, is the line with its certificate authority.
+    let public = [line.clone() for line in lines(read(path)?) if line.contains("\"https://fulcio.sigstore.dev\"")]
+    if public.len() != 1 { fail Stop { why: "$path does not hold exactly one root of the public Sigstore" } }
+    in_folder { folder =>
+        save("$folder/root.json", public[0])?
+        args.push("--trusted-root")
+        args.push("$folder/root.json")
+        let _ = run("cosign", args)?
+    }?
+}
+
+/// Runs `body` with a temporary folder.
+fn in_folder<T>(body: |str| -> T from { body } fails E) -> T needs { std.sys.Fs, std.sys.Env } fails { Stop, E } {
+    let dir = try { std.r#test.TempDir.with_prefix("gapdiff")? } catch {
+        std.sys.IoError { kind, .. } => fail Stop { why: "cannot make a temporary folder: $kind" },
+    }
+    defer std.r#test.TempDir.close_quiet(move dir)
+    body(dir.path())?
+}

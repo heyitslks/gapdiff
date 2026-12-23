@@ -1,0 +1,41 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace tools
+
+/// Checks that every source file starts with the copyright line and the license line, or adds
+/// them. A source file is a tracked `.blood`, `.ps1`, `.sh` or `.yml` file, or one that starts
+/// with a shebang.
+fn headers(fix: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let missing: Vec<str> = []
+    for path in lines(run("git", ["ls-files", "--cached", "--others", "--exclude-standard"])?) {
+        // The package files are data for the package manager, and start with what the package is.
+        if path.ends_with("package.blood") || path == "workspace.blood" { continue }
+        // A deleted file is still tracked, and a picture is not text.
+        let .Ok(text) = (try read(path)) else { continue }
+        let .Some(fixed) = with_header(path, text) else { continue }
+        if fix { save(path, fixed)? }
+        missing.push(path.clone())
+    }
+    if missing.len() == 0 { return }
+    let list = std.text.join(missing, "\n")
+    if !fix { fail Stop { why: "$list\nThese files lack the copyright and license lines. Run: blood run tools -- headers --fix" } }
+    say("$list\nadded the lines to these files")
+}
+
+/// The file with the two lines, or `None` if it has them or needs none.
+fn with_header(path: str, text: str) -> Option<str> {
+    let script = text.starts_with("#!")
+    let mark = if path.ends_with(".blood") {
+        "//"
+    } else if script || path.ends_with(".yml") || path.ends_with(".sh") || path.ends_with(".ps1") {
+        "#"
+    } else {
+        return .None
+    }
+    let header = "$mark Copyright the gapdiff contributors.\n$mark SPDX-License-Identifier: Apache-2.0\n"
+    let first = if script { (std.text.find(text, "\n") ?? text.len() - 1) + 1 } else { 0 }
+    let rest = text[first..text.len()]
+    if rest.starts_with(header) { return .None }
+    .Some("${text[0..first]}$header\n$rest")
+}

@@ -1,0 +1,119 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// Command gapdiff compares a text file across an airgap. Two people run it on their own copies
+/// and read a colour and three words to each other.
+namespace gapdiff
+
+/// The version, which the release changes here.
+priv const VERSION: str = "0.3.0" // x-release-please-version
+
+priv const USAGE: str = """
+    Usage: gapdiff <file>
+           gapdiff -- <file>
+
+    gapdiff tells two people whether a text file is the same on two machines
+    that share no data channel, and where it differs. Each person runs gapdiff
+    on their own copy. At every step both screens show a colour and three
+    words. Read them to each other. Both press s if they match, d if not.
+
+    Options:
+      -h, --help   show this help
+      --version    print the version
+      --licenses   print the licenses of gapdiff and of the code it contains
+      --           take the next argument as the file, even if it starts with -
+
+    Exit status: 0 if the files are identical, 1 if they differ, 2 if there is
+    no result, because of an error or because you quit before the end.
+
+    """
+
+/// The exit statuses are those of diff and cmp, so a script can branch on the result.
+const IDENTICAL: u8 = 0
+const DIFFERS: u8 = 1
+const NO_RESULT: u8 = 2
+
+/// What the command line asks for.
+@derive(Eq, Show)
+enum Request {
+    /// Print this and stop.
+    Print { text: str },
+    Compare { path: str },
+    /// The command line makes no sense, for this reason.
+    Wrong { why: str },
+}
+
+/// Reads the arguments. Options come before the file, with one dash or two.
+fn parse(args: Vec<str>) -> Request {
+    let at: u64 = 0
+    while at < args.len() && args[at].len() > 1 && args[at].starts_with("-") {
+        let arg = args[at].clone()
+        at += 1
+        match arg {
+            "--" => break,
+            "-h" | "--h" | "-help" | "--help" => return .Print(USAGE),
+            "-version" | "--version" => return .Print("gapdiff v$VERSION\n"),
+            "-licenses" | "--licenses" => return .Print(licenses()),
+            _ => return .Wrong("unknown option ${quoted(arg)}"),
+        }
+    }
+    if at + 1 == args.len() { .Compare(args[at].clone()) } else { .Wrong("give exactly one file") }
+}
+
+/// Text from the command line that is safe to print. A file name can hold anything.
+fn quoted(text: str) -> str {
+    let bytes = std.bytes.of_str(text)
+    "\"${screen.visible_text(bytes.view_of(), bytes.len()).text()}\""
+}
+
+/// The licenses of everything in the program, each under a title. People often copy only the
+/// program across an airgap, so it carries them itself.
+priv fn licenses() -> str {
+    let rule = "=".repeat(80)
+    let parts = [
+        ("gapdiff, under the Apache License 2.0", LICENSE),
+        ("The BIP 39 English word list in gapdiff, under the MIT License", WORD_LIST_NOTICE),
+        ("The code from other projects in gapdiff", THIRD_PARTY_NOTICES),
+    ]
+    let out = ""
+    for (title, text) in parts {
+        if out.len() > 0 { out.push("\n") }
+        out.push("$rule\n$title\n$rule\n$text")
+    }
+    out
+}
+
+/// Writes what the user asked for. A failed write, such as to a full disk, is no result, because
+/// the user did not get it.
+fn say(text: str, status: u8) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(text)?
+        status
+    } catch {
+        std.sys.IoError { .. } => NO_RESULT,
+    }
+}
+
+fn complain(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("gapdiff: $why")
+    NO_RESULT
+}
+
+/// Prints the result of a comparison and gives the exit status for it.
+fn finish(s: screen.Screen, path: str) -> u8 needs { std.sys.Stdio } {
+    if s.fault() is .Some(e) { return complain("${quoted(path)}: $e") }
+    let .Some(outcome) = s.outcome() else { return NO_RESULT }
+    say(s.result() ?? "", match outcome { .Identical => IDENTICAL, .FormatOnly | .Differs => DIFFERS })
+}
+
+pub fn main() -> u8 {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys, terminal.TermWakeCtlSys
+    } {
+        match parse(std.os.args()) {
+            .Print(text) => say(text, 0),
+            .Compare(path) => compare(path),
+            .Wrong(why) => complain("$why\n\n$USAGE"),
+        }
+    }
+}
