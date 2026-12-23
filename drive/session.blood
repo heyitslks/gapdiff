@@ -13,8 +13,9 @@ struct Session {
     emulator: vt.Terminal
 }
 
-/// What a program left when it ended: its exit status and its text on the terminal.
-struct Ended { exit: u32, printed: str }
+/// What a program left when it ended: its exit status, and its text on the terminal and in the
+/// title.
+struct Ended { exit: u32, printed: str, title: str }
 
 /// Runs gapdiff on `file` while `body` uses it, and then waits until it ends by itself. If `body`
 /// fails, gapdiff ends with it.
@@ -97,11 +98,12 @@ priv fn Session.end(move s: Session) -> Ended needs { pty.PtySys, std.os.Libc, s
     let end = std.sys.Clock.now() + 5_000_000_000
     while !s.child.is_eof() && std.sys.Clock.now() < end { let _ = s.listen(std.time.millis(50)) }
     let left = look(s.emulator).text().trim()
+    let title = s.emulator.title()
     let ended = s.child.is_eof()
     let Session { name, child, .. } = move s
     let status = if ended { pty.Pty.close(move child) } else { pty.Pty.kill_and_close(move child) }
     match status.code() {
-        .Some(code) if ended => Ended { exit: code, printed: left },
+        .Some(code) if ended => Ended { exit: code, printed: left, title },
         _ => fail Broken { why: "$name: gapdiff did not end by itself: $status\n$left" },
     }
 }

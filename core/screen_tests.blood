@@ -32,7 +32,7 @@ priv fn draw_moves(mut t: std.Tape) -> Vec<Move> {
 }
 
 priv fn open(raw: Vec<u8>, name: str) -> Screen needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
-    Screen.new(move document.Document.open(raw.len())?, name)
+    Screen.new(move document.Document.open(raw.len())?, std.bytes.of_str(name).view_of())
 }
 
 /// The text of the screen without spaces, because a wide screen spaces the letters out.
@@ -98,6 +98,103 @@ test "the footer names only keys that do something" {
                         let each: Vec<str> = if keys == "/" { ["/"] } else { std.text.split(keys, "/") }
                         for k in each { if Command.of_key(k) is .None { ok = false } }
                     }
+                }
+                ok
+            }
+        }
+        ok is .Ok(true)
+    }
+}
+
+/// What a printed result says about one fact, or nothing if it leaves the fact out.
+priv fn fact(printed: str, name: str) -> str {
+    for line in std.text.split(printed, "\n") {
+        if line.trim().starts_with(name) { return line.trim()[name.len()..].trim().clone() }
+    }
+    ""
+}
+
+/// Puts a file together from its lines and from what gapdiff prints about its format.
+priv fn rebuilt(lines: Vec<Vec<u8>>, printed: str) -> Vec<u8> {
+    let ending = fact(printed, "Line endings")
+    let last = fact(printed, "Final newline")
+    let crlf: Vec<bool> = Vec.filled(lines.len(), ending == "CRLF")
+    for range in std.text.split(fact(printed, "CRLF on lines"), ", ") {
+        let ends = numbers(range)
+        if ends.len() == 0 { continue }
+        for line in ends[0]..ends[ends.len() - 1] + 1 { crlf[line - 1] = true }
+    }
+    let out: Vec<u8> = []
+    if fact(printed, "Byte order mark") == "yes" { for c in b"\xEF\xBB\xBF" { out.push(c) } }
+    for i in 0..lines.len() {
+        for c in lines[i] { out.push(c) }
+        let ends = i + 1 < lines.len() || last == "yes"
+        if ends && crlf[i] || !ends && last == "no, the last line ends in CR" { out.push('\r') }
+        if ends { out.push('\n') }
+    }
+    out
+}
+
+test "the printed format and the lines give back the file, byte for byte" {
+    verify.property(name: "format", seed: 35, trials: 600) { mut t =>
+        let raw = document.draw_file(mut t)
+        let printed = try {
+            provide { document.Source.Memory(std.bytes.Bytes.from_vec(raw.clone())), std.tasks.PoolTasks } {
+                let s = open(raw, "name")?
+                for k in ["d", "s"] { let _ = s.press(k) }
+                s.result() ?? ""
+            }
+        }
+        let .Ok(said) = printed else { return false }
+        t.show("printed", said)
+        said.starts_with("name: same lines, different format\n")
+            && rebuilt(document.plain(raw).lines, said) == raw
+            && numbers(fact(said, "Size"))[0] == raw.len()
+    }
+}
+
+test "a person can quit from everywhere, also while they type words" {
+    verify.property(name: "quit", seed: 36, trials: 1000) { mut t =>
+        let raw = document.draw_file(mut t)
+        let moves = draw_moves(mut t)
+        let ok = try {
+            provide { document.Source.Memory(std.bytes.Bytes.from_vec(raw.clone())), std.tasks.PoolTasks } {
+                let s = open(raw, "name")?
+                let ok = s.press("ctrl+c")
+                for m in moves {
+                    play(mut s, m.key, m.w, m.h)
+                    if !s.press("ctrl+c") { ok = false }
+                }
+                // Typed words can hold a q, so Esc goes back first. Anywhere else it does nothing.
+                let _ = s.press("esc")
+                ok && s.press("q")
+            }
+        }
+        ok is .Ok(true)
+    }
+}
+
+test "the screen of a result is right after undo from another result" {
+    verify.property(name: "results", seed: 37, trials: 600) { mut t =>
+        let raw: Vec<u8> = []
+        for _ in 0..1 + t.pick(30) { for c in b"a\n" { raw.push(c) } }
+        let answers: Vec<str> = Vec.from_fn(200, { _ => if t.pick(3) == 0 { "s" } else { "d" } })
+        let undos: Vec<u64> = Vec.from_fn(4, { _ => 1 + t.pick(20) })
+        let ok = try {
+            provide { document.Source.Memory(std.bytes.Bytes.from_vec(raw.clone())), std.tasks.PoolTasks } {
+                let s = open(raw, "name")?
+                s.resize(80, 24)
+                let ok = true
+                let next: u64 = 0
+                for undo in undos {
+                    while s.outcome() is .None && next < answers.len() {
+                        let _ = s.press(answers[next])
+                        next += 1
+                    }
+                    if !good(mut s) { ok = false }
+                    let _ = s.press("G") // The last place, which the next result may not have.
+                    if !good(mut s) { ok = false }
+                    for _ in 0..undo { let _ = s.press("u") }
                 }
                 ok
             }

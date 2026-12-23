@@ -6,14 +6,15 @@
 namespace document
 
 /// What a file holds, worked out in the plainest way: all of it in memory, byte by byte.
-priv struct Plain {
+struct Plain {
     facts: Facts = Facts {}
+    /// The lines without their line breaks.
     lines: Vec<Vec<u8>> = []
     /// Whether each line ends in CRLF.
     crlf: Vec<bool> = []
 }
 
-priv fn plain(raw: Vec<u8>) -> Plain {
+fn plain(raw: Vec<u8>) -> Plain {
     let p = Plain {}
     p.facts.bytes = raw.len()
     p.facts.bom = raw.len() >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF

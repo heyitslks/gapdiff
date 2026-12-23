@@ -29,9 +29,11 @@ This takes about a minute and exits 1 if anything is wrong. It covers these thin
 
 - The command line: options, exit codes, output and errors, for a missing file, a folder, a FIFO, a device, a file that is too large, and file names with control characters.
 - 100 random pairs of files. The places that both sides print must be those of `diff`.
-- Files that differ only in line endings, the byte order mark or the final newline.
+- Files that differ only in line endings.
 - A file that changes while gapdiff runs.
-- On Linux, a file from `/proc`. Elsewhere it says that this is not checked.
+- Quitting before the result: exit code 2, no output, and an empty terminal title.
+- On Linux and macOS, `xargs gapdiff`, where the standard input is not the terminal.
+- On Linux, a file from `/proc` and a file name that is not UTF-8. Elsewhere it says that these are not checked.
 
 ## Look at one case
 

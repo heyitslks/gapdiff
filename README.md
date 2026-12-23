@@ -89,6 +89,8 @@ The exit status tells a script the result. It follows `diff` and `cmp`:
 
 `--help`, `--version` and `--licenses` exit 0.
 
+If `SIGTERM`, `SIGINT` or `SIGHUP` ends gapdiff, it restores the terminal, and a shell reports 128 plus the number of the signal, such as 143 for `SIGTERM`.
+
 gapdiff compares lines exactly. Trailing spaces and tabs count. The screen shows trailing spaces as `·` and tabs as `→`, and shows control characters and invalid UTF-8 as visible codes such as `^[` and `\x9B`. Characters that draw nothing or look like a space, such as a no-break space or a variation selector, show as their code point, such as `<U+00A0>`.
 
 ## How many steps it takes

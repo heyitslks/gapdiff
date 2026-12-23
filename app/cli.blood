@@ -36,32 +36,40 @@ const NO_RESULT: u8 = 2
 @derive(Eq, Show)
 enum Request {
     Print { text: str },
-    Compare { path: str },
+    Compare { path: std.path.OsPath },
     /// The command line makes no sense, for this reason.
     Wrong { why: str },
 }
 
-/// Reads the arguments. Options come before the file, with one dash or two.
-fn parse(args: Vec<str>) -> Request {
+/// Reads the arguments. Options come before the file, with one dash or two. All of them must be
+/// known before one of them counts.
+fn parse(args: Vec<std.path.OsPath>) -> Request {
     let at: u64 = 0
-    while at < args.len() && args[at].len() > 1 && args[at].starts_with("-") {
+    let version = false
+    let texts = false
+    while at < args.len() && is_option(args[at]) {
         let arg = args[at].clone()
         at += 1
-        match arg {
+        match arg.to_str_lossy() {
             "--" => break,
             "-h" | "--h" | "-help" | "--help" => return .Print(USAGE),
-            "-version" | "--version" => return .Print("gapdiff v$VERSION\n"),
-            "-licenses" | "--licenses" => return .Print(licenses()),
+            "-version" | "--version" => { version = true },
+            "-licenses" | "--licenses" => { texts = true },
             _ => return .Wrong("unknown option ${quoted(arg)}"),
         }
     }
+    if version { return .Print("gapdiff v$VERSION\n") }
+    if texts { return .Print(licenses()) }
     if at + 1 == args.len() { .Compare(args[at].clone()) } else { .Wrong("give exactly one file") }
 }
 
-/// Text from the command line that is safe to print. A file name can hold anything.
-fn quoted(text: str) -> str {
-    let bytes = std.bytes.of_str(text)
-    "\"${screen.visible_text(bytes.view_of(), bytes.len()).text()}\""
+fn is_option(arg: std.path.OsPath) -> bool { arg.len() > 1 && arg.starts_with_bytes(b"-") }
+
+/// An argument as text that is safe to print. A file name can hold anything, also bytes that are
+/// not UTF-8.
+fn quoted(arg: std.path.OsPath) -> str {
+    let shown = screen.visible_text(arg.view_of(), 4 * arg.len())
+    "\"${shown.text()}\""
 }
 
 /// The licenses of everything in the program, each under a title. People often copy only the
@@ -97,17 +105,25 @@ fn complain(why: str) -> u8 needs { std.sys.Stdio } {
     NO_RESULT
 }
 
-fn finish(s: screen.Screen, path: str) -> u8 needs { std.sys.Stdio } {
+fn finish(s: screen.Screen, path: std.path.OsPath) -> u8 needs { std.sys.Stdio } {
     if s.fault() is .Some(e) { return complain("${quoted(path)}: $e") }
     let .Some(outcome) = s.outcome() else { return NO_RESULT }
     say(s.result() ?? "", match outcome { .Identical => IDENTICAL, .FormatOnly | .Differs => DIFFERS })
+}
+
+/// The arguments as the system gives them. As a `str`, a file name that is not UTF-8 would lead to
+/// another file or to none.
+priv fn arguments() -> Vec<std.path.OsPath> needs { std.sys.Env } {
+    let out: Vec<std.path.OsPath> = []
+    while std.sys.Env.arg_bytes(out.len()) is .Some(raw) { out.push(std.path.OsPath.from_owned_bytes(raw)) }
+    out
 }
 
 pub fn main() -> u8 {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
     } {
-        match parse(std.os.args()) {
+        match parse(arguments()) {
             .Print(text) => say(text, 0),
             .Compare(path) => compare(path),
             .Wrong(why) => complain("$why\n\n$USAGE"),

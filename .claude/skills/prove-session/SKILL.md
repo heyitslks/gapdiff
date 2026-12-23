@@ -20,7 +20,8 @@ blood run tools -- mistakes        # about a minute on all cores
 | `protocol_tests.blood` | Every question is about lines of the file, and every search ends, whatever one person presses. Undo goes back to exactly the step before. | Files of up to 40 lines, every key at every state. |
 | `document_tests.blood`, `fingerprint_tests.blood` | Lines and fingerprints are those of a plain and slow computation. | Random files, around the borders of chunks and leaves, on one core and on all. |
 | `screen_tests.blood` | Two real screens over two real files, with real fingerprints, do what the ideal protocol does. | Every pair of small files. |
-| `recorded_tests.blood` | The fingerprints are those that gapdiff 0.3.0 shows. | 314 recorded ones. |
+| `screen_tests.blood` | The printed format and the lines give back the file, byte for byte. A person can quit from everywhere. A result after undo keeps nothing of the result before. | Random files and keys. |
+| `recorded_tests.blood` | The fingerprints are those that gapdiff 0.3.0 shows. | 301 fingerprints of 13 files, and the facts of these files. |
 
 The model checker runs `Round.next` itself and no copy of it. It decides "same" by comparing lines, so it says nothing about two different ranges with the same fingerprint. With 36 bits, that happens once in about 69 billion.
 

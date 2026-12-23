@@ -4,13 +4,13 @@
 namespace gapdiff
 
 /// An argument as a person could type it, or as a shell could expand it from a file name.
-priv fn draw_argument(mut t: std.Tape) -> str {
-    let out = ["", "-", "--", "--help", "--version", "-x", "/"][t.pick(7)].clone()
-    for _ in 0..t.pick(4) { out.push(["a", " ", "=", "\x1b[2J", "\n", "\u{9B}", "\u{202E}", "é", "\""][t.pick(9)]) }
-    out
+priv fn draw_argument(mut t: std.Tape) -> std.path.OsPath {
+    let out = std.path.OsPath.from_str(["", "-", "--", "--help", "--version", "-x", "/"][t.pick(7)])
+    let pieces: [[u8]; 10] = [b"a", b" ", b"=", b"\x1b[2J", b"\n", b"\xC2\x9B", b"\xE2\x80\xAE", b"\xC3\xA9", b"\"", b"\xE9"]
+    let bytes = out.view_of().to_vec()
+    for _ in 0..t.pick(4) { for c in pieces[t.pick(10)] { bytes.push(c) } }
+    std.path.OsPath.from_bytes(bytes)
 }
-
-fn is_option(arg: str) -> bool { arg.len() > 1 && arg.starts_with("-") }
 
 test "an argument is an option or a file, and never the wrong one of the two" {
     verify.property(name: "arguments", seed: 51, trials: 5000) { mut t =>
@@ -21,10 +21,16 @@ test "an argument is an option or a file, and never the wrong one of the two" {
             .Print { text } => is_option(arg) && text.len() > 0,
             .Wrong { why } => is_option(arg) && !why.contains("\x1b") && !why.contains("\n") && !why.contains("\u{9B}") && !why.contains("\u{202E}"),
         }
+        let unknown = is_option(arg) && parse([arg.clone(), std.path.OsPath.from_str("file")]) is .Wrong(_)
         alone
-            && parse(["--", arg.clone()]) == Request.Compare { path: arg.clone() }
-            && (is_option(arg) || parse([arg, after]) is .Wrong(_))
+            && parse([std.path.OsPath.from_str("--"), arg.clone()]) == Request.Compare { path: arg.clone() }
+            && (is_option(arg) || parse([arg.clone(), after]) is .Wrong(_))
+            && (!unknown || parse([std.path.OsPath.from_str("--version"), arg.clone()]) is .Wrong(_))
     }
+}
+
+test "the errors name a file whose name is not UTF-8" {
+    assert quoted(std.path.OsPath.from_bytes(b"caf\xE9.txt")) == "\"caf\\xE9.txt\""
 }
 
 /// Every key press that a terminal can report, with what it holds down.

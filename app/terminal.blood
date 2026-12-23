@@ -13,12 +13,14 @@ struct Stage {
     stale: bool = true
 }
 
-fn compare(path: str) -> u8 needs {
+fn compare(path: std.path.OsPath) -> u8 needs {
     std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
 } {
     let (fd, size) = try { open(path)? } catch { Refused { why } => return complain(why) }
     defer std.sys.Fs.close_quiet(move fd)
-    if !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
+    // Windows always reads the keys from the standard input.
+    let windows = std.os.target_os() == 2
+    if !std.sys.Stdio.is_tty(1) || windows && !std.sys.Stdio.is_tty(0) {
         return complain("run it in a terminal, not in a pipe or with a redirected output")
     }
     if size > 0 { return provide { document.Source.Disk(fd) } { session(path, size) } }
@@ -32,14 +34,14 @@ fn compare(path: str) -> u8 needs {
 }
 
 /// Compares the first `size` bytes of the file, and not what a file that still grows gets later.
-fn session(path: str, size: u64) -> u8 needs {
+fn session(path: std.path.OsPath, size: u64) -> u8 needs {
     document.Source, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
 } {
     let doc = match (try document.Document.open(size)) {
         .Ok(doc) => doc,
         .Err(e) => return complain("${quoted(path)}: $e"),
     }
-    let stage = Stage { screen: screen.Screen.new(move doc, std.path.file_name(path) ?? path) }
+    let stage = Stage { screen: screen.Screen.new(move doc, path.file_name() ?? path.view_of()) }
     // Nothing on the screen can be clicked, and without the mouse people can select its text.
     let config = tui.RunConfig { mouse: false, title: stage.screen.title() }
     let runtime = tui.Runtime.new<()>(80, 24, .Dark, terminal.caps_from_env(), config)
@@ -54,9 +56,12 @@ fn session(path: str, size: u64) -> u8 needs {
 /// system that ended it. `tui.run` does the same and also lets other threads wake it, but Blood
 /// 0.0.19 has no such wait on Windows.
 fn run(mut runtime: tui.Runtime<()>, mut s: Stage, config: tui.RunConfig) -> i32 needs {
-    document.Source, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
+    document.Source, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
 } {
-    let host = tui.open_host(config)
+    // `xargs` and a loop over file names use the standard input for something else. The terminal
+    // that shows the output has the keys too.
+    let input = if std.sys.Stdio.is_tty(0) { 0 } else { 1 }
+    let host = terminal.host_open_fds(input, 1, terminal.HostOptions { mouse: config.mouse, kitty: config.kitty, probes: config.probes })
     if !host.is_tty() { return terminal.Host.close(move host) }
     let size = host.size()
     runtime.resize(size.ws_col, size.ws_row)
@@ -83,6 +88,7 @@ fn run(mut runtime: tui.Runtime<()>, mut s: Stage, config: tui.RunConfig) -> i32
             }
         }
     }
+    let _ = host.write(b"\x1b]2;\x1b\\") // Clears the title.
     let status = terminal.Host.close(move host)
     if status == 0 && !quit { std.os.EIO } else { status }
 }

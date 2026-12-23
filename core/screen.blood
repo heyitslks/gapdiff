@@ -48,9 +48,9 @@ pub struct Screen {
     priv fault: Option<document.Fault> = .None
 }
 
-pub fn Screen.new(move doc: document.Document, name: str) -> Screen needs { document.Source, std.tasks.Tasks } {
+pub fn Screen.new(move doc: document.Document, name: [u8]) -> Screen needs { document.Source, std.tasks.Tasks } {
     let game = protocol.Comparison.new(doc.facts.lines)
-    let s = Screen { name: std.bytes.of_str(name), doc, game, leaves: fingerprint.Leaves.new() }
+    let s = Screen { name: name.to_vec(), doc, game, leaves: fingerprint.Leaves.new() }
     s.keep_fault(try s.show_step())
     s
 }

@@ -20,8 +20,8 @@ layer document.Source.Disk(fd: std.os.Fd): document.Source needs { std.sys.Fs } 
 
 /// Opens the file and checks what it opened, so the path cannot change between the two. The open
 /// does not wait for a writer when the path is a FIFO.
-fn open(path: str) -> (std.os.Fd, u64) needs { std.sys.Fs } fails { Refused } {
-    let fd = try { std.sys.Fs.open(path, .ReadNonBlock)? } catch {
+fn open(path: std.path.OsPath) -> (std.os.Fd, u64) needs { std.sys.Fs } fails { Refused } {
+    let fd = try { std.sys.Fs.open_os(path, .ReadNonBlock)? } catch {
         std.sys.IoError { kind, .. } => fail Refused {
             why: match kind {
                 .NotFound => "${quoted(path)}: no such file",
