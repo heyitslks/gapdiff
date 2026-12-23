@@ -80,7 +80,7 @@ You need [Blood](https://blood-lang.org/) 0.0.19 and, on Linux, clang and lld. R
 ```sh
 blood check                             # types, ownership, effects and capabilities
 blood lint                              # must give no warning
-blood test core                         # everything that decides a result, about 20 seconds
+blood test core --timeout 120           # everything that decides a result, about 20 seconds
 blood test app                          # the command line and the keys
 blood test tools                        # the commands of this repository
 blood run tools -- texts --check        # the license texts are current

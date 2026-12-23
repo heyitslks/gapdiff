@@ -75,7 +75,7 @@ jobs:
       - uses: ./.github/actions/blood
 
       - name: Model checks, proofs and properties of what gapdiff decides
-        run: blood test core
+        run: blood test core --timeout 120
 
       - name: Tests of the program
         run: blood test app

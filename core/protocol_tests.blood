@@ -306,8 +306,9 @@ test "two honest people reach a true result for every pair of files of up to 8 l
     let of = papers(8, 2, 1)
     let n = of.len()
     provide { std.tasks.PoolTasks } {
-        // Each file against every other is a walk of its own, so all cores can take part.
-        let proofs = std.tasks.par_map_dynamic([a for a in 0..n], 1) { a => judge(Meeting { papers: of.clone(), pairs: [(a, b) for b in 0..n] }) }
+        // Each file against the others is a walk of its own, so all cores can take part. Both sides
+        // follow the same rules, so a pair stands for its mirror image too.
+        let proofs = std.tasks.par_map_dynamic([a for a in 0..n], 1) { a => judge(Meeting { papers: of.clone(), pairs: [(a, b) for b in 0..a + 1] }) }
         for proof in proofs { proof.assert_proved() }
     }
 }

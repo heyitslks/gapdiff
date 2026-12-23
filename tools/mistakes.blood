@@ -52,7 +52,9 @@ priv fn test_lane(all: Vec<Mistake>, lane: u64, copy: str) -> Vec<str> needs { s
 
 /// Runs the tests of `core` in a folder, and gives the names of those that fail.
 priv fn failed_tests(folder: str) -> Vec<str> needs { std.sys.Process } fails { Stop } {
-    let output = attempt("blood", ["test", "core"], folder)?
+    // Several of these run at once, so on a small machine a test needs longer than usual. One that
+    // runs out of time would pass for one that noticed the mistake.
+    let output = attempt("blood", ["test", "core", "--timeout", "300"], folder)?
     let said = "${output.stdout}${output.stderr}"
     let mark = "  rerun: blood test '"
     let names = [std.text.split(line, "'")[1].clone() for line in lines(said) if line.starts_with(mark)]

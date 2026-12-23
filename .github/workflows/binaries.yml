@@ -130,8 +130,13 @@ jobs:
         shell: pwsh
         run: |
           clang --version
-          ./ir/gapdiff/bootstrap.ps1
-          ./ir/drive/bootstrap.ps1
+          # The script leaves the shell in its own folder.
+          $root = Get-Location
+          foreach ($program in "gapdiff", "drive") {
+            & "$root/ir/$program/bootstrap.ps1"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Set-Location $root
+          }
           New-Item -ItemType Directory -Force dist/windows_amd64 | Out-Null
           Copy-Item ir/gapdiff/blood0.exe dist/windows_amd64/gapdiff.exe
 
