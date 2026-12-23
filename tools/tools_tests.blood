@@ -116,9 +116,9 @@ test "only the author can sign off a commit, and a bot needs no sign-off" {
 }
 
 test "the texts in the program are the files, byte for byte" {
-    let made = embedded("a \"quote\" \\ $$x\n\n  end\n", "words\n", "notices")?
+    let made = embedded("a \"quote\" \\ $$x\n\n  end\n", "notices")?
     assert made.contains("LICENSE: str = r#\"a \"quote\" \\ $$x\n\n  end\n\"#\n")
-    assert (try embedded("this \"# ends it", "", "")) is .Err(_)
+    assert (try embedded("this \"# ends it", "")) is .Err(_)
 }
 
 test "the SBOM lists what the program needs, and nothing that only a test needs" {

@@ -100,14 +100,13 @@ priv fn command_line(program: str, folder: str) -> Vec<str> needs { std.sys.Fs, 
     wrong
 }
 
-/// What `--licenses` must print: the three files of the repository, each under its title.
+/// What `--licenses` must print: two files of the repository, each under its title.
 priv fn licenses() -> str needs { std.sys.Fs } fails { Broken } {
     let rule = "=".repeat(80)
     let out = ""
     for (title, path) in [
         ("gapdiff, under the Apache License 2.0", "LICENSE"),
-        ("The BIP 39 English word list in gapdiff, under the MIT License", "core/bip39.NOTICE"),
-        ("The code from other projects in gapdiff", "THIRD_PARTY_NOTICES"),
+        ("The code and data from other projects in gapdiff", "THIRD_PARTY_NOTICES"),
     ] {
         if out.len() > 0 { out.push("\n") }
         out.push("$rule\n$title\n$rule\n${load(path)?}")

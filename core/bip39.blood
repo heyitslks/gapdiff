@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The BIP 39 English word list, in its order. No two words share their first four letters. The
-/// list is under the MIT License, see `core/bip39.NOTICE`.
+/// list is under the MIT License, see `THIRD_PARTY_NOTICES`.
 namespace fingerprint
 
 priv const WORDS: [str; 2048] = [

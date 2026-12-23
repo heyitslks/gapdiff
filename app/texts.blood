@@ -208,7 +208,25 @@ priv const LICENSE: str = r#"                                 Apache License
    limitations under the License.
 "#
 
-priv const WORD_LIST_NOTICE: str = r#"The words in bip39.blood are the BIP 39 English wordlist, unchanged, from
+priv const THIRD_PARTY_NOTICES: str = r#"Third-party notices for gapdiff
+
+gapdiff's binary contains the BIP 39 English word list, parts of Blood's
+standard library, runtime and packages, and on Linux the C library musl.
+Their licenses require that their copyright notices and license texts go with
+every copy. Blood's own notices also name parts of Blood that are not in
+gapdiff.
+
+This file is generated. After a change of the Blood version, run
+
+    blood run tools -- texts
+
+and commit the result.
+
+--------------------------------------------------------------------------------
+BIP 39 English word list
+--------------------------------------------------------------------------------
+
+The words in core/bip39.blood are the BIP 39 English word list, unchanged, from
 https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt
 
 BIP 39 is by Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe and
@@ -233,21 +251,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-"#
-
-priv const THIRD_PARTY_NOTICES: str = r#"Third-party notices for gapdiff
-
-gapdiff's binary contains parts of Blood's standard library, runtime and
-packages, and on Linux the C library musl. Their licenses require that their
-copyright notices and license texts go with every copy. Each section below is
-one license file, whole. Blood's own notices also name parts of Blood that
-are not in gapdiff.
-
-This file is generated. After a change of the Blood version, run
-
-    blood run tools -- texts
-
-and commit the result.
 
 --------------------------------------------------------------------------------
 Blood 0.0.19, LICENSE

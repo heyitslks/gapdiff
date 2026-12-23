@@ -92,7 +92,7 @@ One changed line takes 8 answers at line 1 and 28 answers at line 10,000 of a 10
 
 ## Install
 
-Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license, the word list notice and `THIRD_PARTY_NOTICES`, the licenses of the code from other projects in the binary.
+Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license and `THIRD_PARTY_NOTICES`, the licenses of the code and data from other projects in the binary.
 
 | Platform | Archive | Needs |
 | --- | --- | --- |
@@ -246,7 +246,7 @@ This binary is for machines like yours. A release binary also runs on older ones
 
 [CONTRIBUTING.md](CONTRIBUTING.md#run-the-checks) lists the checks and what each of them covers.
 
-`THIRD_PARTY_NOTICES` holds the licenses of the code from other projects in the binaries. `app/texts.blood` repeats it, the license and the word list notice, so that the binary can print them. After you change one of these files or update Blood, write both files again and commit them:
+`THIRD_PARTY_NOTICES` holds the licenses of the code and data from other projects in the binaries. `app/texts.blood` repeats it and the license, so that the binary can print them. After you change `LICENSE` or `tools/texts.blood`, or update Blood, write both files again and commit them:
 
 ```sh
 blood run tools -- texts
@@ -284,11 +284,11 @@ gapdiff is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
 
 The binary also contains code and data from other projects, under their own licenses:
 
-- The BIP 39 English word list in `core/bip39.blood`, under the MIT License. See [the word list notice](core/bip39.NOTICE).
+- The BIP 39 English word list in `core/bip39.blood`, under the MIT License.
 - Parts of Blood's standard library, runtime and terminal packages, under the MIT License. Blood's own notices name the projects that it builds on.
 - On Linux, the C library musl, under the MIT License.
 
-[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) holds the copyright notices and license texts of Blood and musl. Every release archive holds that file and the word list notice next to `LICENSE`. The binary carries all three as well, so a copy of the binary alone still has them:
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) holds the copyright notices and license texts of all three. Every release archive holds that file next to `LICENSE`. The binary carries both files as well, so a copy of the binary alone still has them:
 
 ```sh
 gapdiff --licenses

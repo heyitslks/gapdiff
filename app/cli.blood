@@ -78,8 +78,7 @@ priv fn licenses() -> str {
     let rule = "=".repeat(80)
     let parts = [
         ("gapdiff, under the Apache License 2.0", LICENSE),
-        ("The BIP 39 English word list in gapdiff, under the MIT License", WORD_LIST_NOTICE),
-        ("The code from other projects in gapdiff", THIRD_PARTY_NOTICES),
+        ("The code and data from other projects in gapdiff", THIRD_PARTY_NOTICES),
     ]
     let out = ""
     for (title, text) in parts {

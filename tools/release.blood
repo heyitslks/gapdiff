@@ -5,7 +5,7 @@ namespace tools
 
 /// The files next to the binary. The binary contains the word list and the code of others, and
 /// their licenses require the notices to go with every copy.
-priv const DOCUMENTS: [str; 4] = ["LICENSE", "README.md", "THIRD_PARTY_NOTICES", "core/bip39.NOTICE"]
+priv const DOCUMENTS: [str; 3] = ["LICENSE", "README.md", "THIRD_PARTY_NOTICES"]
 
 struct Item { name: str, bytes: Vec<u8>, runs: bool }
 
