@@ -302,8 +302,14 @@ priv fn judge(move m: Meeting) -> verify.Proof<Turn> {
     spec.try_liveness(walked.space, verify.LivenessOptions {})
 }
 
-test "two honest people reach a true result for every pair of files of up to 7 lines" {
-    judge(every_pair(papers(7, 2, 1), .None)).assert_proved()
+test "two honest people reach a true result for every pair of files of up to 8 lines" {
+    let of = papers(8, 2, 1)
+    let n = of.len()
+    provide { std.tasks.PoolTasks } {
+        // Each file against every other is a walk of its own, so all cores can take part.
+        let proofs = std.tasks.par_map_dynamic([a for a in 0..n], 1) { a => judge(Meeting { papers: of.clone(), pairs: [(a, b) for b in 0..n] }) }
+        for proof in proofs { proof.assert_proved() }
+    }
 }
 
 /// Every way to change, insert or delete one line of `of`. The new line is unlike every other.
@@ -335,15 +341,21 @@ priv fn against(lines: u8, others: Vec<Vec<u8>>) -> Meeting {
     Meeting { papers, pairs }
 }
 
-test "one edit anywhere in a file of up to 40 lines is found" {
-    for n in 0..41u8 { judge(against(n, edits([c for c in 0..n], 200))).assert_proved() }
+test "one edit anywhere in a file of up to 100 lines is found" {
+    provide { std.tasks.PoolTasks } {
+        let proofs = std.tasks.par_map_dynamic([n for n in 0..101u8], 1) { n => judge(against(n, edits([c for c in 0..n], 200))) }
+        for proof in proofs { proof.assert_proved() }
+    }
 }
 
-test "two edits anywhere in a file of up to 16 lines are found" {
-    for n in 0..17u8 {
-        let twice: Vec<Vec<u8>> = []
-        for once in edits([c for c in 0..n], 200) { twice.append_move(edits(once, 201)) }
-        judge(against(n, twice)).assert_proved()
+test "two edits anywhere in a file of up to 18 lines are found" {
+    provide { std.tasks.PoolTasks } {
+        let proofs = std.tasks.par_map_dynamic([n for n in 0..19u8], 1) { n =>
+            let twice: Vec<Vec<u8>> = []
+            for once in edits([c for c in 0..n], 200) { twice.append_move(edits(once, 201)) }
+            judge(against(n, twice))
+        }
+        for proof in proofs { proof.assert_proved() }
     }
 }
 
