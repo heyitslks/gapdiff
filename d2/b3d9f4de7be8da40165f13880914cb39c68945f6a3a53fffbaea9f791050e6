@@ -1,0 +1,23 @@
+GOVERNANCE.md
+  s_2ad6c56211e01b::t_5d6a36fdddc1b9 40
+README.md
+  s_2ad6c56211e01b::t_5d6a36fdddc1b9 7
+docs/ASSURANCE.md
+  s_2ad6c56211e01b::t_5d6a36fdddc1b9 143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2b3d9f4de7be8da40165f13880914cb39c68945f6a3a53fffbaea9f791050e6",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
