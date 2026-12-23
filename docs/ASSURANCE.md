@@ -26,8 +26,8 @@ Blood's authors [state three things](https://github.com/anomalyco/blood/blob/v0.
 
 | Trusted part | What could go wrong | What gapdiff does about it |
 | --- | --- | --- |
-| The ownership checker | A use after free that the compiler accepts | No code of gapdiff uses `std.Unsafe`. CI runs the tests with the address, thread and undefined-behaviour sanitizers of LLVM. |
-| SHA-256 in `std.crypto` | A wrong digest, so that two people see different words for the same lines, or the same words for different ones | The tests compute the digests that the standard, FIPS 180-4, publishes. They also require 314 fingerprints that gapdiff 0.3.0 showed, which used the SHA-256 of Go. The digest protects no secret, so timing attacks do not matter. |
+| The ownership checker | A use after free that the compiler accepts | No code of gapdiff uses `std.Unsafe`. CI runs the tests of `core`, and then the whole program, with the address, thread and undefined-behaviour sanitizers of LLVM. The thread sanitizer runs only the tests in which gapdiff itself uses several threads. |
+| SHA-256 in `std.crypto` | A wrong digest, so that two people see different words for the same lines, or the same words for different ones | The tests compute the digests that the standard, FIPS 180-4, publishes. They also require 301 fingerprints that gapdiff 0.3.0 showed, which used the SHA-256 of Go. The digest protects no secret, so timing attacks do not matter. |
 | The compiler and the runtime | A miscompiled program | `drive` checks each release binary from the outside, on the platform it is for, and compares its results with `diff`. |
 
 None of this proves that Blood is free of errors. If you need a tool on a mature toolchain, use release 0.3.0, which is written in Go. It shows the same colours and words.
@@ -60,7 +60,7 @@ The two people, their keyboards, their voices, and their machines are trusted.
 - A comparison is a deterministic function of the file and the answers. Two honest people are therefore always in the same round.
 - A fingerprint input names its kind of round and ends each line with an LF, which no line contains, so two different sequences of lines never give the same hash input. What remains is a chance collision in 36 bits, about 1 in 69 billion per step.
 - The first step compares all bytes, so "identical" is reported only after a fingerprint of the whole file matched.
-- Blood's model checker runs the real protocol, `Round.next`, for every pair of files of up to 8 lines, for every single edit in files of up to 100 lines, and for every two edits in files of up to 18 lines, with every choice that two honest people have. It requires the right verdict, that every search ends at the first line that differs, that no differing line is outside a place, and that every run ends.
+- Blood's model checker runs the real protocol, `Round.next`, for every pair of files of up to 8 lines that are made of two different lines, for every pair of up to 3 lines that can also differ in their format, for every single edit in files of up to 100 lines, and for every two edits in files of up to 18 lines, with every choice that two honest people have. It requires the right verdict, that every search ends at the first line that differs, that no differing line is outside a place, and that every run ends.
 - The same check finds each of seven mistakes that the tests plant in the protocol, which shows that it can fail.
 - The model checker compares lines and not fingerprints. Another test drives two real screens over real files, with real fingerprints, and requires the same answer as the ideal protocol at every step.
 - Property tests compare the lines and the fingerprints of random files with a plain and slow way to compute them, on one core and on all of them, for files that cross the borders of chunks and leaves.
@@ -129,7 +129,7 @@ These are the principles of Saltzer and Schroeder.
 | Check | Where it runs |
 | --- | --- |
 | Model checks, property tests and unit tests on Linux x86-64, Linux ARM64 and macOS | [ci.yml](../.github/workflows/ci.yml), job `test` |
-| The tests of `core` with the address, thread and undefined-behaviour sanitizers | [ci.yml](../.github/workflows/ci.yml), job `sanitizers` |
+| The tests of `core` and the whole program with the address, thread and undefined-behaviour sanitizers | [ci.yml](../.github/workflows/ci.yml), job `sanitizers` |
 | Mistakes planted in the source of `core`, each with the test that must notice it | [ci.yml](../.github/workflows/ci.yml), job `mistakes` |
 | Two copies of each release binary in pseudo-terminals, compared with `diff` | [binaries.yml](../.github/workflows/binaries.yml) |
 | Types, ownership, effects and lints of Blood | [ci.yml](../.github/workflows/ci.yml), job `check` |

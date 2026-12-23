@@ -85,6 +85,10 @@ jobs:
 
   sanitizers:
     name: Tests with the ${{ matrix.sanitizer }} sanitizer
+    env:
+      SANITIZER: ${{ matrix.sanitizer }}
+      # The note about used exceptions would end up in the terminal that drive reads.
+      LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp:print_suppressions=0
     strategy:
       fail-fast: false
       matrix:
@@ -107,17 +111,20 @@ jobs:
 
       # Blood is young, and its ownership checker has known gaps. This looks
       # for what it misses. The thread sanitizer is slow, so it runs only the
-      # tests that share work between cores.
+      # tests in which the code of gapdiff itself shares work between cores.
       - name: Run the tests
-        env:
-          SANITIZER: ${{ matrix.sanitizer }}
-          LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp
         run: |
           tests=()
           if [ "$SANITIZER" = tsan ]; then
             tests=(-k "find gives" -k "leaves that" -k "facts and" -k "any range of lines" -k "every fingerprint is")
           fi
           blood test core "--$SANITIZER" --timeout 300 "${tests[@]}"
+
+      # The tests above do not reach the file and the terminal.
+      - name: Check the whole program
+        run: |
+          blood build app "--$SANITIZER" -o "$RUNNER_TEMP/gapdiff"
+          blood run drive -- check "$RUNNER_TEMP/gapdiff"
 
   mistakes:
     name: The tests notice every planted mistake
