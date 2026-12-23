@@ -1,0 +1,57 @@
+drive/main.blood
+  s_2ad6c56211e01b::t_ab71fcb30f6faa 54
+core/document_tests.blood
+  s_2ad6c56211e01b::t_ff48e871bd61d7 9,11,17
+.github/workflows/ci.yml
+  s_2ad6c56211e01b::t_1b8cd46f7d9b44 125
+core/screen_tests.blood
+  s_2ad6c56211e01b::t_0dcf3e8cc98136 35
+  s_2ad6c56211e01b::t_ff48e871bd61d7 109-177,179,183-187,194,198,200-204
+  s_2ad6c56211e01b::t_682d6e0ce314c1 178,180-182,188-193,195-197
+  s_2ad6c56211e01b::t_269f860366cd5d 199,205
+README.md
+  s_2ad6c56211e01b::t_c3cc360f39314d 92-93
+drive/check.blood
+  s_2ad6c56211e01b::t_15fd30c954702a 39,41-42,278-294,300
+  s_2ad6c56211e01b::t_b157d10637e96a 32,34,150,236,260-277,295-299,301-311,318
+  s_2ad6c56211e01b::t_1c5a539c5fd96f 73
+.claude/skills/verify-gapdiff/SKILL.md
+  s_2ad6c56211e01b::t_7d3f34e8fe83eb 32,34-36
+app/cli.blood
+  s_2ad6c56211e01b::t_3f5df34a00e647 44-45,48-49,56-57,61-62
+  s_2ad6c56211e01b::t_0dcf3e8cc98136 39,46,50,53,66-72,108,114-121,126
+app/file.blood
+  s_2ad6c56211e01b::t_0dcf3e8cc98136 23-24
+app/terminal.blood
+  s_2ad6c56211e01b::t_3f5df34a00e647 21-23,59,61-64,91
+  s_2ad6c56211e01b::t_0dcf3e8cc98136 16,37,44
+tools/mistakes.blood
+  s_2ad6c56211e01b::t_37b1705bc88e86 221-269
+.claude/skills/prove-session/SKILL.md
+  s_2ad6c56211e01b::t_7d3f34e8fe83eb 23
+  s_2ad6c56211e01b::t_ea3254b84e48c7 24
+drive/session.blood
+  s_2ad6c56211e01b::t_b157d10637e96a 16-18,101,106
+core/screen.blood
+  s_2ad6c56211e01b::t_0dcf3e8cc98136 51,53
+app/app_tests.blood
+  s_2ad6c56211e01b::t_973e072e41d13e 7-12,24,26,28,32-33
+  s_2ad6c56211e01b::t_3f5df34a00e647 27
+  s_2ad6c56211e01b::t_d4ca04964ca1dd 34-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "577220dcb5025becb4eb95bd11a26bb873e5cd926fac9fe5c29ceb8bf96d220c",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
