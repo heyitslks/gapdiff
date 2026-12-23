@@ -37,7 +37,7 @@ The maintainer can invite a contributor who has sent several changes that were m
 
 ## If the maintainer stops
 
-A person who takes over needs two things: ownership of the repository `heyitslks/gapdiff` on GitHub, and the project's entry on bestpractices.dev. The repository belongs to the maintainer's personal account, so only that account has admin rights. Ownership can pass through GitHub's account successor setting, or through a transfer of the repository to an organization with a second owner. Nothing else is held by a person.
+A person who takes over needs one thing, ownership of the repository `heyitslks/gapdiff` on GitHub. The repository belongs to the maintainer's personal account, so only that account has admin rights. Ownership can pass through GitHub's account successor setting, or through a transfer of the repository to an organization with a second owner. Nothing else is held by a person.
 
 - A release needs no signing key. The release workflow signs with Sigstore, with the identity of the workflow run.
 - The project has no domain, no package registry account, and no paid service.

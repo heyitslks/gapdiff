@@ -136,12 +136,11 @@ These are the principles of Saltzer and Schroeder.
 | Reproducible builds for Linux and macOS, each on two machines | [ci.yml](../.github/workflows/ci.yml), job `reproducible` |
 | CodeQL for the workflows. It does not know Blood. | [codeql.yml](../.github/workflows/codeql.yml) |
 | Workflow linting with actionlint and zizmor | [ci.yml](../.github/workflows/ci.yml), job `workflows` |
-| OpenSSF Scorecard | [scorecard.yml](../.github/workflows/scorecard.yml) |
 | Verification of every release before it is published | [release.yml](../.github/workflows/release.yml) |
 
 ## Security review
 
-Gold asks for a security review that considers the security requirements and the security boundary. This is the record of the review of 2026-12-20, at commit `1e4a5d1`, the code of release 0.1.2.
+This is the record of the security review of 2026-12-20, at commit `1e4a5d1`, the code of release 0.1.2.
 
 That code was written in Go. The version in Blood keeps the protocol, the format of the fingerprints and the rules for what reaches the terminal, but it is new code, and nobody has reviewed it in this way yet. The names of files and tools in this record are those of the Go version.
 

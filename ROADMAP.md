@@ -16,7 +16,6 @@ This page says what gapdiff intends to do and not to do until the end of 2027. I
 - **Windows without a caveat.** Windows support is experimental in Blood, so it is experimental here. Make the Windows build reproducible, and drop the word "experimental" once Blood does.
 - **Fuzzing.** Add coverage-guided fuzzing for files, keys and terminal sizes with Blood's own tools.
 - **A second maintainer.** Find a person who can review changes and take over the project. [GOVERNANCE.md](GOVERNANCE.md) describes the role.
-- **OpenSSF Best Practices.** Reach the Silver badge, and meet every Gold criterion that one maintainer can meet.
 
 ## What gapdiff will not do
 

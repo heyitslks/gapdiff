@@ -1,19 +1,10 @@
 # gapdiff
 
 <p align="center">
-	<a href="https://scorecard.dev/viewer/?uri=github.com/heyitslks/gapdiff"><img alt="OpenSSF Scorecard" src="https://img.shields.io/ossf-scorecard/github.com/heyitslks/gapdiff?label=OpenSSF%20Scorecard&style=for-the-badge"></a>
-	<a href="#verify-a-release"><img alt="SLSA Build Level 3" src="https://img.shields.io/badge/SLSA-Level%203-blue?style=for-the-badge"></a>
-</p>
-
-<p align="center">
-	<a href="https://www.bestpractices.dev/projects/18379"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18379/badge"></a>
-</p>
-
-<p align="center">
 	<a href="https://github.com/heyitslks/gapdiff/actions/workflows/ci.yml?query=branch%3Amain"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/heyitslks/gapdiff/ci.yml?branch=main&label=Build"></a>
 	<a href="https://github.com/heyitslks/gapdiff/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/heyitslks/gapdiff"></a>
-	<a href="https://github.com/heyitslks/gapdiff/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/heyitslks/gapdiff/total?label=Downloads"></a>
 	<a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/heyitslks/gapdiff"></a>
+	<a href="#verify-a-release"><img alt="SLSA Build Level 3" src="https://img.shields.io/badge/SLSA-Level%203-blue"></a>
 </p>
 
 gapdiff tells two people whether a text file is the same on two machines that share no data channel, and where it differs. Each person runs gapdiff on their own machine. At every step, the two people compare a colour and three words across the two screens and press the same key. gapdiff is one binary and never opens a network connection.
