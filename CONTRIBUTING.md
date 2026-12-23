@@ -32,19 +32,25 @@ Every change reaches `main` through a pull request on GitHub. For a change large
 
 A pull request is merged only when it meets all of these requirements:
 
-- **Tests.** A new feature comes with tests of that feature. A bug fix comes with a test that fails without the fix. The tests go in the `_test.go` file next to the code and run with `go test ./...`. The tests cover at least 90% of the statements, and `scripts/coverage.sh` fails below that.
-- **Format and lint.** `gofmt` changes nothing, and golangci-lint reports nothing with [.golangci.yml](.golangci.yml). Fix a finding. If a finding is wrong, silence it at its line with `//nolint:<linter> // <reason>`.
-- **No network.** gapdiff never opens a connection. The build fails if the binary links code from Go's `net` package.
-- **Current license notices.** If you add, remove, or update a Go module, run `go run ./scripts/notices` and commit `THIRD_PARTY_NOTICES`.
-- **Copyright and license lines.** Every `.go`, `.sh` and `.yml` file and every script starts with the lines `Copyright the gapdiff contributors.` and `SPDX-License-Identifier: Apache-2.0`. `scripts/headers.sh -fix` adds them to a new file.
+- **Tests.** A new feature comes with tests of that feature. A bug fix comes with a test that fails without the fix. The tests go in the `_tests.blood` file next to the code. [How to test a change](#how-to-test-a-change) says which kind of test fits.
+- **Types and lint.** `blood check` accepts the code, and `blood lint` gives no warning. Its advices are suggestions.
+- **No new capability.** `core` has no capability. `app` never gets `.Net` or `.Process`, because gapdiff opens no connection and starts no program.
+- **Current texts.** `blood run tools -- texts --check` passes. If you change a license text or update Blood, run `blood run tools -- texts` and commit what it writes.
+- **Copyright and license lines.** Every `.blood` file with code and every `.yml` file starts with the lines `Copyright the gapdiff contributors.` and `SPDX-License-Identifier: Apache-2.0`. `blood run tools -- headers --fix` adds them to a new file.
 - **Pull request title.** The title is a [conventional commit](https://www.conventionalcommits.org/), such as `fix(tui): keep the cursor on the screen`. See [Pull request titles](#pull-request-titles).
-- **Sign-off.** Every commit ends with the line `Signed-off-by: Your Name <your@email>`, with the name and email of the commit's author. With that line you certify the [Developer Certificate of Origin](https://developercertificate.org/), which says that you have the right to send the change under the project's license. `git commit -s` adds the line, and `git rebase --signoff main` adds it to commits you already made. `scripts/dco.sh` checks it in CI.
+- **Sign-off.** Every commit ends with the line `Signed-off-by: Your Name <your@email>`, with the name and email of the commit's author. With that line you certify the [Developer Certificate of Origin](https://developercertificate.org/), which says that you have the right to send the change under the project's license. `git commit -s` adds the line, and `git rebase --signoff main` adds it to commits you already made. CI checks it.
 - **Signed commits.** `main` accepts only signed commits. See GitHub's guide to [commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification).
 - **Green CI.** Every job of the CI workflow and the CodeQL scan pass.
 
 ### Coding standards
 
-Go code follows [Effective Go](https://go.dev/doc/effective_go) and the [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments). `gofumpt` and `goimports` set the format, and the linters in [.golangci.yml](.golangci.yml) enforce the rest. Shell scripts are POSIX `sh` and pass [ShellCheck](https://www.shellcheck.net/). Workflows pass actionlint and zizmor, and pin every action to a commit. CI runs all of these tools.
+Blood code follows the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.19/docs/blood-style.md). These rules are for this repository:
+
+- Code that decides something belongs in `core`, as a pure function or a value. `app` only connects `core` to the machine.
+- A function says what it needs and how it fails in its signature. Do not catch a failure to hide it.
+- Name what a function is for. A comment says why, and only where the code cannot.
+
+New commands for the repository go in `tools`, in Blood. The steps in the workflows and in `.github/actions` are the only shell code. Workflows pass actionlint and zizmor, and pin every action to a commit.
 
 Documentation is written for a reader who is new to the project: short sentences, one name for each thing, and commands that can be copied.
 
@@ -57,9 +63,9 @@ The review checks these points:
 - The change fits the [roadmap](ROADMAP.md) and does one thing.
 - The change meets every requirement in the list above.
 - The tests fail without the change and describe what a user sees, not how the code is built.
-- A change to the comparison protocol keeps the properties in the [prove-session guide](.claude/skills/prove-session/SKILL.md), and the guide still describes the code.
-- A change to what reaches the terminal keeps every byte of the file behind `visible` in `internal/tui/visible.go`.
-- A new dependency is needed, is maintained, has a license that Apache 2.0 can include, and does not link Go's `net` package.
+- A change to the comparison protocol keeps the properties in `core/protocol_tests.blood`, or the pull request says which property changes and why.
+- A change to what reaches the terminal keeps every byte of the file behind `visible` in `core/visible.blood`.
+- A new dependency is needed, is maintained, has a license that Apache 2.0 can include, and gets no capability that it does not need.
 - A change to a workflow keeps every action pinned and adds no permission that the job does not need.
 - The documentation is still true.
 
@@ -69,32 +75,51 @@ gapdiff has one maintainer, so the maintainer's own changes get no review by a s
 
 ### Run the checks
 
-You need Go 1.27 or later.
+You need [Blood](https://blood-lang.org/) 0.0.19 and, on Linux, clang and lld. Run Blood's commands one after the other. Two at once in the same folder cancel each other.
 
 ```sh
-scripts/check.sh
+blood check                             # types, ownership, effects and capabilities
+blood lint                              # must give no warning
+blood test core                         # everything that decides a result, about 20 seconds
+blood test app                          # the command line and the keys
+blood test tools                        # the commands of this repository
+blood run tools -- texts --check        # the license texts are current
+blood run tools -- headers              # every file has the copyright and license lines
 ```
 
-`scripts/check.sh` runs `gofmt`, `go vet`, and the tests, checks the copyright and license lines and `THIRD_PARTY_NOTICES`, and builds the binary with the release settings. CI runs more checks. You can run these checks before you push:
+These checks take longer, or need the built program. CI runs them too:
 
 ```sh
-golangci-lint run                       # the linters, with the version in .github/workflows/ci.yml
-go test -race -shuffle=on ./...         # the tests, with the race detector
-scripts/coverage.sh                     # the tests, with the 90% statement coverage minimum
-scripts/fuzz.sh 30s                     # every fuzz target, for 30 seconds each
+blood build app --release -o gapdiff
+blood run drive -- check ./gapdiff      # two real programs in two terminals, compared with diff
+blood run tools -- mistakes             # plants mistakes in core, 3 minutes on all cores
+blood test core --asan --timeout 300    # also with --ubsan, and --tsan for tests that use threads
 ```
 
-If fuzzing finds a failing input, `go test` writes the input to the `testdata/fuzz` folder of the package. Commit that file with your fix. `go test` runs the input from then on.
+### How to test a change
 
-### Changes to the comparison protocol
+Most of gapdiff can be tested for every case, or for random cases against a plain rule. Prefer that over single examples.
 
-`internal/session/session.go`, `internal/fingerprint/fingerprint.go`, `internal/text/text.go`, and `internal/text/reader.go` decide whether gapdiff gives a true answer. An exhaustive check runs these four files over every pair of small files and every sequence of keys. If you change one of these files, run the check:
+| What you change | Where the tests are | Kind of test |
+| --- | --- | --- |
+| The rounds, the search, realign or undo | `core/protocol_tests.blood` | The model checker walks every state that two people can reach. |
+| How a file is read or what a fingerprint covers | `core/document_tests.blood`, `core/fingerprint_tests.blood` | Property tests compare random files with a plain and slow way to compute the same. |
+| What a screen shows | `core/screen_tests.blood`, `core/visible_tests.blood` | Property tests over random files, keys and terminal sizes. |
+| The command line, the terminal or a system call | `drive/check.blood` | The real program in a pseudo-terminal. |
 
-```sh
-.claude/skills/prove-session/prove
-```
+`core/recorded_tests.blood` holds fingerprints that release 0.3.0 showed. If that test fails, two people with different versions of gapdiff would see different words for the same file. Do not change the recorded values to make it pass.
 
-The check takes about 50 seconds. [The prove-session guide](.claude/skills/prove-session/SKILL.md) explains what the check covers and how to record that the check still describes your change. CI fails until you do.
+After you change `core`, add a mistake to `tools/mistakes.blood` that your new test must notice. `blood run tools -- mistakes` plants it and names the tests that failed.
+
+### Update Blood
+
+Dependabot does not know Blood, so a person updates it. Blood changes a lot between versions before 1.0.
+
+1. Read the notes of the new release.
+2. Change the version in `workspace.blood`, and the version and the three checksums in `.github/actions/blood/action.yml`. The checksums are in the `SHA256SUMS.txt` of the Blood release.
+3. Run `blood pkg lock` and `blood run tools -- texts`.
+4. Run all checks above, and commit the changed files with the update.
+5. Change the version in this file, in the README and in [docs/ASSURANCE.md](docs/ASSURANCE.md), and read there what gapdiff trusts Blood for.
 
 ### Pull request titles
 
@@ -104,7 +129,7 @@ A pull request is squashed into one commit, and its title becomes the commit mes
 | --- | --- | --- |
 | `feat` | A new feature that a user can see. | Minor |
 | `fix` | A bug fix that a user can see. | Patch |
-| `deps` | An update of a Go module in the binary. | Patch |
+| `deps` | An update of Blood or of a package in the binary. | Patch |
 | `docs`, `test`, `ci`, `build`, `refactor`, `chore` | Everything else. | None |
 
 Write the subject as what the change does for the user, because the subject of a `feat` or a `fix` is the line in the release notes.

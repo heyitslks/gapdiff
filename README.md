@@ -12,12 +12,11 @@
 <p align="center">
 	<a href="https://github.com/heyitslks/gapdiff/actions/workflows/ci.yml?query=branch%3Amain"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/heyitslks/gapdiff/ci.yml?branch=main&label=Build"></a>
 	<a href="https://github.com/heyitslks/gapdiff/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/heyitslks/gapdiff"></a>
-	<a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/heyitslks/gapdiff?label=Go"></a>
 	<a href="https://github.com/heyitslks/gapdiff/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/heyitslks/gapdiff/total?label=Downloads"></a>
 	<a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/heyitslks/gapdiff"></a>
 </p>
 
-gapdiff tells two people whether a text file is the same on two machines that share no data channel, and where it differs. Each person runs gapdiff on their own machine. At every step, the two people compare a colour and three words across the two screens and press the same key. gapdiff is one static binary and never opens a network connection.
+gapdiff tells two people whether a text file is the same on two machines that share no data channel, and where it differs. Each person runs gapdiff on their own machine. At every step, the two people compare a colour and three words across the two screens and press the same key. gapdiff is one binary and never opens a network connection.
 
 <p align="center">
 	<img alt="Two terminals side by side, an online host and an airgapped host. Each runs gapdiff on its copy of a Helm values file. After 15 answers, both screens list lines 9 and 16 as different." src="docs/demo.gif">
@@ -102,22 +101,16 @@ One changed line takes 8 answers at line 1 and 28 answers at line 10,000 of a 10
 
 Download the archive for your platform from the [releases page](https://github.com/heyitslks/gapdiff/releases), verify it as described below, and unpack it. Each archive holds the binary, this README, the license, the word list notice and `THIRD_PARTY_NOTICES`, the licenses of the code from other projects in the binary.
 
-| Platform | Archive |
-| --- | --- |
-| Linux, x86-64 | `gapdiff_<version>_linux_amd64.tar.gz` |
-| Linux, ARM64 | `gapdiff_<version>_linux_arm64.tar.gz` |
-| macOS, Intel | `gapdiff_<version>_darwin_amd64.tar.gz` |
-| macOS, Apple silicon | `gapdiff_<version>_darwin_arm64.tar.gz` |
-| Windows, x86-64 | `gapdiff_<version>_windows_amd64.zip` |
-| Windows, ARM64 | `gapdiff_<version>_windows_arm64.zip` |
+| Platform | Archive | Needs |
+| --- | --- | --- |
+| Linux, x86-64 | `gapdiff_<version>_linux_amd64.tar.gz` | Nothing else. The binary is static. |
+| Linux, ARM64 | `gapdiff_<version>_linux_arm64.tar.gz` | Nothing else. The binary is static. |
+| macOS, Apple silicon | `gapdiff_<version>_darwin_arm64.tar.gz` | macOS 13 or later. |
+| Windows, x86-64 (experimental) | `gapdiff_<version>_windows_amd64.zip` | The [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). |
+
+Windows support is experimental, because it is experimental in [Blood](https://blood-lang.org/), the language that gapdiff is written in. Release 0.3.0 is the last one for macOS on Intel and for Windows on ARM64.
 
 Use the same gapdiff version on both machines. Two versions can show different colours and words for the same file. `gapdiff --version` prints the version.
-
-If you have Go 1.27 or later, you can build and install a release from source. Go checks the source against its public checksum database.
-
-```sh
-go install github.com/heyitslks/gapdiff@latest
-```
 
 To uninstall gapdiff, delete the binary. gapdiff creates no other file.
 
@@ -130,7 +123,7 @@ GitHub Actions builds every release from its tag, in [build.yml](.github/workflo
 | `SHA256SUMS` | The SHA-256 of every archive. |
 | `SHA256SUMS.sigstore.json` | A cosign signature of `SHA256SUMS`. |
 | `gapdiff_<version>_provenance.sigstore.json` | [SLSA](https://slsa.dev/) build provenance for every archive, `SHA256SUMS` and the SBOM. It records the repository, the commit, the workflow and the runner. |
-| `gapdiff_<version>_sbom.spdx.json` | The SBOM: every Go module in each binary, in SPDX. |
+| `gapdiff_<version>_sbom.spdx.json` | The SBOM: the Blood packages and the other code and data in the binaries, in SPDX. |
 | `gapdiff_<version>_sbom.sigstore.json` | An attestation that the SBOM describes every archive. |
 
 The build runs in a reusable workflow, apart from the workflow that starts it and from the job that signs. GitHub documents this setup as meeting [SLSA v1.0 Build Level 3](https://docs.github.com/en/actions/concepts/security/artifact-attestations). A valid signature proves that a file came out of `build.yml` in `heyitslks/gapdiff`, run on a GitHub-hosted runner for a push to `main`. It says nothing about bugs in the code.
@@ -219,56 +212,54 @@ grep -F '"https://fulcio.sigstore.dev"' trusted_root.jsonl > sigstore_root.json
 
 On macOS, use `shasum -a 256` for `sha256sum`. On Windows, compare the output of `Get-FileHash gapdiff_0.1.3_windows_amd64.zip` in PowerShell with the line for that file in `SHA256SUMS`.
 
-cosign matches the repository by its name only, and so does the `gh` command under [With network](#with-network). Only the `gh` commands that check [the numeric repository ID](#on-an-airgapped-machine), or `scripts/verify-release.sh`, rule out a later repository with the same name.
+cosign matches the repository by its name only, and so does the `gh` command under [With network](#with-network). Only the `gh` commands that check [the numeric repository ID](#on-an-airgapped-machine), or `blood run tools -- verify`, rule out a later repository with the same name.
 
 ### Every file at once
 
-[scripts/verify-release.sh](scripts/verify-release.sh) runs all of the checks above on a folder that holds a whole release. The release workflow runs it on the uploaded files, online and offline, before it publishes a release.
+In a checkout of this repository, one command runs all of the checks above on a folder that holds a whole release. It needs Blood, `gh` and cosign. The release workflow runs it on the uploaded files, online and offline, before it publishes a release.
 
 ```sh
-scripts/verify-release.sh 0.1.3 ~/Downloads/gapdiff-0.1.3                      # online
-scripts/verify-release.sh 0.1.3 ~/Downloads/gapdiff-0.1.3 trusted_root.jsonl   # offline
+blood run tools -- verify 0.4.0 ~/Downloads/gapdiff-0.4.0                      # online
+blood run tools -- verify 0.4.0 ~/Downloads/gapdiff-0.4.0 trusted_root.jsonl   # offline
 ```
+
+It expects the four archives of a release after 0.3.0. For an older release, use the script in that release's tag.
 
 ### Rebuild a release
 
-The release build is reproducible. The same tag gives the same archives, byte for byte, on Linux, macOS and Windows, and CI checks that on every change. To rebuild a release and compare it with the published one:
+The binaries for Linux and macOS are reproducible. The same tag, built with the same Blood and the same clang, gives the same bytes in any folder. CI builds each of them twice, on two machines, on every change. The release builds run on GitHub's `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-15` runners. To rebuild the Linux binary, use Ubuntu 24.04 with `clang-18`, `lld-18` and `musl-dev`:
 
 ```sh
 git clone https://github.com/heyitslks/gapdiff
 cd gapdiff
-git checkout v0.1.3
-scripts/release.sh 0.1.3 /tmp/gapdiff-0.1.3
-diff /tmp/gapdiff-0.1.3/SHA256SUMS ~/Downloads/SHA256SUMS
+git checkout v0.4.0
+blood run tools -- build linux_amd64 /tmp/gapdiff-0.4.0
+cmp /tmp/gapdiff-0.4.0/gapdiff ~/Downloads/gapdiff_0.4.0_linux_amd64/gapdiff
 ```
-
-`scripts/release.sh` needs a clean checkout of the tag, and Go, which downloads the exact toolchain that `go.mod` names.
 
 ## Build
 
-You need Go 1.27 or later.
+You need [Blood](https://blood-lang.org/) 0.0.19, the version that `workspace.blood` names. On Linux, you also need clang and lld.
 
 ```sh
-CGO_ENABLED=0 go build -o gapdiff .
+blood build app --release -o gapdiff
 ```
 
-To build for another platform, set `GOOS` and `GOARCH`:
+This binary is for machines like yours. A release binary also runs on older ones. `blood run tools -- build <platform> <folder>` builds with the settings of a release, for `linux_amd64`, `linux_arm64`, `darwin_arm64` or `windows_amd64`:
+
+- The Linux builds need `musl-dev`, and a Linux machine with the same processor type.
+- The macOS build needs a Mac.
+- For Windows, the command writes LLVM IR and the script `bootstrap.ps1`. On Windows, that script compiles the IR with clang to `blood0.exe`, which is gapdiff.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#run-the-checks) lists the checks and what each of them covers.
+
+`THIRD_PARTY_NOTICES` holds the licenses of the code from other projects in the binaries. `app/texts.blood` repeats it, the license and the word list notice, so that the binary can print them. After you change one of these files or update Blood, write both files again and commit them:
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o gapdiff .
+blood run tools -- texts
 ```
 
-`scripts/check.sh` runs `gofmt`, `go vet` and the tests, checks that every source file has its copyright and license lines and that `THIRD_PARTY_NOTICES` is current, builds the binary with the release settings, and fails if the binary links code from Go's `net` package. CI also runs golangci-lint with [.golangci.yml](.golangci.yml), govulncheck, the tests with the race detector on Linux, macOS and Windows, and the protocol and terminal checks in `.claude/skills`. The fuzz targets feed arbitrary files, file names, keys and terminal sizes to the code. `go test` runs only their seed inputs, and `scripts/fuzz.sh` and CI fuzz each target for 30 seconds.
-
-`THIRD_PARTY_NOTICES` holds the license files of every module linked into the release binaries, at the versions in `go.sum`. After you add, remove or update a module, regenerate it and commit the result:
-
-```sh
-go run ./scripts/notices
-```
-
-CI fails while the file is out of date, so a Dependabot update of a module fails until someone runs that command on its branch.
-
-`scripts/demo.sh` records [docs/demo.gif](docs/demo.gif), the demo at the top of this page. It needs [vhs](https://github.com/charmbracelet/vhs), ttyd and ffmpeg, and downloads the file that the demo compares. Run it again after a change to the screen.
+`blood run tools -- demo` records [docs/demo.gif](docs/demo.gif), the demo at the top of this page. It needs [vhs](https://github.com/charmbracelet/vhs), ttyd, ffmpeg and curl, and downloads the file that the demo compares. Run it again after a change to the screen.
 
 To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
@@ -285,7 +276,7 @@ To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To rep
 ## Limits
 
 - Each fingerprint is 36 bits of a SHA-256 digest. Two different inputs show the same colour and words with a probability of about 1 in 69 billion. That catches accidental changes. It does not stop an attacker who can edit the file and try many versions until one matches.
-- gapdiff keeps the file on disk and needs about 20 MB of memory, also for a file of 1 GB. A file with very many lines needs a little more, 32 bytes for every 1,024 lines. A file that switches between LF and CRLF on every line needs up to 15 times its size. gapdiff refuses a file larger than 16 GB.
+- gapdiff keeps the file on disk and needs less than 20 MB of memory, also for a file of 1 GB. A file with very many lines needs a little more, 32 bytes for every 1,024 lines. A file that switches between LF and CRLF on every line needs up to 15 times its size. gapdiff refuses a file larger than 16 GB.
 - gapdiff compares the file at the size it has when gapdiff starts, and reads it again from disk at later steps. If a part that it reads again has changed, gapdiff says so, gives no result and exits 2. Start again on both machines then. Lines added at the end while gapdiff runs are not compared and are no error.
 - gapdiff compares one file per run.
 - gapdiff splits lines on LF. A file that uses only CR as the line ending is one long line.
@@ -300,11 +291,11 @@ gapdiff is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
 
 The binary also contains code and data from other projects, under their own licenses:
 
-- The BIP 39 English word list in `internal/fingerprint`, under the MIT License. See [the word list notice](internal/fingerprint/bip39_english.NOTICE).
-- The Go standard library and runtime, under Go's BSD 3-clause license.
-- The Go modules that draw the terminal screen, each under the MIT License or the BSD 3-clause license.
+- The BIP 39 English word list in `core/bip39.blood`, under the MIT License. See [the word list notice](core/bip39.NOTICE).
+- Parts of Blood's standard library, runtime and terminal packages, under the MIT License. Blood's own notices name the projects that it builds on.
+- On Linux, the C library musl, under the MIT License.
 
-[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) holds the copyright notice and license text of the Go standard library and of each module. Every release archive holds that file and the word list notice next to `LICENSE`. The binary carries all three as well, so a copy of the binary alone still has them:
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) holds the copyright notices and license texts of Blood and musl. Every release archive holds that file and the word list notice next to `LICENSE`. The binary carries all three as well, so a copy of the binary alone still has them:
 
 ```sh
 gapdiff --licenses
