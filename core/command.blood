@@ -1,0 +1,73 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// The keys of the comparison screen. Each command carries its keys as an attribute, and
+/// `derive_keyed` refuses at compile time a key that two commands claim.
+namespace screen
+
+pub struct KeyedAttrs {
+    /// The names of the keys, with spaces between them.
+    pub keys: str = ""
+}
+
+@deriver(screen.derive_keyed, attrs: screen.KeyedAttrs)
+pub trait Keyed {
+    fn of_key(key: str) -> Option<Self> from {};
+}
+
+@derive(Copy, Eq, Show, std.Enum, Keyed)
+pub enum Command {
+    @screen.Keyed(keys: "s")
+    Same,
+    @screen.Keyed(keys: "d")
+    Different,
+    @screen.Keyed(keys: "u")
+    Undo,
+    @screen.Keyed(keys: "/")
+    Find,
+    @screen.Keyed(keys: "j n down")
+    Down,
+    @screen.Keyed(keys: "k p up")
+    Up,
+    @screen.Keyed(keys: "pgdown")
+    PageDown,
+    @screen.Keyed(keys: "pgup")
+    PageUp,
+    @screen.Keyed(keys: "g home")
+    First,
+    @screen.Keyed(keys: "G end")
+    Last,
+    @screen.Keyed(keys: "?")
+    Help,
+    @screen.Keyed(keys: "q ctrl+c")
+    Quit,
+}
+
+@budget(max_steps: 1000000)
+pub fn derive_keyed(s: std.meta.Schema) -> std.meta.DerivePlan {
+    let .Enum { linear: false, variants } = std.meta.def_info(s, s.target).shape else {
+        return .Refuse { field: "", reason: "Keyed expects an enum of commands" }
+    }
+    try {
+        let b = std.meta.builder(s)
+        let arms: Vec<std.meta.MatchArm> = []
+        let owner: std.Map<str, str> = std.Map.new()
+        for v in variants {
+            let keys = std.text.split_whitespace(std.meta.attr_str(v.attrs, "keys", "")?)
+            if keys.len() == 0 { fail std.meta.Refused { field: v.name.clone(), reason: "no key runs this command" } }
+            for k in keys {
+                if owner.get_cloned(k) is .Some(other) {
+                    fail std.meta.Refused { field: v.name.clone(), reason: "the key `$k` already runs `$other`" }
+                }
+                let _ = owner.insert(k.clone(), v.name.clone())
+                let pat = std.meta.str_pat(mut b, k)
+                let command = std.meta.enum_unit(mut b, s.target, v.name)
+                arms.push(std.meta.arm(mut b, pat, quote { std.Option.Some { value: $command } }))
+            }
+        }
+        let key = std.meta.param(mut b, 0)
+        std.meta.emit_one(b, "of_key", std.meta.OverflowMode.Default, quote { match $key { ..$arms, _ => std.Option.None } })
+    } catch {
+        std.meta.Refused { field, reason } => .Refuse { field, reason },
+    }
+}

@@ -1,0 +1,192 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// `recorded_tests.blood` fixes what a fingerprint looks like. These tests are about what it is
+/// built from: the leaves that are kept, the cores that share the work, the words and SHA-256.
+namespace fingerprint
+
+/// `lines` lines out of few, so that many windows repeat. Each line is one of `kinds`, padded with
+/// `pad` bytes.
+priv fn draw_lines(mut t: std.Tape, lines: u64, kinds: u64, pad: u64) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = Vec.with_capacity(lines)
+    for _ in 0..lines {
+        let line: Vec<u8> = Vec.filled(pad, '.')
+        line.push('a' + t.pick(kinds).to_u8())
+        out.push(move line)
+    }
+    out
+}
+
+priv fn joined(lines: Vec<Vec<u8>>) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    for l in lines {
+        out.push_bytes(l.view_of())
+        out.push_byte('\n')
+    }
+    out
+}
+
+/// A fingerprint worked out from its description instead of its code.
+priv fn plain_show(lines: Vec<Vec<u8>>, asked: protocol.Ask) -> Fingerprint {
+    match asked {
+        .Bytes => {
+            let raw = joined(lines)
+            let size = document.CHUNK
+            let chunks = (raw.len() + size - 1) / size
+            plain("gapdiff bytes", .None, [raw.view_range(i * size, std.num.min((i + 1) * size, raw.len())).to_vec() for i in 0..chunks])
+        },
+        .Rest(from) => plain("gapdiff rest", .None, leaves_of(lines, from, lines.len(), 1024)),
+        .Prefix { from, to, cut } => plain("gapdiff prefix", .Some(cut), leaves_of(lines, from, to, 1024)),
+        .Window { from, to, cut } => plain("gapdiff window", .Some(cut), leaves_of(lines, from, to, 1)),
+    }
+}
+
+/// The bytes of the lines from `from` to `to`, `size` lines at a time.
+priv fn leaves_of(lines: Vec<Vec<u8>>, from: u64, to: u64, size: u64) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = []
+    for i in from..to {
+        if (i - from) % size == 0 { out.push([]) }
+        let last = out.len() - 1
+        out[last].append_copy(lines[i])
+        out[last].push('\n')
+    }
+    out
+}
+
+priv fn plain(name: str, flag: Option<bool>, leaves: Vec<Vec<u8>>) -> Fingerprint {
+    let all = std.bytes.Bytes.new()
+    all.push_u64_be(name.len())
+    all.push_str(name)
+    if flag is .Some(on) { all.push_byte(if on { 1 } else { 0 }) }
+    for l in leaves { all.push_bytes(std.crypto.sha256(l.view_of())) }
+    let sum = std.crypto.sha256(all.view_of())
+    // 3 bits for the colour, then 11 bits for each word.
+    let bits: u64 = 0
+    for i in 0..5 { bits = bits * 256 + sum[i].to_u64() }
+    bits = bits / 16
+    let words = [Word((bits / 4_194_304 % 2048).to_u16()), Word((bits / 2048 % 2048).to_u16()), Word((bits % 2048).to_u16())]
+    Fingerprint { colour: std.arena.Ordinal.of(bits / 8_589_934_592), words }
+}
+
+test "leaves that are kept from step to step never change what a step shows" {
+    verify.property(name: "leaves", seed: 11, trials: 300) { mut t =>
+        let lines = draw_lines(mut t, t.pick(5000), 3, 0)
+        let n = lines.len()
+        let raw = joined(lines)
+        let shown = try {
+            provide { document.Source.Memory(raw.clone()), std.tasks.PoolTasks } {
+                let d = document.Document.open(raw.len())?
+                let l = Leaves {}
+                let from = t.pick(n + 1)
+                let same = true
+                for _ in 0..12 {
+                    // Most steps of a session search from the same line.
+                    if t.pick(5) == 0 { from = t.pick(n + 1) }
+                    let to = from + t.pick(n - from + 1)
+                    let window = std.num.min(from + protocol.WINDOW, n)
+                    let asked: protocol.Ask = match t.pick(5) {
+                        0 => .Bytes,
+                        4 => .Rest(from),
+                        1 => .Window { from, to: window, cut: window - from < protocol.WINDOW },
+                        2 => .Prefix { from, to: n, cut: true },
+                        _ => .Prefix { from, to, cut: false },
+                    }
+                    if l.show(d, asked)? != plain_show(lines, asked) { same = false }
+                }
+                same
+            }
+        }
+        shown is .Ok(true)
+    }
+}
+
+/// The first line from `from` on whose window shows `words`, by looking at every line.
+priv fn plain_find(shown: Vec<[Word; 3]>, from: u64, words: [Word; 3]) -> Option<u64> {
+    for line in from..shown.len() {
+        if shown[line] == words { return .Some(line) }
+    }
+    .None
+}
+
+priv fn windows(lines: Vec<Vec<u8>>) -> Vec<[Word; 3]> {
+    let n = lines.len()
+    let out: Vec<[Word; 3]> = Vec.with_capacity(n + 1)
+    for from in 0..n + 1 {
+        let to = std.num.min(from + protocol.WINDOW, n)
+        out.push(plain_show(lines, .Window { from, to, cut: to - from < protocol.WINDOW }).words)
+    }
+    out
+}
+
+test "find goes to the first line that shows the words" {
+    verify.property(name: "find", seed: 12, trials: 400) { mut t =>
+        let lines = draw_lines(mut t, t.pick(60), 2, 0)
+        let shown = windows(lines)
+        let from = t.pick(lines.len() + 1)
+        // Words of the file, or words that no window of it shows.
+        let words = if t.pick(5) == 0 { [Word(0), Word(1), Word(2)] } else { shown[t.pick(shown.len())] }
+        let raw = joined(lines)
+        let got = try {
+            provide { document.Source.Memory(raw.clone()), std.tasks.PoolTasks } {
+                find(document.Document.open(raw.len())?, from, words)?
+            }
+        }
+        got is .Ok(line) && line == plain_find(shown, from, words)
+    }
+}
+
+test "find gives the same line on one core and on all of them" {
+    // 9 MB in 45,000 lines are several ranges for each core. The same windows come up in many of
+    // them, so a core that is faster than the first one would show in the answer.
+    verify.property(name: "find in ranges", seed: 13, trials: 3) { mut t =>
+        let lines = draw_lines(mut t, 45_000, 26, 199)
+        let shown = windows(lines)
+        let raw = joined(lines)
+        let same = try {
+            provide { document.Source.Memory(raw.clone()) } {
+                let d = provide { std.tasks.PoolTasks } { document.Document.open(raw.len())? }
+                let same = true
+                for _ in 0..12 {
+                    let from = t.pick(lines.len() + 1)
+                    let words = shown[t.pick(shown.len())]
+                    let want = plain_find(shown, from, words)
+                    if provide { std.tasks.PoolTasks } { find(d, from, words)? } != want { same = false }
+                    if provide { std.tasks.Tasks.Deterministic } { find(d, from, words)? } != want { same = false }
+                }
+                same
+            }
+        }
+        same is .Ok(true)
+    }
+}
+
+test "the word list is the English list of BIP 39" {
+    let all = std.bytes.Bytes.new()
+    let last: Vec<u8> = []
+    for i in 0u16..2048 {
+        let word = Word(i).text()
+        assert Word.parse(word) is .Some(w) && w == Word(i)
+        all.push_str(word)
+        all.push_byte('\n')
+        // Four letters are enough to tell two words apart, also over a bad phone line. The words
+        // are in order, so two that start alike would be neighbours.
+        let four = std.bytes.of_str(word).slice(0, std.num.min(4, word.len()))
+        assert four != last
+        last = four
+    }
+    assert std.enc.hex_32(std.crypto.sha256(all.view_of())) == "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
+    for other in ["", "aaa", "gapdiff", "zoos"] { assert Word.parse(other) is .None }
+}
+
+test "SHA-256 gives the digests that its standard publishes" {
+    // FIPS 180-2, appendix B, and the empty message. gapdiff rests on this function, and Blood's
+    // own is young, so these do not come from Blood.
+    let published: [(str, str); 3] = [
+        ("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+        ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+        ("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
+    ]
+    for (message, digest) in published { assert std.enc.hex_32(std.crypto.sha256(message)) == digest }
+    let million: Vec<u8> = Vec.filled(1_000_000, 'a')
+    assert std.enc.hex_32(std.crypto.sha256(million.view_of())) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+}

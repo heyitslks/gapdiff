@@ -36,5 +36,8 @@ go.work.sum
 # Build output
 /gapdiff
 
+# Blood's store of compiled code and packages
+/.blood/
+
 # Release archives from scripts/release.sh
 /dist/

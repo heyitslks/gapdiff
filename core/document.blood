@@ -1,0 +1,375 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// A file as the lines gapdiff compares, and the format facts that a comparison of lines ignores.
+/// The lines stay in the file: `Document.open` reads it once and keeps a few numbers for each
+/// chunk, and a `Reader` reads single chunks again.
+namespace document
+
+/// How much of the file is read at once. The first step hashes the SHA-256 of each chunk, so
+/// another size changes every fingerprint of that step.
+pub const CHUNK: u64 = 262_144
+
+priv const BOM: [u8; 3] = b"\xEF\xBB\xBF"
+
+/// The one way to the bytes of the file. The program gives the open file, a test gives memory, or
+/// a file that changes or fails.
+pub shareable service Source {
+    /// Appends the `len` bytes from offset `at` to `into`, or fewer where the file ends.
+    fn read_at(at: u64, len: u64, mut into: std.bytes.Bytes) fails { std.sys.IoError }
+}
+
+/// A file that is in memory.
+pub layer Source.Memory(move bytes: std.bytes.Bytes): Source {
+    fn read_at(at: u64, len: u64, mut into: std.bytes.Bytes) fails { std.sys.IoError } {
+        let from = std.num.min(at, bytes.len())
+        into.push_bytes(bytes.view_range(from, std.num.min(from + len, bytes.len())))
+    }
+}
+
+/// Why there is no result. Everything that reads the file can fail with it, so nothing that was
+/// worked out from a file that changed can reach a screen.
+@derive(Copy, Eq)
+pub enum Fault {
+    /// The file no longer holds the bytes that `Document.open` read.
+    Changed,
+    Io { kind: std.sys.IoKind },
+}
+
+impl Show for Fault {
+    fn show(f: Self, mut out: str) {
+        match f {
+            .Changed => out.push("the file changed while gapdiff ran"),
+            .Io(kind) => out.push("$kind"),
+        }
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum LineEnding { None, Lf, Crlf, Mixed }
+
+/// What a comparison of lines ignores, and the size of the file.
+@derive(Copy, Eq, Show)
+pub struct Facts {
+    pub line_ending: LineEnding = .None
+    pub final_newline: bool = false
+    /// The last line has no LF and ends in a CR. The line does not hold that CR, like the CR of a
+    /// CRLF.
+    pub lone_cr: bool = false
+    pub bom: bool = false
+    pub bytes: u64 = 0
+    pub lines: u64 = 0
+}
+
+/// A half-open range of lines.
+@derive(Copy, Eq, Show)
+pub struct Run {
+    pub start: u64
+    pub end: u64
+}
+
+/// What a document keeps of `CHUNK` bytes of the file, or of the shorter rest at its end.
+@derive(Copy)
+priv struct Chunk {
+    sum: [u8; 32]
+    /// The number of LFs in the file before this chunk.
+    before: u64
+    /// The chunk holds only spaces and tabs.
+    blank: bool
+}
+
+/// A file split into lines. A line holds neither its line break nor one CR before it.
+pub struct Document {
+    pub facts: Facts
+    /// The lines that end in CRLF, in order, when the line ending is `Mixed`. The lines, the facts
+    /// and these runs together determine the bytes, so two files with the same lines and different
+    /// bytes differ in one of them.
+    pub crlf: Vec<Run>
+    priv chunks: Vec<Chunk>
+}
+
+/// What the first pass finds in one chunk on its own. Lines count from the start of the chunk.
+priv struct Part {
+    sum: [u8; 32]
+    size: u64
+    lfs: u64
+    first: u8
+    last: u8
+    crlf: Vec<Run>
+    blank: bool
+    bom: bool
+}
+
+/// Reads up to `CHUNK` bytes from the start of chunk `i` into `buf`.
+priv fn fill(i: u64, len: u64, mut buf: std.bytes.Bytes) needs { Source } fails { Fault } {
+    buf.clear()
+    try { Source.read_at(i * CHUNK, len, mut buf)? } catch { std.sys.IoError { kind, .. } => fail Fault.Io(kind) }
+}
+
+priv fn scan(i: u64, size: u64) -> Part needs { Source } fails { Fault } {
+    let buf = std.bytes.Bytes.with_capacity(std.num.min(CHUNK, size))
+    fill(i, std.num.min(CHUNK, size - i * CHUNK), mut buf)?
+    let b = buf.view_of()
+    let n = b.len()
+    Part {
+        sum: std.crypto.sha256(b),
+        size: n,
+        lfs: std.bytes.count_byte(b, '\n'),
+        first: if n > 0 { b[0] } else { 0 },
+        last: if n > 0 { b[n - 1] } else { 0 },
+        crlf: crlf_runs(b),
+        blank: blanks(b, 0) == n,
+        bom: i == 0 && std.bytes.starts_with(b, BOM),
+    }
+}
+
+/// The runs of lines in `b` that end in CRLF. An LF at the start of `b` is not one of them,
+/// because the CR before it would be in the chunk before.
+priv fn crlf_runs(b: [u8]) -> Vec<Run> {
+    let runs: Vec<Run> = []
+    let n = b.len()
+    if std.bytes.find(b, 0, n, b"\r\n") == n { return runs }
+    let line: u64 = 0
+    let at: u64 = 0
+    loop {
+        let lf = std.bytes.find_byte(b, at, n, '\n')
+        if lf == n { return runs }
+        if lf > 0 && b[lf - 1] == '\r' { add_run(mut runs, Run { start: line, end: line + 1 }) }
+        at = lf + 1
+        line += 1
+    }
+}
+
+/// Adds `r` after `runs`, as a part of the last one if that ends where `r` starts.
+priv fn add_run(mut runs: Vec<Run>, r: Run) {
+    let n = runs.len()
+    if n > 0 && runs[n - 1].end == r.start { runs[n - 1].end = r.end } else { runs.push(r) }
+}
+
+/// Where the spaces and tabs from offset `from` of `b` end.
+priv fn blanks(b: [u8], from: u64) -> u64 {
+    let at = from
+    while at < b.len() && (b[at] == ' ' || b[at] == '\t') { at += 1 }
+    at
+}
+
+/// Reads the first `size` bytes of the file, or all of it if it is shorter, on every core.
+pub fn Document.open(size: u64) -> Document needs { Source, std.tasks.Tasks } fails { Fault } {
+    let ids = [i for i in 0..(size + CHUNK - 1) / CHUNK]
+    let parts = std.tasks.par_map_dynamic(ids, 1) { i => (try scan(i, size)) }
+
+    let facts = Facts {}
+    let runs: Vec<Run> = []
+    let chunks: Vec<Chunk> = Vec.with_capacity(ids.len())
+    let lfs: u64 = 0
+    let crlfs: u64 = 0
+    let last: u8 = 0
+    for i in 0..parts.len() {
+        let p = match parts[i] { .Ok(p) => p, .Err(e) => fail e }
+        if p.size == 0 { continue }
+        // A chunk before this one was short, so the file was cut and then grew during the pass.
+        if facts.bytes != i * CHUNK { fail Fault.Changed }
+        if p.bom { facts.bom = true }
+        chunks.push(Chunk { sum: p.sum, before: lfs, blank: p.blank })
+        if last == '\r' && p.first == '\n' {
+            crlfs += 1
+            add_run(mut runs, Run { start: lfs, end: lfs + 1 })
+        }
+        for r in p.crlf {
+            crlfs += r.end - r.start
+            add_run(mut runs, Run { start: lfs + r.start, end: lfs + r.end })
+        }
+        facts.bytes += p.size
+        lfs += p.lfs
+        last = p.last
+    }
+
+    facts.lines = lfs
+    if facts.bytes > facts.first_line() {
+        facts.final_newline = last == '\n'
+        facts.lone_cr = last == '\r'
+        if !facts.final_newline { facts.lines += 1 }
+    }
+    facts.line_ending = if crlfs > 0 && crlfs < lfs { .Mixed } else if crlfs > 0 { .Crlf } else if lfs > 0 { .Lf } else { .None }
+    if !(facts.line_ending is .Mixed) { runs = [] }
+    Document { facts, crlf: runs, chunks }
+}
+
+/// Where line 0 starts: after the BOM.
+priv fn Facts.first_line(f: Facts) -> u64 { if f.bom { BOM.len() } else { 0 } }
+
+/// The SHA-256 of chunk `i` of the file.
+pub fn Document.sum(d: Document, i: u64) -> [u8; 32] { d.chunks[i].sum }
+
+pub fn Document.chunks(d: Document) -> u64 { d.chunks.len() }
+
+/// The size of chunk `i`.
+priv fn Document.size(d: Document, i: u64) -> u64 { std.num.min(d.facts.bytes - i * CHUNK, CHUNK) }
+
+/// Reads the lines of a document in order. It holds one chunk of the file and never a whole line,
+/// because a line can be as long as the file.
+pub struct Reader {
+    priv buf: std.bytes.Bytes
+    /// The chunk in `buf`.
+    priv loaded: Option<u64> = .None
+    /// The next line to read, and where it starts in the file.
+    priv line: u64 = 0
+    priv at: u64 = 0
+}
+
+/// A reader whose next line is `line`. The number of lines is the end of the file.
+pub fn Reader.at_line(d: Document, line: u64) -> Reader needs { Source } fails { Fault } {
+    let r = Reader { buf: std.bytes.Bytes.with_capacity(std.num.min(d.facts.bytes, CHUNK)) }
+    r.at = line_start(mut r, d, line)?
+    r.line = line
+    r
+}
+
+/// Makes the chunk of file offset `at` the one in the buffer, and says where in it `at` is. Every
+/// read after `Document.open` comes through here and must find the bytes that `open` found.
+priv fn load(mut r: Reader, d: Document, at: u64) -> u64 needs { Source } fails { Fault } {
+    let i = at / CHUNK
+    if !(r.loaded is .Some(j) && j == i) {
+        r.loaded = .None
+        fill(i, d.size(i), mut r.buf)?
+        if std.crypto.sha256(r.buf.view_of()) != d.chunks[i].sum { fail Fault.Changed }
+        r.loaded = .Some(i)
+    }
+    at - i * CHUNK
+}
+
+/// Where line `line` starts in the file.
+priv fn line_start(mut r: Reader, d: Document, line: u64) -> u64 needs { Source } fails { Fault } {
+    assert line <= d.facts.lines
+    if line == 0 { return d.facts.first_line() }
+    if line == d.facts.lines { return d.facts.bytes }
+    // The line starts after as many LFs as there are lines before it. The last chunk with fewer
+    // LFs before it holds the last of them.
+    let lo: u64 = 0
+    let hi = d.chunks.len()
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2
+        if d.chunks[mid].before < line { lo = mid } else { hi = mid }
+    }
+    let _ = load(mut r, d, lo * CHUNK)?
+    lo * CHUNK + past_lfs(r.buf.view_of(), 0, line - d.chunks[lo].before).0
+}
+
+/// The offset after the first `n` LFs of `b` from `from` on, or the end of `b` if it has fewer,
+/// and how many LFs there were.
+priv fn past_lfs(b: [u8], from: u64, n: u64) -> (u64, u64) {
+    // Counting the LFs of a block is faster than finding each of them.
+    let block: u64 = 4096
+    let at = from
+    let lfs: u64 = 0
+    while n > 64 && b.len() - at > block {
+        let c = std.bytes.count_byte(b[at..at + block], '\n')
+        if lfs + c >= n { break }
+        at += block
+        lfs += c
+    }
+    while lfs < n {
+        let lf = std.bytes.find_byte(b, at, b.len(), '\n')
+        if lf == b.len() { return (lf, lfs) }
+        at = lf + 1
+        lfs += 1
+    }
+    (at, lfs)
+}
+
+/// Hashes the next `n` lines, each followed by an LF. No line holds an LF, so different lines give
+/// different bytes.
+pub fn Reader.hash_lines(mut r: Reader, d: Document, n: u64, mut h: std.crypto.Sha256) needs { Source } fails { Fault } {
+    assert n <= d.facts.lines - r.line
+    r.line += n
+    let left = n
+    // The bytes so far end in a CR that is not hashed yet, because the next chunk says whether it
+    // is a part of a CRLF.
+    let held = false
+    while left > 0 {
+        if r.at == d.facts.bytes {
+            // Only the last line can end without an LF. It loses a CR at its end like every line.
+            h.update(b"\n")
+            return
+        }
+        let from = load(mut r, d, r.at)?
+        let b = r.buf.view_of()
+        let (to, lfs) = past_lfs(b, from, left)
+        r.at += to - from
+        left -= lfs
+        if held && b[from] != '\n' { h.update(b"\r") }
+        held = b[to - 1] == '\r'
+        let end = if held { to - 1 } else { to }
+        let at = from
+        while at < end {
+            let cr = std.bytes.find(b, at, end, b"\r\n")
+            h.update(b[at..cr])
+            at = if cr < end { cr + 1 } else { end }
+        }
+    }
+}
+
+/// As much of a line as a screen can show.
+pub struct Head {
+    pub text: Vec<u8>
+    /// Where in `text` the spaces and tabs at the end of the line begin, or the size of `text` if
+    /// they begin after it.
+    pub blank: u64
+}
+
+/// The heads of the lines from `from` to `to`, each with at most `size` bytes of text. It reads
+/// only a few chunks for each line, however long the lines are.
+pub fn Document.heads(d: Document, from: u64, to: u64, size: u64) -> Vec<Head> needs { Source } fails { Fault } {
+    let out: Vec<Head> = []
+    if from == to { return out }
+    let r = Reader.at_line(d, from)?
+    while r.line < to {
+        let at = load(mut r, d, r.at)?
+        let lf = std.bytes.find_byte(r.buf.view_of(), at, r.buf.len(), '\n')
+        let end = if lf < r.buf.len() { r.at + lf + 1 - at } else { line_start(mut r, d, r.line + 1)? }
+        out.push(head(mut r, d, end, size)?)
+        r.line += 1
+        r.at = end
+    }
+    out
+}
+
+/// The head of the next line to read, which ends at file offset `end` with its line break.
+priv fn head(mut r: Reader, d: Document, end: u64, size: u64) -> Head needs { Source } fails { Fault } {
+    let stop = end
+    for c in b"\n\r" {
+        if stop > r.at {
+            let at = load(mut r, d, stop - 1)?
+            if r.buf.byte(at) == c { stop -= 1 }
+        }
+    }
+    let text: Vec<u8> = []
+    let at = r.at
+    let shown = std.num.min(stop, r.at + size)
+    while at < shown {
+        let i = load(mut r, d, at)?
+        let n = std.num.min(r.buf.len() - i, shown - at)
+        for c in r.buf.view_range(i, i + n) { text.push(c) }
+        at += n
+    }
+    let blank = text.len()
+    if blank_to(mut r, d, shown, stop)? {
+        while blank > 0 && (text[blank - 1] == ' ' || text[blank - 1] == '\t') { blank -= 1 }
+    }
+    Head { text, blank }
+}
+
+/// Whether the file holds only spaces and tabs between two offsets.
+priv fn blank_to(mut r: Reader, d: Document, from: u64, to: u64) -> bool needs { Source } fails { Fault } {
+    let at = from
+    while at < to {
+        let i = at / CHUNK
+        let end = std.num.min(to, (i + 1) * CHUNK)
+        if !d.chunks[i].blank {
+            let b = load(mut r, d, at)?
+            if blanks(r.buf.view_range(b, b + end - at), 0) < end - at { return false }
+        }
+        at = end
+    }
+    true
+}

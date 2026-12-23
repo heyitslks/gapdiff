@@ -1,0 +1,92 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// The eight colours of a fingerprint. Each one carries its shade as an attribute, and
+/// `derive_shaded` refuses at compile time a list that a fingerprint's three bits cannot name.
+namespace fingerprint
+
+/// How a colour is painted: its fixed RGB value, and whether white text reads better on it than
+/// black.
+@derive(Copy, Eq, Show)
+pub struct Shade {
+    pub rgb: u32
+    pub white_text: bool
+}
+
+pub struct ShadedAttrs {
+    /// `#RRGGBB`.
+    pub rgb: str = ""
+    pub white_text: bool = false
+}
+
+@deriver(fingerprint.derive_shaded, attrs: fingerprint.ShadedAttrs, uses: [fingerprint.shade])
+pub trait Shaded {
+    fn shade(c: Self) -> Shade;
+}
+
+pub fn shade(rgb: u64, white_text: bool) -> Shade { Shade { rgb: rgb.to_u32(), white_text } }
+
+/// Two people name these colours to each other, so their order and names are part of the protocol.
+@derive(Copy, Eq, Hash, Show, std.Enum, Shaded)
+pub enum Colour {
+    @fingerprint.Shaded(rgb: "#E6194B", white_text: true)
+    Red,
+    @fingerprint.Shaded(rgb: "#F58231")
+    Orange,
+    @fingerprint.Shaded(rgb: "#FFE119")
+    Yellow,
+    @fingerprint.Shaded(rgb: "#3CB44B")
+    Green,
+    @fingerprint.Shaded(rgb: "#42D4F4")
+    Cyan,
+    @fingerprint.Shaded(rgb: "#4363D8", white_text: true)
+    Blue,
+    @fingerprint.Shaded(rgb: "#911EB4", white_text: true)
+    Purple,
+    @fingerprint.Shaded(rgb: "#F032E6")
+    Pink,
+}
+
+/// The number that `#RRGGBB` stands for.
+priv fn hex_rgb(text: str) -> Option<u64> {
+    if text.len() != 7 || text.byte(0) != '#' { return .None }
+    let n: u64 = 0
+    for i in 1..7 {
+        let c = text.byte(i)
+        let digit: u8 = if c >= '0' && c <= '9' { c - '0' } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { return .None }
+        n = n * 16 + digit.to_u64()
+    }
+    .Some(n)
+}
+
+@budget(max_steps: 1000000)
+pub fn derive_shaded(s: std.meta.Schema) -> std.meta.DerivePlan {
+    let .Enum { linear: false, variants } = std.meta.def_info(s, s.target).shape else {
+        return .Refuse { field: "", reason: "Shaded expects an enum of colours" }
+    }
+    if variants.len() != 8 {
+        return .Refuse { field: "", reason: "three bits of a digest name exactly 8 colours, not ${variants.len()}" }
+    }
+    try {
+        let b = std.meta.builder(s)
+        let shade = std.meta.declared_use(s, "fingerprint.shade")?
+        let arms: Vec<std.meta.MatchArm> = []
+        let seen: Vec<u64> = []
+        for v in variants {
+            let .Some(rgb) = hex_rgb(std.meta.attr_str(v.attrs, "rgb", "")?) else {
+                fail std.meta.Refused { field: v.name.clone(), reason: "write its shade as rgb: \"#RRGGBB\"" }
+            }
+            for other in seen {
+                if other == rgb { fail std.meta.Refused { field: v.name.clone(), reason: "another colour has the same rgb" } }
+            }
+            seen.push(rgb)
+            let white = std.meta.attr_bool(v.attrs, "white_text")?
+            let pat = std.meta.variant_bind_pat(mut b, s.target, v.name, "v_", [])
+            arms.push(std.meta.arm(mut b, pat, quote { $shade($rgb, $white) }))
+        }
+        let x = std.meta.param(mut b, 0)
+        std.meta.emit_one(b, "shade", std.meta.OverflowMode.Default, quote { match $x { ..$arms } })
+    } catch {
+        std.meta.Refused { field, reason } => .Refuse { field, reason },
+    }
+}

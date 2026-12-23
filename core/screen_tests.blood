@@ -1,0 +1,289 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// What two people can rely on when they look at the screens: whatever the files hold and
+/// whichever keys they press.
+namespace screen
+
+priv const KEYS: [str; 30] = [
+    "s", "d", "d", "d", "d", "s", "u", "u", "/", "j", "k", "n", "p", "G", "g", "pgdown", "pgup", "?", "home", "end",
+    "x", "down", "up", "s", "d", "enter", "backspace", "esc", "A", " ",
+]
+
+/// Presses a key or changes the size of the terminal.
+priv fn play(mut s: Screen, k: u64, w: u64, h: u64) needs { document.Source, std.tasks.Tasks } {
+    if k < KEYS.len() { let _ = s.press(KEYS[k]) } else { s.resize(w, h) }
+}
+
+priv struct Move {
+    key: u64
+    w: u64
+    h: u64
+}
+
+/// Most of the first keys are "different", which leads to the later rounds.
+priv fn draw_moves(mut t: std.Tape) -> Vec<Move> {
+    let out: Vec<Move> = []
+    for i in 0..t.pick(30) {
+        let key = if i < 2 && t.pick(4) > 0 { 1 } else { t.pick(KEYS.len() + 2) }
+        out.push(Move { key, w: if t.pick(4) == 0 { t.pick(70) } else { 60 + t.pick(100) }, h: if t.pick(4) == 0 { t.pick(14) } else { 12 + t.pick(40) } })
+    }
+    out
+}
+
+priv fn open(raw: Vec<u8>, name: str) -> Screen needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    Screen.new(move document.Document.open(raw.len())?, name)
+}
+
+/// The text of the screen without spaces, because a wide screen spaces the letters out.
+priv fn squeezed(rows: Vec<Row>) -> str {
+    let out = ""
+    for r in rows { out.push(r.text().replace(" ", "")) }
+    out
+}
+
+/// Whether the screen has the size of the terminal, and shows all that two people compare.
+priv fn good(mut s: Screen) -> bool needs { document.Source } {
+    let rows = s.rows()
+    if rows.len() != std.num.max(s.height, 1) { return false }
+    for r in rows {
+        if r.width() > std.num.max(s.width, 1) || !safe(r.text()) { return false }
+    }
+    let all = squeezed(rows)
+    if s.too_small() { return s.width < 20 || s.height < 5 || all.contains("Terminaltoosmall") }
+    if !all.contains("Step${s.game.step()}") { return false }
+    if s.shown is .Some(f) {
+        let words = std.text.ascii_upper_str("${f.words[0].text()}${f.words[1].text()}${f.words[2].text()}")
+        return all.contains("$words${f.colour.name()}")
+    }
+    if s.game.round() is .Done(.FormatOnly) && !s.help {
+        for fact in s.format_facts(CRLF_RANGES) {
+            if fact.str_width() <= s.width && !all.contains(fact.replace(" ", "")) { return false }
+        }
+    }
+    all.contains("Result")
+}
+
+test "every screen has the size of its terminal and shows what two people compare" {
+    verify.property(name: "screens", seed: 31, trials: 1500) { mut t =>
+        let raw = document.draw_file(mut t)
+        let moves = draw_moves(mut t)
+        let ok = try {
+            provide { document.Source.Memory(std.bytes.Bytes.from_vec(raw.clone())), std.tasks.PoolTasks } {
+                let s = open(raw, "a\u{1b}[2J\u{202e}\tname")?
+                let ok = good(mut s)
+                for m in moves {
+                    play(mut s, m.key, m.w, m.h)
+                    if !good(mut s) || !safe(s.title()) { ok = false }
+                }
+                ok
+            }
+        }
+        ok is .Ok(true)
+    }
+}
+
+test "the footer names only keys that do something" {
+    verify.property(name: "footer", seed: 32, trials: 1500) { mut t =>
+        let raw = document.draw_file(mut t)
+        let moves = draw_moves(mut t)
+        let ok = try {
+            provide { document.Source.Memory(std.bytes.Bytes.from_vec(raw.clone())), std.tasks.PoolTasks } {
+                let s = open(raw, "name")?
+                let ok = true
+                for m in moves {
+                    play(mut s, m.key, 80, 24)
+                    for (keys, _) in s.keys() {
+                        if s.typing is .Some(_) { continue }
+                        let each: Vec<str> = if keys == "/" { ["/"] } else { std.text.split(keys, "/") }
+                        for k in each { if Command.of_key(k) is .None { ok = false } }
+                    }
+                }
+                ok
+            }
+        }
+        ok is .Ok(true)
+    }
+}
+
+test "a screen that is too small takes no answer" {
+    provide { document.Source.Memory(std.bytes.Bytes.from_vec(b"a\nb\n".to_vec())), std.tasks.PoolTasks } {
+        for (w, h) in [(59u64, 12u64), (60, 11), (1, 1), (0, 0)] {
+            let s = open(b"a\nb\n".to_vec(), "name")?
+            s.resize(w, h)
+            for k in ["s", "d"] { let _ = s.press(k) }
+            assert s.game.step() == 1
+            s.resize(60, 12)
+            let _ = s.press("d")
+            assert s.game.step() == 2
+        }
+    }
+}
+
+/// What a person sees after each key.
+@derive(Eq)
+priv struct Seen {
+    rows: Vec<Row>
+    result: Option<str>
+    stopped: bool
+}
+
+/// Presses the keys of `moves` over a file of these bytes.
+priv fn watch(mut s: Screen, move raw: Vec<u8>, moves: [Move], mut seen: Vec<Seen>) needs { std.tasks.Tasks } {
+    provide { document.Source.Memory(std.bytes.Bytes.from_vec(move raw)) } {
+        for m in moves {
+            play(mut s, m.key, m.w, m.h)
+            let rows = s.rows()
+            seen.push(Seen { rows, result: s.result(), stopped: s.fault() is .Some(_) })
+        }
+    }
+}
+
+test "after the file changes a screen is still true or there is no result, for good" {
+    verify.property(name: "changes on screen", seed: 33, trials: 800) { mut t =>
+        let raw = document.draw_file(mut t)
+        let now = raw.clone()
+        if now.len() > 0 && t.pick(3) > 0 {
+            let at = now.len() - 1 - t.pick(std.num.min(now.len(), 60))
+            now[at] = if now[at] == 'a' { 'b' } else { 'a' }
+        } else {
+            now.truncate(now.len() - t.pick(std.num.min(now.len(), 9) + 1))
+        }
+        let moves = draw_moves(mut t)
+        let after = t.pick(moves.len() + 1)
+        let want: Vec<Seen> = []
+        let got: Vec<Seen> = []
+        provide { std.tasks.PoolTasks } {
+            // `a` sees the file as it was, and `b` sees the change after some of the keys.
+            let fresh = try {
+                provide { document.Source.Memory(std.bytes.Bytes.from_vec(raw.clone())) } { (open(raw, "name")?, open(raw, "name")?) }
+            }
+            let .Ok((a, b)) = fresh else { return false }
+            watch(mut a, raw.clone(), moves.view_of(), mut want)
+            watch(mut b, move raw, moves.view_of()[0..after], mut got)
+            watch(mut b, move now, moves.view_of()[after..moves.len()], mut got)
+        }
+        let stopped = false
+        for i in 0..moves.len() {
+            if stopped && !got[i].stopped { return false }
+            stopped = got[i].stopped
+            if stopped {
+                if got[i].result is .Some(_) { return false }
+                if got[i].rows[0].width() >= 9 && got[i].rows.len() > 1 && !got[i].rows[0].text().starts_with("No result") { return false }
+            } else if got[i] != want[i] {
+                return false
+            }
+        }
+        true
+    }
+}
+
+/// Two real screens over two real files. They stand in for the ideal pair of the model, whose
+/// fingerprints never collide and which never reads a file.
+priv struct Real {
+    raw: [Vec<u8>; 2]
+    a: Option<Screen> = .None
+    b: Option<Screen> = .None
+    paper: (u64, u64)
+}
+
+/// The bytes of a model's file. The second format starts with a byte order mark, ends its lines in
+/// CRLF and leaves the last break out.
+priv fn bytes_of(p: protocol.Paper) -> Vec<u8> {
+    let out: Vec<u8> = if p.format == 0 { [] } else { b"\xEF\xBB\xBF".to_vec() }
+    for i in 0..p.lines.len() {
+        out.push('a' + p.lines[i])
+        if p.format == 0 { out.push('\n') } else if i + 1 < p.lines.len() { for c in b"\r\n" { out.push(c) } }
+    }
+    out
+}
+
+priv fn side(paper: u64, s: Option<Screen>) -> protocol.Side {
+    let .Some(x) = s else { return protocol.Side { paper, round: .Bytes, places: [] } }
+    protocol.Side { paper, round: x.game.round(), places: x.game.places().to_vec() }
+}
+
+/// Presses keys on one real screen over its real file.
+priv fn keys_on(raw: Vec<u8>, mut s: Option<Screen>, keys: [str]) -> Vec<Row> {
+    provide { document.Source.Memory(std.bytes.Bytes.from_vec(raw.clone())), std.tasks.Tasks.Deterministic } {
+        if s is .None {
+            if (try open(raw, "name")) is .Ok(fresh) { s = .Some(fresh) }
+        }
+        let .Some(x) = std.mem.replace(mut s, .None) else { return [] }
+        for k in keys { let _ = x.press(k) }
+        let rows = x.rows()
+        s = .Some(move x)
+        rows
+    }
+}
+
+/// The row with the words and the colour's name, which is what two people read to each other.
+priv fn told(rows: Vec<Row>) -> str { rows[6].text() }
+
+impl verify.Sut<protocol.Pair, protocol.Turn> for Real {
+    fn reset(mut sut: Self) {
+        sut.a = .None
+        sut.b = .None
+        let _ = keys_on(sut.raw[0], mut sut.a, [])
+        let _ = keys_on(sut.raw[1], mut sut.b, [])
+    }
+
+    fn apply(mut sut: Self, t: protocol.Turn) fails { verify.Refused } {
+        match t {
+            .Press(answer) => {
+                let same = told(keys_on(sut.raw[0], mut sut.a, [])) == told(keys_on(sut.raw[1], mut sut.b, []))
+                // The two real screens must call for the key that the ideal ones call for.
+                if same != (answer is .Same) { fail verify.Refused {} }
+                let keys = [if same { "s" } else { "d" }]
+                let _ = keys_on(sut.raw[0], mut sut.a, keys)
+                let _ = keys_on(sut.raw[1], mut sut.b, keys)
+            },
+            .Meet { a, b } => {
+                let x = told(move_down(sut.raw[0], mut sut.a, a))
+                let y = told(move_down(sut.raw[1], mut sut.b, b))
+                if x != y { fail verify.Refused {} }
+                let _ = keys_on(sut.raw[0], mut sut.a, ["s"])
+                let _ = keys_on(sut.raw[1], mut sut.b, ["s"])
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> protocol.Pair {
+        protocol.Pair { a: side(sut.paper.0, sut.a), b: side(sut.paper.1, sut.b) }
+    }
+}
+
+/// Moves the cursor from the first line that differs down to `line`.
+priv fn move_down(raw: Vec<u8>, mut s: Option<Screen>, line: u64) -> Vec<Row> {
+    let start = if s is .Some(x) && x.game.round() is .Realign { start, .. } { start } else { line }
+    let keys = ["g"]
+    let _ = keys_on(raw, mut s, keys)
+    for _ in start..line { let _ = keys_on(raw, mut s, ["j"]) }
+    keys_on(raw, mut s, [])
+}
+
+/// Walks every run of the model for papers `i` and `j`, and takes two real screens along that show
+/// the papers `i` and `shown`.
+priv fn refines(papers: Vec<protocol.Paper>, i: u64, j: u64, shown: u64) -> bool {
+    let spec = verify.spec<protocol.Meeting, protocol.Pair, protocol.Turn>(protocol.Meeting { papers: papers.clone(), pairs: [(i, j)] })
+    let walked = spec.try_explore(verify.ExploreOptions { name: "real pair", deadlock: false })
+    let real = Real { raw: [bytes_of(papers[i]), bytes_of(papers[shown])], paper: (i, j) }
+    spec.try_conform(walked.space, mut real, verify.ConformOptions { name: "real pair" }) is .Proved { .. }
+}
+
+test "two real screens over two real files do what the ideal protocol does" {
+    let papers = protocol.papers(3, 2, 2)
+    // Longer files, so that the search has to double and then halve its range.
+    let long: Vec<u8> = [i for i in 0..20u8]
+    for new in [long.clone(), protocol.spliced(long, 12, .Some(21), 13), protocol.spliced(long, 3, .Some(22), 3)] {
+        papers.push(protocol.Paper { lines: new.clone() })
+    }
+    let n = papers.len()
+    provide { std.tasks.PoolTasks } {
+        let good = std.tasks.par_map_dynamic([i for i in 0..n * n], 4) { x => refines(papers, x / n, x % n, x % n) }
+        for g in good { assert g }
+        // Real screens over another file than the model's are caught.
+        let bad = std.tasks.par_map_dynamic([i for i in 0..n], 4) { i => refines(papers, i, i, (i + 1) % n) }
+        for b in bad { assert !b }
+    }
+}

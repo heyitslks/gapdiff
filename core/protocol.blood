@@ -1,0 +1,184 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// The comparison protocol. Two people run it side by side, each on their own file, and give both
+/// sides the same answers. `Round.next` is the whole protocol: a pure function, which the model checker
+/// in `protocol_tests.blood` runs as it is.
+namespace protocol
+
+/// How many lines the first step of a search compares.
+priv const FIRST_PROBE: u64 = 8
+
+/// How many lines a realign window covers.
+pub const WINDOW: u64 = 3
+
+/// What both people say about one step: the two screens show the same colour and words, or not.
+@derive(Copy, Eq, Hash, Show)
+pub enum Answer { Same, Different }
+
+/// The result: the same bytes, the same lines in other bytes, or lines that differ.
+@derive(Copy, Eq, Hash, Show)
+pub enum Outcome { Identical, FormatOnly, Differs }
+
+/// A half-open range of this side's lines that differs from the other side. An empty one means
+/// that the other side has extra lines at `start`.
+@derive(Copy, Eq, Hash, Show)
+pub struct Place {
+    pub start: u64
+    pub end: u64
+}
+
+/// The question both people are at.
+@derive(Copy, Eq, Hash, Show)
+pub enum Round {
+    /// Is the whole file the same, byte for byte?
+    Bytes,
+    /// Is every line from `from` on the same?
+    Rest { from: u64 },
+    /// Where is the first line after `from` that differs? The first `same` lines match, and the
+    /// first `differ` do not, once an answer said so.
+    Search { from: u64, same: u64, differ: Option<u64> },
+    /// Where do both files agree again after line `start`?
+    Realign { start: u64, cursor: u64 },
+    Done { outcome: Outcome },
+}
+
+/// What a round shows a fingerprint of. `to` ends the lines this file has for it, and `cut` says
+/// that the round asks for more.
+@derive(Copy, Eq, Hash, Show)
+pub enum Ask {
+    Bytes,
+    Rest { from: u64 },
+    Prefix { from: u64, to: u64, cut: bool },
+    Window { from: u64, to: u64, cut: bool },
+}
+
+/// Where an answer leads, and the place it settled.
+@derive(Copy, Eq, Show)
+pub struct Next {
+    pub round: Round
+    pub found: Option<Place> = .None
+}
+
+/// How many lines after `from` a search compares next: twice as many until an answer says
+/// "different", then half way between the two known ends.
+priv fn probe(same: u64, differ: Option<u64>) -> u64 {
+    match differ {
+        .None => std.num.max(FIRST_PROBE, 2 * same),
+        .Some(d) => (same + d) / 2,
+    }
+}
+
+/// The question of `round` for a file of `lines` lines, or `None` once the result is known.
+pub fn Round.ask(round: Round, lines: u64) -> Option<Ask> {
+    match round {
+        .Bytes => .Some(.Bytes),
+        .Rest(from) => .Some(.Rest(from)),
+        .Search { from, same, differ } => {
+            let end = from + probe(same, differ)
+            .Some(.Prefix { from, to: std.num.min(end, lines), cut: end > lines })
+        },
+        .Realign { start: _, cursor } => {
+            let end = cursor + WINDOW
+            .Some(.Window { from: cursor, to: std.num.min(end, lines), cut: end > lines })
+        },
+        .Done(_) => .None,
+    }
+}
+
+/// The search after line `from + same` is the last that matches and `from + differ` is too far.
+priv fn narrow(from: u64, same: u64, differ: u64) -> Round requires same < differ {
+    if differ == same + 1 {
+        .Realign { start: from + same, cursor: from + same }
+    } else {
+        .Search { from, same, differ: .Some(differ) }
+    }
+}
+
+/// Where `answer` leads from `round` on the side whose file has `lines` lines, after `places`
+/// places were found. A round that shows the result takes no answer.
+pub fn Round.next(round: Round, places: u64, answer: Answer, lines: u64) -> Option<Next> {
+    let same = answer is .Same
+    // What it means that no line after this point differs.
+    let settled: Round = .Done(if places == 0 { Outcome.FormatOnly } else { Outcome.Differs })
+    let to: Round = match round {
+        .Bytes => if same { .Done(.Identical) } else { .Rest(0) },
+        .Rest(from) => if same { settled } else { .Search { from, same: 0, differ: .None } },
+        .Search { from, same: known, differ } => {
+            let k = probe(known, differ)
+            if !same {
+                narrow(from, known, k)
+            } else if from + k > lines {
+                settled
+            } else if differ is .Some(d) {
+                narrow(from, k, d)
+            } else {
+                .Search { from, same: k, differ: .None }
+            }
+        },
+        .Realign { start, cursor } => {
+            // "Different" stays here and still counts as a step. Two people who pressed different
+            // keys by mistake then show the same step number, and one undo each repairs it.
+            if !same { return .Some(Next { round }) }
+            let after: Round = if cursor + WINDOW > lines { .Done(.Differs) } else { .Rest(cursor) }
+            return .Some(Next { round: after, found: .Some(Place { start, end: cursor }) })
+        },
+        .Done(_) => return .None,
+    }
+    .Some(Next { round: to })
+}
+
+/// A step that undo goes back to.
+@derive(Copy)
+priv struct Past {
+    round: Round
+    places: u64
+}
+
+/// One side of a comparison: a function of the file's number of lines and the keys pressed.
+pub struct Comparison {
+    priv lines: u64
+    priv round: Round
+    priv places: Vec<Place>
+    priv past: Vec<Past>
+}
+
+/// Starts a comparison of a file of `lines` lines at its first step.
+pub fn Comparison.new(lines: u64) -> Comparison {
+    Comparison { lines, round: .Bytes, places: [], past: [] }
+}
+
+pub fn Comparison.round(c: Comparison) -> Round { c.round }
+
+/// The number of this step, from 1. Both screens show it, so that the two people notice when one
+/// of them is a step ahead.
+pub fn Comparison.step(c: Comparison) -> u64 { c.past.len() + 1 }
+
+/// The places found so far, in the order of the file.
+pub fn Comparison.places(c: Comparison) -> [Place] { c.places.view_of() }
+
+pub fn Comparison.ask(c: Comparison) -> Option<Ask> { c.round.ask(c.lines) }
+
+/// Takes the answer both people gave. Every answer is one step, until the result is shown.
+pub fn Comparison.answer(mut c: Comparison, a: Answer) {
+    let .Some(to) = c.round.next(c.places.len(), a, c.lines) else { return }
+    c.past.push(Past { round: c.round, places: c.places.len() })
+    if to.found is .Some(place) { c.places.push(place) }
+    c.round = to.round
+}
+
+/// Moves the realign cursor to line `to`, or as near as it may go: from the first line that
+/// differs to the end of the file. Outside a realign round it does nothing.
+pub fn Comparison.move_to(mut c: Comparison, to: u64) {
+    if c.round is .Realign { start, .. } {
+        c.round = .Realign { start, cursor: std.num.clamp(to, start, c.lines) }
+    }
+}
+
+/// Goes back one step. At the first step it does nothing.
+pub fn Comparison.undo(mut c: Comparison) {
+    if (try c.past.pop()).ok() is .Some(p) {
+        c.places.truncate(p.places)
+        c.round = p.round
+    }
+}
