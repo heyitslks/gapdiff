@@ -32,6 +32,19 @@ priv fn named(platform: str) -> Platform fails { Stop } {
     fail Stop { why: "$platform is not one of ${std.text.join([p.name.clone() for p in PLATFORMS], ", ")}" }
 }
 
+/// Functions of the system that gapdiff has no use for: sockets, starting a program, and changing
+/// folders. The compiler proves the same from `caps` in app/package.blood, but for the parts of
+/// Blood that call C it takes their word.
+priv const UNWANTED: [str; 16] = [
+    "socket", "connect", "bind", "listen", "getaddrinfo", "fork", "execv", "execve", "execvp", "posix_spawn", "posix_spawnp",
+    "system", "unlink", "rename", "mkdir", "creat",
+]
+
+/// The functions in the output of `nm -u` that gapdiff must not call.
+fn unwanted(imports: str) -> Vec<str> {
+    [line.trim().clone() for line in lines(imports) if UNWANTED.any({ name => line.trim() == "_$name" })]
+}
+
 /// Builds gapdiff for one platform with the settings of a release, and writes it to `out`. For
 /// Windows it writes LLVM IR and a script, and `pwsh bootstrap.ps1` in that folder makes the
 /// binary on Windows.
@@ -52,6 +65,11 @@ fn build(platform: str, out: str) needs { std.sys.Fs, std.sys.Env, std.sys.Proce
             if output.status is .Code { code: 0 } {} else { fail Stop { why: "blood build: ${output.status}\n${output.stdout}${output.stderr}" } }
         },
         .Err(e) => fail Stop { why: "cannot run blood: ${e.kind}" },
+    }
+    // The Linux binary is static and has no symbols, so only the one for macOS shows what it calls.
+    if p.target.starts_with("macos") {
+        let found = unwanted(run("nm", ["-u", "$out/${p.program}"])?)
+        if found.len() > 0 { fail Stop { why: "gapdiff calls ${std.text.join(found, ", ")}, and it must not" } }
     }
     say("built $out for $platform")
 }

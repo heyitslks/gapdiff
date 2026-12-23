@@ -146,3 +146,8 @@ test "the SBOM lists what the program needs, and nothing that only a test needs"
         assert text.contains(part)
     }
 }
+
+test "a program that can open a connection or start another program is refused" {
+    assert unwanted("_read\n_socket\n_write\n_posix_spawn\n") == ["_socket", "_posix_spawn"]
+    assert unwanted("_read\n_pthread_atfork\n") == []
+}
