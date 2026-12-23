@@ -190,3 +190,31 @@ test "SHA-256 gives the digests that its standard publishes" {
     let million: Vec<u8> = Vec.filled(1_000_000, 'a')
     assert std.enc.hex_32(std.crypto.sha256(million.view_of())) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
 }
+
+/// How bright a colour is to the eye, from 0 to 1, as WCAG 2 defines it.
+priv fn luminance(rgb: u32) -> f64 {
+    let out = 0.0
+    for (shift, weight) in [(16u32, 0.2126f64), (8, 0.7152), (0, 0.0722)] {
+        let c = (rgb >> shift & 0xFF).to_f64() / 255.0
+        out += weight * if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
+    }
+    out
+}
+
+test "people can tell the eight colours apart and read the words on them" {
+    let all = Colour.values()
+    for i in 0..all.len() {
+        let shade = all[i].shade()
+        // 4.5 to 1 is what WCAG 2 asks of text at level AA.
+        let light = luminance(shade.rgb) + 0.05
+        assert (if shade.white_text { 1.05 / light } else { light / 0.05 }) >= 4.5
+        for j in 0..i {
+            let apart: u64 = 0
+            for shift in [16u32, 8, 0] {
+                let (x, y) = (shade.rgb >> shift & 0xFF, all[j].shade().rgb >> shift & 0xFF)
+                apart += (std.num.max(x, y) - std.num.min(x, y)).to_u64()
+            }
+            assert apart >= 100
+        }
+    }
+}

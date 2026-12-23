@@ -56,7 +56,7 @@ pub fn derive_keyed(s: std.meta.Schema) -> std.meta.DerivePlan {
             let keys = std.text.split_whitespace(std.meta.attr_str(v.attrs, "keys", "")?)
             if keys.len() == 0 { fail std.meta.Refused { field: v.name.clone(), reason: "no key runs this command" } }
             for k in keys {
-                if owner.get_cloned(k) is .Some(other) {
+                if owner.get_view(k) is .Some(other) {
                     fail std.meta.Refused { field: v.name.clone(), reason: "the key `$k` already runs `$other`" }
                 }
                 let _ = owner.insert(k.clone(), v.name.clone())

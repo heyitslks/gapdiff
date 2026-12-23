@@ -254,7 +254,7 @@ priv fn Screen.header(s: Screen, w: u64) -> Row {
 }
 
 /// What this step asks, and what to do about it.
-priv fn Screen.question(s: Screen) -> Vec<Row> {
+fn Screen.question(s: Screen) -> Vec<Row> {
     let n = s.doc.facts.lines
     let compare = "Both press s if the colour and words match, d if not."
     let (asks, how) = match s.game.round() {
@@ -325,11 +325,7 @@ priv fn centred(label: str, w: u64, ink: Ink) -> Row {
 
 /// The label with a space between its letters, if that fits into `w` columns.
 priv fn spaced(label: str, w: u64) -> str {
-    let out = ""
-    for i in 0..label.len() {
-        if i > 0 { out.push(" ") }
-        out.push_byte(label.byte(i))
-    }
+    let out = std.text.join([std.text.from_scalar(c) for c in label.chars()], " ")
     if out.len() <= w { out } else { label.clone() }
 }
 
@@ -412,7 +408,7 @@ priv fn Screen.places_near(s: Screen, rows: u64) -> Vec<Row> {
     out
 }
 
-priv fn describe(p: protocol.Place) -> str {
+fn describe(p: protocol.Place) -> str {
     if p.end == 0 { return "Before line 1, the other side has extra lines" }
     if p.start == p.end { return "After line ${p.end}, the other side has extra lines" }
     if p.end == p.start + 1 { "Line ${p.end}" } else { "Lines ${p.start + 1} to ${p.end}" }

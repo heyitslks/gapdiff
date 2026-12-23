@@ -25,11 +25,13 @@ priv fn standard_hides() -> Vec<bool> {
 
 test "what hides is what the Unicode standard says" {
     let standard = standard_hides()
+    let wrong: Vec<str> = []
     for c in 0u32..0x11_0000 {
         // A surrogate is no character, and UTF-8 has no form for it.
         if c >= 0xD800 && c < 0xE000 { continue }
-        if is_hidden(c) != standard[c.to_u64()] { std.test.fail_msg("U+${std.text.fmt_hex_u64_upper(c.to_u64(), 4)}: is_hidden says ${is_hidden(c)}") }
+        if is_hidden(c) != standard[c.to_u64()] { wrong.push("U+${std.text.fmt_hex_u64_upper(c.to_u64(), 4)}") }
     }
+    assert wrong == []
 }
 
 /// Whether a terminal shows every character of `text` and acts on none.
