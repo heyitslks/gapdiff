@@ -1,0 +1,31 @@
+docs/ARCHITECTURE.md
+  s_2ad6c56211e01b::t_0b2145a6a8a230 104
+docs/ASSURANCE.md
+  s_2ad6c56211e01b::t_0b2145a6a8a230 133
+tools/mistakes.blood
+  s_2ad6c56211e01b::t_8dd4834a8d80b6 7,45,69,76,83,90,97,104,111,118,125,132,139,146,153,160,167,174,181,188,195,202,209,216,223
+  s_2ad6c56211e01b::t_7b1ecbcf351d5f 6,10,12-13,31-32,36,51-52,54-56,58-62
+  s_2ad6c56211e01b::t_b29e19fc9cfd52 53,152,155-156
+CONTRIBUTING.md
+  s_2ad6c56211e01b::t_0b2145a6a8a230 112
+  s_2ad6c56211e01b::t_c2ab87c2e39189 95
+.claude/skills/prove-session/SKILL.md
+  s_2ad6c56211e01b::t_c2ab87c2e39189 12
+  s_2ad6c56211e01b::t_0b2145a6a8a230 41,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9ced1283b8ae0d380e09626b7a0e62711782052e8c302d84a1cc792a1b5208b",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
