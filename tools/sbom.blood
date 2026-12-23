@@ -23,7 +23,6 @@ struct Sbom {
 @std.Json(rename_all: "camelCase")
 struct Creation { created: str, creators: Vec<str> }
 
-/// Something that is in the binary.
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
 struct Part {
@@ -47,7 +46,6 @@ struct Reference { reference_category: str, reference_type: str, reference_locat
 @std.Json(rename_all: "camelCase")
 struct Relation { spdx_element_id: str, relationship_type: str, related_spdx_element: str }
 
-/// A package in package.lock.
 struct Locked { name: str, commit: str, path: str, deps: Vec<str> }
 
 /// Writes the SBOM of a release: every package in the binaries, at the version that package.lock
@@ -104,7 +102,6 @@ priv fn part(name: str, version: str, from_url: str, license: str, purl: str) ->
     }
 }
 
-/// The packages of a lock file.
 fn locked(lock: str) -> Vec<Locked> {
     let out: Vec<Locked> = []
     for line in lines(lock) {

@@ -63,7 +63,6 @@ fn Session.press(mut s: Session, key: str) needs { pty.PtySys, std.os.Libc } {
     let _ = try s.child.write_all(typed(key))
 }
 
-/// The bytes that a terminal sends for a key.
 priv fn typed(key: str) -> str {
     match key {
         "up" => "\x1b[A",

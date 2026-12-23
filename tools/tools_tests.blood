@@ -53,14 +53,14 @@ test "a tar archive holds every file, its mode and the time of the commit" {
     }
 }
 
-test "a zip archive holds every file" {
+test "a zip archive holds every file, and comes out the same every time" {
     verify.property(name: "zip", seed: 42, trials: 300) { mut t =>
         let items = some_items(mut t)
         let packed = zipped("top", items)?
         let archive = zip.Archive.from_bytes(packed)?
         let good = archive.entries().len() == items.len()
         for item in items { good = good && archive.bytes("top/${item.name}", zip.Options.default())? == item.bytes }
-        good
+        good && packed == zipped("top", items)?
     }
 }
 
@@ -81,20 +81,24 @@ test "a file that is no source file needs no header" {
 }
 
 /// What `git log` prints for one commit.
-fn commit(name: str, trailers: str) -> str { "abc\x1f$name\x1f$name@example.com\x1fsubject\x1f$trailers\x1e\n" }
+fn commit(name: str, subject: str, trailers: str) -> str {
+    "abc\0$name\0$name@example.com\0$subject\0$trailers\0\n"
+}
 
 test "only the author can sign off a commit, and a bot needs no sign-off" {
     let log = std.text.join([
-        commit("ann", "ann <ann@example.com>\n"),
-        commit("ben", "ann <ann@example.com>\n"),
-        commit("cat", "ann <ann@example.com>\ncat <cat@example.com>\n"),
-        commit("dan", ""),
-        commit("helper[bot]", ""),
+        commit("ann", "one", "ann <ann@example.com>\n"),
+        commit("ben", "two", "ann <ann@example.com>\n"),
+        commit("cat", "three", "ann <ann@example.com>\ncat <cat@example.com>\n"),
+        commit("dan", "four\x1fdan <dan@example.com>\x1e", ""),
+        commit("helper[bot]", "five", ""),
     ], "")
-    let missing = unsigned(log)
+    let missing = unsigned(log)?
     assert missing.len() == 2
     assert missing[0].contains("Signed-off-by: ben <ben@example.com>")
     assert missing[1].contains("Signed-off-by: dan <dan@example.com>")
+    assert unsigned("")? == []
+    assert (try unsigned("abc\0ann")) is .Err(_)
 }
 
 test "the texts in the program are the files, byte for byte" {

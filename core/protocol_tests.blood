@@ -69,7 +69,6 @@ priv fn broken_next(b: Break, round: Round, places: u64, answer: Answer, lines: 
     .Some(to)
 }
 
-/// One person's side of a meeting.
 @derive(Eq, Hash)
 struct Side {
     paper: u64

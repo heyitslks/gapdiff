@@ -3,7 +3,6 @@
 
 namespace tools
 
-/// A platform that gapdiff is released for.
 struct Platform {
     /// The name in the file names of a release.
     name: str

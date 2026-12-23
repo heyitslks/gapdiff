@@ -19,7 +19,6 @@ pub shareable service Source {
     fn read_at(at: u64, len: u64, mut into: std.bytes.Bytes) fails { std.sys.IoError }
 }
 
-/// A file that is in memory.
 pub layer Source.Memory(move bytes: std.bytes.Bytes): Source {
     fn read_at(at: u64, len: u64, mut into: std.bytes.Bytes) fails { std.sys.IoError } {
         let from = std.num.min(at, bytes.len())
@@ -203,14 +202,12 @@ pub fn Document.sum(d: Document, i: u64) -> [u8; 32] { d.chunks[i].sum }
 
 pub fn Document.chunks(d: Document) -> u64 { d.chunks.len() }
 
-/// The size of chunk `i`.
 priv fn Document.size(d: Document, i: u64) -> u64 { std.num.min(d.facts.bytes - i * CHUNK, CHUNK) }
 
 /// Reads the lines of a document in order. It holds one chunk of the file and never a whole line,
 /// because a line can be as long as the file.
 pub struct Reader {
     priv buf: std.bytes.Bytes
-    /// The chunk in `buf`.
     priv loaded: Option<u64> = .None
     /// The next line to read, and where it starts in the file.
     priv line: u64 = 0
@@ -359,7 +356,6 @@ priv fn head(mut r: Reader, d: Document, end: u64, size: u64) -> Head needs { So
     Head { text, blank }
 }
 
-/// Whether the file holds only spaces and tabs between two offsets.
 priv fn blank_to(mut r: Reader, d: Document, from: u64, to: u64) -> bool needs { Source } fails { Fault } {
     let at = from
     while at < to {

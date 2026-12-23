@@ -17,7 +17,6 @@ struct Stage {
 @derive(Copy)
 struct NoMessage {}
 
-/// Opens the file, compares it in the terminal and prints the result.
 fn compare(path: str) -> u8 needs {
     std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys, terminal.TermWakeCtlSys
 } {
@@ -106,8 +105,7 @@ fn draw(mut s: Stage, mut v: tui.View<NoMessage>) needs { document.Source } {
     }
     v.col(tui.Box.fill()) { mut v =>
         for row in s.rows {
-            // An empty row still takes up its line.
-            if row.spans.len() == 0 { v.text(" ") } else { v.rich { mut v => for span in row.spans { v.span(span.text, style(span.ink)) } } }
+            v.rich { mut v => for span in row.spans { v.span(span.text, style(span.ink)) } }
         }
     }
 }

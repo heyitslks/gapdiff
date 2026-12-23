@@ -7,12 +7,11 @@ namespace tools
 /// their licenses require the notices to go with every copy.
 priv const DOCUMENTS: [str; 4] = ["LICENSE", "README.md", "THIRD_PARTY_NOTICES", "core/bip39.NOTICE"]
 
-/// One file of an archive.
 struct Item { name: str, bytes: Vec<u8>, runs: bool }
 
 /// Packs `binaries/<platform>/gapdiff` for every platform, and writes SHA256SUMS. The same
-/// binaries and commit always give the same bytes: the files are in a fixed order, they have the
-/// time of the commit, and they belong to no one.
+/// binaries and commit always give the same bytes: the files are in a fixed order, belong to no
+/// one, and have the time of the commit in a tar archive and none in a zip archive.
 fn pack(version: str, binaries: str, out: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let number = version.strip_prefix("v") ?? version
     let time = std.num.parse_i64(run("git", ["log", "-1", "--format=%ct"])?.trim()) ?? fail Stop { why: "the commit has no time" }

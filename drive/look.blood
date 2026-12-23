@@ -7,7 +7,6 @@ namespace drive
 @derive(Copy, Eq, Show)
 enum Round { Bytes, Rest, Search, Realign, Result }
 
-/// What a person sees on a screen.
 struct Seen {
     rows: Vec<str>
     step: u64
@@ -30,7 +29,6 @@ priv const COLOURS: [(u32, str); 8] = [
 
 const END_OF_FILE: u64 = std.u64.MAX
 
-/// The screen, one line of text for each row.
 fn Seen.text(s: Seen) -> str { std.text.join(s.rows, "\n") }
 
 fn look(t: vt.Terminal) -> Seen {

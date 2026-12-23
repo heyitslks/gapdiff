@@ -120,7 +120,6 @@ test "a screen that is too small takes no answer" {
     }
 }
 
-/// The numbers in a text, in order.
 priv fn numbers(text: str) -> Vec<u64> {
     let out: Vec<u64> = []
     let digits = ""
@@ -220,7 +219,6 @@ test "the words on one screen, typed on the other in small letters or capitals, 
     }
 }
 
-/// What a person sees after each key.
 @derive(Eq)
 priv struct Seen {
     rows: Vec<Row>

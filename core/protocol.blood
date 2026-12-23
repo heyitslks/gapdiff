@@ -9,7 +9,6 @@ namespace protocol
 /// How many lines the first step of a search compares.
 priv const FIRST_PROBE: u64 = 8
 
-/// How many lines a realign window covers.
 pub const WINDOW: u64 = 3
 
 /// What both people say about one step: the two screens show the same colour and words, or not.
@@ -28,7 +27,6 @@ pub struct Place {
     pub end: u64
 }
 
-/// The question both people are at.
 @derive(Copy, Eq, Hash, Show)
 pub enum Round {
     /// Is the whole file the same, byte for byte?
@@ -128,7 +126,6 @@ pub fn Round.next(round: Round, places: u64, answer: Answer, lines: u64) -> Opti
     .Some(Next { round: to })
 }
 
-/// A step that undo goes back to.
 @derive(Copy)
 priv struct Past {
     round: Round

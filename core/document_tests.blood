@@ -100,7 +100,6 @@ test "the facts and the CRLF runs are those of a plain reading" {
     }
 }
 
-/// Hashes lines in the plainest way.
 priv fn plain_hash(p: Plain, from: u64, to: u64) -> [u8; 32] {
     let h = std.crypto.Sha256.new()
     for i in from..to {

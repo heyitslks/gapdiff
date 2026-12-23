@@ -15,7 +15,6 @@ pub enum Ink {
     Mark,
     /// A line that differs.
     Differs,
-    /// The step number and the result.
     Reverse,
     /// On the colour of a fingerprint.
     On { colour: fingerprint.Colour, bold: bool },
@@ -27,7 +26,6 @@ pub struct Span {
     pub ink: Ink = .Plain
 }
 
-/// One row of the screen, from left to right.
 @derive(Eq, Show)
 pub struct Row { pub spans: Vec<Span> = [] }
 
@@ -37,7 +35,6 @@ pub fn Row.width(r: Row) -> u64 {
     w
 }
 
-/// What the row says, without its ink.
 pub fn Row.text(r: Row) -> str {
     let out = ""
     for s in r.spans { out.push(s.text) }
@@ -135,7 +132,6 @@ pub fn visible(head: document.Head, w: u64, ink: Ink = .Plain) -> Row {
     row
 }
 
-/// `visible` for text that is in memory.
 pub fn visible_text(text: [u8], w: u64) -> Row {
     let size = std.num.min(text.len(), head_size(w))
     let blank = text.len()

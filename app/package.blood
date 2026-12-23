@@ -1,5 +1,5 @@
-/// The program: the command line, the file and the terminal. It is the only package that touches
-/// the machine, and everything it decides comes from `core`.
+/// The program: the command line, the file and the terminal. Everything it decides comes from
+/// `core`.
 Package {
     name: "gapdiff"
     entry: "gapdiff.main"

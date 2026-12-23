@@ -42,14 +42,12 @@ pub struct Screen {
     priv width: u64 = 80
     priv height: u64 = 24
     priv help: bool = false
-    /// The place that a result shows.
     priv place: u64 = 0
     priv typing: Option<Typing> = .None
     /// Why there is no result. It stays, so that nothing from a file that changed is shown later.
     priv fault: Option<document.Fault> = .None
 }
 
-/// Starts a comparison of `doc`, shown under `name`.
 pub fn Screen.new(move doc: document.Document, name: str) -> Screen needs { document.Source, std.tasks.Tasks } {
     let game = protocol.Comparison.new(doc.facts.lines)
     let s = Screen { name: std.bytes.of_str(name), doc, game, leaves: fingerprint.Leaves.new() }
@@ -137,7 +135,6 @@ priv fn Screen.go_to(mut s: Screen, to: u64) {
     }
 }
 
-/// Handles a key while the person types the other screen's words.
 priv fn Screen.type_key(mut s: Screen, key: str) needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
     let .Some(t) = std.mem.replace(mut s.typing, .None) else { return }
     t.note = ""
@@ -510,7 +507,6 @@ priv fn Screen.pane(s: Screen, f: Focus, w: u64, rows: u64) -> Vec<Row> needs { 
     out
 }
 
-/// The width of the largest line number.
 priv fn Screen.digits(s: Screen) -> u64 { "${s.doc.facts.lines}".len() }
 
 /// The first column of the row for `line`.

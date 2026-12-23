@@ -99,7 +99,6 @@ priv fn signed(dir: str, root: Option<str>) needs { std.sys.Fs, std.sys.Env, std
     }?
 }
 
-/// Runs `body` with a temporary folder.
 fn in_folder<T>(body: |str| -> T from { body } fails E) -> T needs { std.sys.Fs, std.sys.Env } fails { Stop, E } {
     let dir = try { std.r#test.TempDir.with_prefix("gapdiff")? } catch {
         std.sys.IoError { kind, .. } => fail Stop { why: "cannot make a temporary folder: $kind" },

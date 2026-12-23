@@ -181,7 +181,6 @@ priv fn Window.push(mut w: Window, sum: [u8; 32]) {
     w.len += 1
 }
 
-/// Drops the first line.
 priv fn Window.shift(mut w: Window) {
     if w.len == 0 { return }
     for i in 1..w.len { w.sums[i - 1] = w.sums[i] }

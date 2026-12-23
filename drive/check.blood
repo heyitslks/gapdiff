@@ -3,7 +3,6 @@
 
 namespace drive
 
-/// How many random pairs of files the check plays.
 priv const PAIRS: u64 = 100
 
 /// Checks the program from the outside, and fails with everything that is wrong.
