@@ -1,0 +1,25 @@
+probe/package.blood
+  s_2ad6c56211e01b::t_21d45fab94cd15 1-8
+workspace.blood
+  s_2ad6c56211e01b::t_12a80797eeda95 4
+.github/workflows/windows-debug.yml
+  s_2ad6c56211e01b::t_b855614ed22d11 4,7,9-11,13,21-25,27-35,37-38,40-54
+probe/probe.blood
+  s_2ad6c56211e01b::t_06a6bc7111caf8 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43516b2c9353ab05615a43f162d4ec81badff27e53177ec80f7a3969ffdce844",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
