@@ -9,7 +9,7 @@ gapdiff promises that two people who press the same key at every step end with a
 
 ```sh
 blood test core                    # about 20 seconds
-blood run tools -- mistakes        # about 3 minutes on all cores
+blood run tools -- mistakes        # about a minute on all cores
 ```
 
 ## What the tests require
@@ -38,9 +38,9 @@ If `recorded_tests.blood` fails, two versions of gapdiff would show different wo
 
 ## Show that the tests can fail
 
-`tools/mistakes.blood` lists mistakes, each as a text in `core` and what to put in its place. The command copies the repository to a temporary folder, plants one mistake at a time, and names the tests that failed. It first runs the tests without a mistake, and they must pass.
+`tools/mistakes.blood` lists mistakes, each as a text in `core`, what to put in its place, and the test that must notice. The command copies the repository to temporary folders, plants one mistake at a time, and runs the test that the mistake names. It first runs all tests without a mistake, and they must pass.
 
-- **"no test noticed"** means that every test passed. Add a test, or find out why the mistake makes no difference.
+- **"not noticed by the test"** means that this test passed. Make the test stricter, or find out why the mistake makes no difference.
 - **"does not hold this once"** means that the code changed. Change the entry to fit the new code.
 
 Add a mistake for every new property.

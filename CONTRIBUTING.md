@@ -92,7 +92,7 @@ These checks take longer, or need the built program. CI runs them too:
 ```sh
 blood build app --release -o gapdiff
 blood run drive -- check ./gapdiff      # two real programs in two terminals, compared with diff
-blood run tools -- mistakes             # plants mistakes in core, 3 minutes on all cores
+blood run tools -- mistakes             # plants mistakes in core, a minute on all cores
 blood test core --asan --timeout 300    # also with --ubsan, and --tsan for tests that use threads
 ```
 
@@ -109,7 +109,7 @@ Most of gapdiff can be tested for every case, or for random cases against a plai
 
 `core/recorded_tests.blood` holds fingerprints that release 0.3.0 showed. If that test fails, two people with different versions of gapdiff would see different words for the same file. Do not change the recorded values to make it pass.
 
-After you change `core`, add a mistake to `tools/mistakes.blood` that your new test must notice. `blood run tools -- mistakes` plants it and names the tests that failed.
+After you change `core`, add a mistake to `tools/mistakes.blood` and name your new test there. `blood run tools -- mistakes` plants the mistake and requires that this test fails.
 
 ### Update Blood
 

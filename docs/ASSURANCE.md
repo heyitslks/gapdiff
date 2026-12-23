@@ -130,7 +130,7 @@ These are the principles of Saltzer and Schroeder.
 | --- | --- |
 | Model checks, property tests and unit tests on Linux x86-64, Linux ARM64 and macOS | [ci.yml](../.github/workflows/ci.yml), job `test` |
 | The tests of `core` with the address, thread and undefined-behaviour sanitizers | [ci.yml](../.github/workflows/ci.yml), job `sanitizers` |
-| Mistakes planted in the source of `core`, each of which a test must notice | [ci.yml](../.github/workflows/ci.yml), job `mistakes` |
+| Mistakes planted in the source of `core`, each with the test that must notice it | [ci.yml](../.github/workflows/ci.yml), job `mistakes` |
 | Two copies of each release binary in pseudo-terminals, compared with `diff` | [binaries.yml](../.github/workflows/binaries.yml) |
 | Types, ownership, effects and lints of Blood | [ci.yml](../.github/workflows/ci.yml), job `check` |
 | Reproducible builds for Linux and macOS, each on two machines | [ci.yml](../.github/workflows/ci.yml), job `reproducible` |

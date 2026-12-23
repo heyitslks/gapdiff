@@ -101,7 +101,7 @@ If the digest differs, if the chunk is shorter than before, or if the read fails
 | Refinement types and contracts | `Word` is a number below 2,048, and `narrow` requires a range that is not empty. |
 | Capabilities and effects | Say in every signature what a function may touch, and let the tests replace it. |
 
-`blood run tools -- mistakes` plants mistakes in the source of `core`, one at a time, and requires that a test notices each one. `drive` then checks the built program from the outside.
+`blood run tools -- mistakes` plants mistakes in the source of `core`, one at a time. Each mistake names the test that must notice it, and that test must fail. `drive` then checks the built program from the outside.
 
 ## Build and release
 

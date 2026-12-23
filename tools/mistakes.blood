@@ -3,14 +3,14 @@
 
 namespace tools
 
-/// A mistake in one line of `core`, and what goes wrong with it.
-struct Mistake { what: str, file: str, right: str, wrong: str }
+/// A mistake in one line of `core`, what goes wrong with it, and the test that must notice.
+struct Mistake { what: str, noticed_by: str, file: str, right: str, wrong: str }
 
 /// How many copies of `core` are tested at a time. Each run uses several cores.
-priv const LANES: u64 = 3
+priv const LANES: u64 = 4
 
-/// Plants the mistakes in copies of the packages, one at a time, and checks that the tests of
-/// `core` fail for every one. The files of the repository stay as they are.
+/// Plants the mistakes in copies of the packages, one at a time, and checks that the
+/// test it names fails for every one. The files of the repository stay as they are.
 fn mistakes() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Stop } {
     let all = planted()
     let lanes: Vec<u64> = Vec.from_fn(LANES, { i => i })
@@ -28,12 +28,12 @@ fn mistakes() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, s
     say("the tests of core notice all ${all.len()} mistakes")
 }
 
-/// Tests every `LANES`th mistake from `lane` on in a copy of its own, and gives those that no test
-/// noticed. A copy must pass before the first mistake, or a failure would say nothing about it.
+/// Tests every `LANES`th mistake from `lane` on in a copy of its own, and gives those that were not
+/// noticed. All tests must pass before the first mistake, or a failure would say nothing about it.
 priv fn test_lane(all: Vec<Mistake>, lane: u64, copy: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let _ = run("mkdir", ["-p", copy.clone()])?
     let _ = run("cp", ["-R", "core", "app", "drive", "tools", "workspace.blood", "package.lock", copy.clone()])?
-    if lane == 0 && failed_tests(copy)?.len() > 0 { fail Stop { why: "the tests of core fail without a mistake" } }
+    if lane == 0 && !passes(copy, [])? { fail Stop { why: "the tests of core fail without a mistake" } }
     let unnoticed: Vec<str> = []
     for i in 0..all.len() {
         if i % LANES != lane { continue }
@@ -42,164 +42,185 @@ priv fn test_lane(all: Vec<Mistake>, lane: u64, copy: str) -> Vec<str> needs { s
         let text = read(path)?
         if std.text.split(text, m.right).len() != 2 { fail Stop { why: "${m.what}: core/${m.file} does not hold this once: ${m.right}" } }
         save(path, text.replace(m.right, m.wrong))?
-        let failed = failed_tests(copy)?
-        if failed.len() == 0 { unnoticed.push("no test noticed: ${m.what}") }
-        else { say("${m.what}\n    noticed by ${failed.len()}, such as: ${failed[0]}") }
+        if passes(copy, ["-k", m.noticed_by.clone()])? { unnoticed.push("${m.what}: not noticed by the test \"${m.noticed_by}\"") } else { say("noticed: ${m.what}") }
         save(path, text)?
     }
     unnoticed
 }
 
-/// Runs the tests of `core` in a folder, and gives the names of those that fail.
-priv fn failed_tests(folder: str) -> Vec<str> needs { std.sys.Process } fails { Stop } {
-    // Several of these run at once, so on a small machine a test needs longer than usual. One that
-    // runs out of time would pass for one that noticed the mistake.
-    let output = attempt("blood", ["test", "core", "--timeout", "300"], folder)?
+/// Whether the picked tests of `core` in a folder pass.
+priv fn passes(folder: str, picked: Vec<str>) -> bool needs { std.sys.Process } fails { Stop } {
+    // Several of these run at once, so on a small machine a test needs longer than usual.
+    let args: Vec<str> = ["test", "core", "--timeout", "300"]
+    for arg in picked { args.push(arg.clone()) }
+    let output = attempt("blood", args, folder)?
     let said = "${output.stdout}${output.stderr}"
-    let mark = "  rerun: blood test '"
-    let names = [std.text.split(line, "'")[1].clone() for line in lines(said) if line.starts_with(mark)]
-    let passed = output.status is .Code { code: 0 }
-    // Code that does not compile fails too, but no test noticed anything.
-    if passed != (names.len() == 0) || !said.contains("executed=") { fail Stop { why: "the tests of core did not run\n$said" } }
-    names
+    if output.status is .Code { code: 0 } && !said.contains(" picked=0 ") { return true }
+    // Code that does not compile, a name that no test has and a test that ran out of time are no
+    // sign that a test noticed anything.
+    if !said.contains("  rerun: blood test '") || said.contains("case timed out") { fail Stop { why: "the tests of core did not run\n$said" } }
+    false
 }
 
 priv fn planted() -> Vec<Mistake> {
     [
         Mistake {
             what: "the search stops one step early",
+            noticed_by: "one edit anywhere in a file of up to 100 lines is found",
             file: "protocol.blood",
             right: "if differ == same + 1 {",
             wrong: "if differ <= same + 2 {",
         },
         Mistake {
             what: "equal bytes are called a format difference",
+            noticed_by: "two honest people tell files apart that differ only in their format",
             file: "protocol.blood",
             right: "if same { .Done(.Identical) }",
             wrong: "if same { .Done(.FormatOnly) }",
         },
         Mistake {
             what: "a place ends where it starts",
+            noticed_by: "two edits anywhere in a file of up to 18 lines are found",
             file: "protocol.blood",
             right: "Place { start, end: cursor }",
             wrong: "Place { start, end: start }",
         },
         Mistake {
             what: "the rounds after a place start before it",
+            noticed_by: "two edits anywhere in a file of up to 18 lines are found",
             file: "protocol.blood",
             right: "else { .Rest(cursor) }",
             wrong: "else { .Rest(start) }",
         },
         Mistake {
             what: "the cursor moves above the first line that differs",
+            noticed_by: "undo goes back to exactly the step before, from everywhere",
             file: "protocol.blood",
             right: "std.num.clamp(to, start, c.lines)",
             wrong: "std.num.min(to, c.lines)",
         },
         Mistake {
             what: "undo keeps the place it goes back over",
+            noticed_by: "undo goes back to exactly the step before, from everywhere",
             file: "protocol.blood",
             right: "        c.places.truncate(p.places)\n",
             wrong: "",
         },
         Mistake {
             what: "the end of the file does not count in a realign window",
+            noticed_by: "every fingerprint is the one that gapdiff 0.3.0 shows",
             file: "fingerprint.blood",
             right: "begin_flagged(\"window\", cut)",
             wrong: "begin_flagged(\"window\", cut && false)",
         },
         Mistake {
             what: "the rounds after a place show the leaves of the rounds before it",
+            noticed_by: "leaves that are kept from step to step never change what a step shows",
             file: "fingerprint.blood",
             right: "    if l.from != from { l = Leaves { from } }\n",
             wrong: "",
         },
         Mistake {
             what: "a step of the search leaves out the lines after its last whole leaf",
+            noticed_by: "every fingerprint is the one that gapdiff 0.3.0 shows",
             file: "fingerprint.blood",
             right: "    if end < to {\n",
             wrong: "    if end < to && whole == 0 {\n",
         },
         Mistake {
             what: "the search for typed words does not look at the end of the file",
+            noticed_by: "find goes to the first line that shows the words",
             file: "fingerprint.blood",
             right: "shares(d, from, d.facts.lines + 1)",
             wrong: "shares(d, from, d.facts.lines)",
         },
         Mistake {
             what: "the second word shares bits with the first",
+            noticed_by: "every fingerprint is the one that gapdiff 0.3.0 shows",
             file: "fingerprint.blood",
             right: "word(v >> 39)",
             wrong: "word(v >> 40)",
         },
         Mistake {
             what: "a CRLF that two chunks share is not counted",
+            noticed_by: "the facts and the CRLF runs are those of a plain reading",
             file: "document.blood",
             right: "if last == '\\r' && p.first == '\\n' {",
             wrong: "if last == '\\r' && p.first == '\\n' && p.size == 0 {",
         },
         Mistake {
-            what: "a changed file is not noticed",
+            what: "a changed file that keeps its size is not noticed",
+            noticed_by: "a file that changed after it was read gives its old answer or none",
             file: "document.blood",
-            right: "        if std.crypto.sha256(r.buf.view_of()) != d.chunks[i].sum { fail Fault.Changed }\n",
-            wrong: "",
+            right: "if std.crypto.sha256(r.buf.view_of()) != d.chunks[i].sum {",
+            wrong: "if r.buf.len() != d.size(i) {",
         },
         Mistake {
             what: "a CR stays when the next chunk starts with its LF",
+            noticed_by: "any range of lines, read in any steps, hashes to the same lines",
             file: "document.blood",
             right: "if held && b[from] != '\\n' {",
             wrong: "if held {",
         },
         Mistake {
             what: "a line is looked for one chunk too late",
+            noticed_by: "a head is the start of its line and says where its trailing blanks begin",
             file: "document.blood",
             right: "if d.chunks[mid].before < line {",
             wrong: "if d.chunks[mid].before <= line {",
         },
         Mistake {
             what: "a last line without a line break is not counted",
+            noticed_by: "the facts and the CRLF runs are those of a plain reading",
             file: "document.blood",
             right: "if !facts.final_newline { facts.lines += 1 }",
             wrong: "",
         },
         Mistake {
             what: "a CR at the end of the file is not reported",
+            noticed_by: "the facts and the CRLF runs are those of a plain reading",
             file: "document.blood",
             right: "facts.lone_cr = last == '\\r'",
             wrong: "facts.lone_cr = false",
         },
         Mistake {
             what: "an answer counts while the screen is too small to show the words",
+            noticed_by: "a screen that is too small takes no answer",
             file: "screen.blood",
             right: ".Same => if !s.too_small() { s.game.answer(.Same) },",
             wrong: ".Same => s.game.answer(.Same),",
         },
         Mistake {
             what: "the question does not say that the file ends",
+            noticed_by: "the question names the lines behind the words, and says when the file ends there",
             file: "screen.blood",
             right: "if cut { asks.push(\", where this file ends\") }",
             wrong: "let _ = cut",
         },
         Mistake {
             what: "the block has the name of another colour",
+            noticed_by: "every screen has the size of its terminal and shows what two people compare",
             file: "screen.blood",
             right: "let name = \"$${f.colour.name()} \"",
             wrong: "let name = \"red \"",
         },
         Mistake {
             what: "words typed in capitals are not understood",
+            noticed_by: "the words on one screen, typed on the other in small letters or capitals, move its cursor there",
             file: "screen.blood",
             right: "let c = std.text.ascii_lower(key.byte(0))",
             wrong: "let c = key.byte(0)",
         },
         Mistake {
             what: "a place reads one line too long",
+            noticed_by: "the words for a place say which lines it has",
             file: "screen.blood",
             right: "\"Lines $${p.start + 1} to $${p.end}\"",
             wrong: "\"Lines $${p.start + 1} to $${p.end + 1}\"",
         },
         Mistake {
             what: "orange looks like yellow",
+            noticed_by: "people can tell the eight colours apart and read the words on them",
             file: "colour.blood",
             right: "rgb: \"#F58231\"",
             wrong: "rgb: \"#F5D231\"",
