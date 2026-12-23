@@ -23,7 +23,12 @@ layer document.Source.Disk(fd: std.os.Fd): document.Source needs { std.sys.Fs } 
 fn open(path: str) -> (std.os.Fd, u64) needs { std.sys.Fs } fails { Refused } {
     let fd = try { std.sys.Fs.open(path, .ReadNonBlock)? } catch {
         std.sys.IoError { kind, .. } => fail Refused {
-            why: if kind is .NotFound { "${quoted(path)}: no such file" } else { "${quoted(path)}: cannot read: $kind" },
+            why: match kind {
+                .NotFound => "${quoted(path)}: no such file",
+                // Windows does not open a folder at all.
+                .IsDir => "${quoted(path)} is a directory, give a file",
+                _ => "${quoted(path)}: cannot read: $kind",
+            },
         },
     }
     let problem = match (try std.sys.Fs.stat_fd(fd)) {

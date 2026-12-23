@@ -105,7 +105,7 @@ fn finish(s: screen.Screen, path: str) -> u8 needs { std.sys.Stdio } {
 
 pub fn main() -> u8 {
     provide {
-        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys, terminal.TermWakeCtlSys
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
     } {
         match parse(std.os.args()) {
             .Print(text) => say(text, 0),
