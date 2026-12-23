@@ -1,0 +1,22 @@
+core/protocol_tests.blood
+  s_2ad6c56211e01b::t_01cbc541de8db7 305,344,351
+  s_2ad6c56211e01b::t_6a1375fc74829a 308,312,345,348,352,354,357
+  s_2ad6c56211e01b::t_64f1a48e482399 306-307
+  s_2ad6c56211e01b::t_05c2738632fdd5 309-311,346-347,353,355-356,358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51f8ec7c678ecae89d496072b997d828d5c2d3280810428b09c8a74d4b675305",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
