@@ -51,7 +51,7 @@ struct Locked { name: str, commit: str, path: str, deps: Vec<str> }
 /// Writes the SBOM of a release: every package in the binaries, at the version that package.lock
 /// names, and what the binaries contain beside packages.
 fn sbom(version: str, out: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
-    let number = version.strip_prefix("v") ?? version
+    let number = number_of(version)?
     let blood = toolchain(read("workspace.blood")?)?
     let commit = run("git", ["rev-parse", "HEAD"])?.trim()
     let seconds = std.num.parse_i64(run("git", ["log", "-1", "--format=%ct"])?.trim()) ?? fail Stop { why: "the commit has no time" }

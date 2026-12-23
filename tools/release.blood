@@ -9,17 +9,30 @@ priv const DOCUMENTS: [str; 4] = ["LICENSE", "README.md", "THIRD_PARTY_NOTICES",
 
 struct Item { name: str, bytes: Vec<u8>, runs: bool }
 
+/// The number of a version such as `v0.4.0`, which the names of the release files hold.
+fn number_of(version: str) -> str fails { Stop } {
+    let number = version.strip_prefix("v") ?? version
+    let parts = std.text.split(number, ".")
+    let digits = std.bytes.of_str(number.replace(".", ""))
+    if parts.len() != 3 || parts.any({ part => part.len() == 0 }) || digits.view_of().any({ c => c < '0' || c > '9' }) {
+        fail Stop { why: "\"$version\" is not a version such as v0.4.0" }
+    }
+    number.clone()
+}
+
 /// Packs `binaries/<platform>/gapdiff` for every platform, and writes SHA256SUMS. The same
 /// binaries and commit always give the same bytes: the files are in a fixed order, belong to no
 /// one, and have the time of the commit in a tar archive and none in a zip archive.
 fn pack(version: str, binaries: str, out: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
-    let number = version.strip_prefix("v") ?? version
+    let number = number_of(version)?
     let time = std.num.parse_i64(run("git", ["log", "-1", "--format=%ct"])?.trim()) ?? fail Stop { why: "the commit has no time" }
     let _ = run("mkdir", ["-p", out.clone()])?
     let sums = ""
     for platform in PLATFORMS {
         let Platform { name, program, .. } = platform
-        let items: Vec<Item> = [Item { name: program.clone(), bytes: load("$binaries/$name/$program")?, runs: true }]
+        let binary = load("$binaries/$name/$program")?
+        if binary.len() == 0 { fail Stop { why: "$binaries/$name/$program is empty" } }
+        let items: Vec<Item> = [Item { name: program.clone(), bytes: move binary, runs: true }]
         for path in DOCUMENTS {
             items.push(Item { name: std.path.file_name(path) ?? path.clone(), bytes: load(path)?, runs: false })
         }

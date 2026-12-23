@@ -53,6 +53,14 @@ test "a tar archive holds every file, its mode and the time of the commit" {
     }
 }
 
+test "a release has a version of three numbers" {
+    assert (try number_of("v0.4.0")) is .Ok("0.4.0")
+    assert (try number_of("12.0.3")) is .Ok("12.0.3")
+    for version in ["", "v", "0.4", "not a version!", "0.4.0/x", "../../0.4.0", "0.4.0.1", "0.4.-1", "0.4.+1", "0.4. 1"] {
+        assert (try number_of(version)) is .Err(_)
+    }
+}
+
 test "a zip archive holds every file, and comes out the same every time" {
     verify.property(name: "zip", seed: 42, trials: 300) { mut t =>
         let items = some_items(mut t)
@@ -74,6 +82,12 @@ test "adding the header changes nothing else, and never happens twice" {
         fixed.starts_with(shebang) && fixed.ends_with(rest) && fixed.contains("SPDX-License-Identifier: Apache-2.0\n")
             && with_header(path, fixed) is .None
     }
+}
+
+test "a script of one line keeps its shebang on a line of its own" {
+    let .Some(fixed) = with_header("run", "#!/bin/sh") else { assert false; return }
+    assert fixed.starts_with("#!/bin/sh\n# Copyright")
+    assert with_header("run", fixed) is .None
 }
 
 test "a file that is no source file needs no header" {

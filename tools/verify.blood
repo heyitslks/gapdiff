@@ -17,7 +17,7 @@ priv const WORKFLOW: str = "heyitslks/gapdiff/.github/workflows/build.yml"
 /// current Sigstore keys. With the file that `gh attestation trusted-root` writes, every check
 /// runs from the bundles in `dir` and that file, and needs no network.
 fn verify(version: str, dir: str, root: Option<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
-    let release = "gapdiff_${version.strip_prefix("v") ?? version}"
+    let release = "gapdiff_${number_of(version)?}"
     let archives = checked_sums(release, dir)?
     say("ok    SHA256SUMS matches the ${archives.len()} archives")
 
