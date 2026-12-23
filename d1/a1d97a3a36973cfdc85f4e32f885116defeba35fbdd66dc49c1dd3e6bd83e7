@@ -1,0 +1,31 @@
+tools/verify.blood
+  s_2ad6c56211e01b::t_d27806705274a6 20
+tools/headers.blood
+  s_2ad6c56211e01b::t_da81f249b1d6a9 37
+  s_2ad6c56211e01b::t_d27806705274a6 11-12,38
+tools/tools_tests.blood
+  s_2ad6c56211e01b::t_da81f249b1d6a9 59
+  s_2ad6c56211e01b::t_d27806705274a6 56-58,60-63,87-91
+  s_2ad6c56211e01b::t_1b4972b0006104 92
+tools/sbom.blood
+  s_2ad6c56211e01b::t_d27806705274a6 54
+tools/release.blood
+  s_2ad6c56211e01b::t_d27806705274a6 12-15,18-22,27,33-35
+  s_2ad6c56211e01b::t_762a064a37fe8b 16-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d1a1d97a3a36973cfdc85f4e32f885116defeba35fbdd66dc49c1dd3e6bd83e7",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
