@@ -90,28 +90,21 @@ jobs:
     # from the checkout, and the attestations' signer identity for such a
     # call, build.yml@refs/heads/main, is the documented one that users
     # verify against. The newer $/ syntax is not yet known to actionlint.
-    uses: ./.github/workflows/build.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/build.yml
     with:
       tag: ${{ needs.release-please.outputs.tag }}
 
-  publish:
-    name: Verify and publish
+  upload:
+    name: Upload to the draft release
     needs: [release-please, build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
-      contents: write # upload the assets to the draft release and publish it
-      attestations: read # fetch the attestations to verify them
+      contents: write # upload the assets to the draft release, and download them again
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.release-please.outputs.tag }}
     steps:
-      - name: Check out the tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ needs.release-please.outputs.tag }}
-          persist-credentials: false
-
       - name: Download the release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -124,16 +117,65 @@ jobs:
       - name: Download them from the draft release
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded
 
+      - name: Pass them to the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: downloaded
+          path: downloaded/
+          if-no-files-found: error
+          retention-days: 7
+
+  verify:
+    # It runs code from the repository, so it may only read.
+    name: Verify the release
+    needs: [release-please, upload]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read # fetch the attestations to verify them
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/blood
+
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Verify the downloaded assets online
-        run: scripts/verify-release.sh "$TAG" downloaded
+      - name: Get what the draft release serves
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: downloaded
+          path: downloaded
 
-      - name: Verify the downloaded assets offline, from the bundles
+      - name: Verify it online
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: blood run tools -- verify "$TAG" downloaded
+
+      - name: Verify it offline, from the bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh attestation trusted-root >"$RUNNER_TEMP/trusted_root.jsonl"
-          scripts/verify-release.sh "$TAG" downloaded "$RUNNER_TEMP/trusted_root.jsonl"
+          blood run tools -- verify "$TAG" downloaded "$RUNNER_TEMP/trusted_root.jsonl"
 
+  publish:
+    name: Publish
+    needs: [release-please, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # publish the draft release
+    steps:
       - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

@@ -1,0 +1,51 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Set up Blood
+description: Install the version of Blood that workspace.blood names, and what it needs to link.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Blood
+      shell: bash
+      env:
+        VERSION: 0.0.19
+      run: |
+        # The checksums are those of the release's SHA256SUMS.txt. They are
+        # here so that a changed release asset cannot reach a build.
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) host=linux-x86_64 sum=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8 ;;
+          Linux-ARM64) host=linux-arm64 sum=248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90 ;;
+          macOS-ARM64) host=macos-arm64 sum=7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128 ;;
+          *) echo "::error::Blood has no release for $RUNNER_OS on $RUNNER_ARCH"; exit 1 ;;
+        esac
+        if ! grep -q "toolchain: \"$VERSION\"" workspace.blood; then
+          echo "::error::workspace.blood names another version of Blood than $VERSION"
+          exit 1
+        fi
+        archive=$RUNNER_TEMP/blood.tar.gz
+        curl -fsSL --retry 3 -o "$archive" "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-$host.tar.gz"
+        echo "$sum  $archive" | shasum -a 256 -c
+        folder=$HOME/.blood/toolchains/v$VERSION
+        mkdir -p "$folder"
+        tar -xzf "$archive" -C "$folder"
+        rm "$archive"
+        echo "$folder" >>"$GITHUB_PATH"
+
+    - name: Install clang, lld and musl
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -qq -y --no-install-recommends clang-18 lld-18 libclang-rt-18-dev musl-dev
+        mkdir -p "$RUNNER_TEMP/llvm"
+        ln -s /usr/bin/clang-18 "$RUNNER_TEMP/llvm/clang"
+        ln -s /usr/bin/ld.lld-18 "$RUNNER_TEMP/llvm/ld.lld"
+        echo "$RUNNER_TEMP/llvm" >>"$GITHUB_PATH"
+
+    - name: Fetch the packages in package.lock
+      shell: bash
+      run: |
+        blood --version
+        blood pkg fetch

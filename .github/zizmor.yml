@@ -1,0 +1,10 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+rules:
+  self-repository:
+    # It asks for `uses: $/...`, which actionlint 1.7.12, the latest, refuses.
+    disable: true
+  github-env:
+    # The action adds two fixed folders to PATH, and nothing from an event.
+    ignore: [action.yml]
