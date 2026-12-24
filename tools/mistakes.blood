@@ -13,9 +13,8 @@ priv const LANES: u64 = 4
 /// test it names fails for every one. The files of the repository stay as they are.
 fn mistakes() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Stop } {
     let all = planted()
-    let lanes: Vec<u64> = Vec.from_fn(LANES, { i => i })
     let results = in_folder { folder =>
-        std.tasks.par_map_dynamic(lanes, 1) { lane => (try test_lane(all, lane, "$folder/$lane")) }
+        std.tasks.par_map_dynamic([i for i in 0..LANES], 1) { lane => (try test_lane(all, lane, "$folder/$lane")) }
     }?
     let unnoticed: Vec<str> = []
     for result in results {

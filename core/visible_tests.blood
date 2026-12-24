@@ -12,8 +12,8 @@ priv fn mark_all(mut out: Vec<bool>, ranges: buf<regex.Chars>) {
     }
 }
 
-/// Whether Unicode says that each character is a control, a format character, a separator, or something that
-/// a renderer may leave out. Space is the one that people know.
+/// Whether Unicode says that each character is a control, a format character, a separator, or
+/// something that a renderer may leave out. Space is the one that people know.
 priv fn standard_hides() -> Vec<bool> {
     let out: Vec<bool> = Vec.filled(0x11_0000, false)
     for name in ["Cc", "Cf", "Zl", "Zp", "Zs"] { mark_all(mut out, regex.ucd.general_ranges(name)) }

@@ -108,7 +108,7 @@ fn looks_same(a: Paper, x: Ask, b: Paper, y: Ask) -> bool {
     }
 }
 
-/// Files that a state breaks the property `sentence`.
+/// Records that a state breaks the property `sentence`.
 priv fn broke(mut bad: Vec<verify.FailureId>, sentence: str) {
     bad.push(verify.FailureId.invariant(sentence, .Custom("property")))
 }

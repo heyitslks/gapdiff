@@ -4,7 +4,7 @@
 namespace tools
 
 /// Checks that every source file starts with the copyright line and the license line, or adds
-/// them. A source file is a tracked `.blood`, `.ps1`, `.sh` or `.yml` file, or one that starts
+/// them. A source file is a tracked `.blood`, `.c`, `.sh` or `.yml` file, or one that starts
 /// with a shebang.
 fn headers(fix: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let missing: Vec<str> = []
@@ -43,6 +43,6 @@ fn with_header(path: str, text: str) -> Option<str> {
 
 /// What starts a comment in a source file with this name, or `None` for a file of another kind.
 priv fn mark_of(path: str) -> Option<str> {
-    if path.ends_with(".blood") { return .Some("//") }
-    if [".yml", ".sh", ".ps1"].any({ end => path.ends_with(end) }) { .Some("#") } else { .None }
+    if [".blood", ".c"].any({ end => path.ends_with(end) }) { return .Some("//") }
+    if [".yml", ".sh"].any({ end => path.ends_with(end) }) { .Some("#") } else { .None }
 }

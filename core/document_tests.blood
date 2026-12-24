@@ -197,7 +197,7 @@ test "a file that changed after it was read gives its old answer or none" {
             1 => now.truncate(now.len() - t.pick(std.num.min(now.len(), 60) + 1)),
             _ => now.push('\n'),
         }
-        match try { provide { Source.Memory(move std.bytes.Bytes.from_vec(move now)) } { ask_all(d, from, to)? } } {
+        match try { provide { Source.Memory(bytes_of(now)) } { ask_all(d, from, to)? } } {
             .Ok(after) => after == before,
             .Err(e) => e is .Changed,
         }

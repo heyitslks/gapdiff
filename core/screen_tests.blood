@@ -451,8 +451,7 @@ impl verify.Sut<protocol.Pair, protocol.Turn> for Real {
 /// Moves the cursor from the first line that differs down to `line`.
 priv fn move_down(raw: Vec<u8>, mut s: Option<Screen>, line: u64) -> Vec<Row> {
     let start = if s is .Some(x) && x.game.round() is .Realign { start, .. } { start } else { line }
-    let keys = ["g"]
-    let _ = keys_on(raw, mut s, keys)
+    let _ = keys_on(raw, mut s, ["g"])
     for _ in start..line { let _ = keys_on(raw, mut s, ["j"]) }
     keys_on(raw, mut s, [])
 }

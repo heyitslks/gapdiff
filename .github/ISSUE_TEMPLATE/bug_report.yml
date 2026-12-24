@@ -22,7 +22,7 @@ body:
     attributes:
       label: Platform
       description: The operating system, the CPU and the terminal program of each machine.
-      placeholder: "Machine A: Linux x86-64, xterm. Machine B: Windows 11 ARM64, Windows Terminal."
+      placeholder: "Machine A: Linux x86-64, xterm. Machine B: Windows 11 x86-64, Windows Terminal."
     validations:
       required: true
   - type: textarea

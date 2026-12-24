@@ -16,8 +16,7 @@ fn check(program: str) needs {
     let folder = dir.path()
     let wrong = command_line(program, folder)?
     say("command line: ${wrong.len()} wrong")
-    let seeds: Vec<u64> = Vec.from_fn(PAIRS, { i => i })
-    let results = std.tasks.par_map_dynamic(seeds, 1) { seed => try random_pair(program, folder, seed) }
+    let results = std.tasks.par_map_dynamic([i for i in 0..PAIRS], 1) { seed => try random_pair(program, folder, seed) }
     let failed: u64 = 0
     for result in results {
         if result is .Err(Broken { why }) {
