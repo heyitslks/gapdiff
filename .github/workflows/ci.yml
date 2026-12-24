@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -157,16 +157,23 @@ jobs:
         include:
           - platform: linux_amd64
             os: ubuntu-24.04
+            program: gapdiff
           - platform: linux_arm64
             os: ubuntu-24.04-arm
+            program: gapdiff
           - platform: darwin_arm64
             os: macos-15
+            program: gapdiff
+          - platform: windows_amd64
+            os: windows-2025
+            program: gapdiff.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
       contents: read
     env:
       PLATFORM: ${{ matrix.platform }}
+      PROGRAM: ${{ matrix.program }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -185,8 +192,8 @@ jobs:
 
       - name: Both builds have the same bytes
         run: |
-          shasum -a 256 "$RUNNER_TEMP/again/gapdiff" "first/$PLATFORM/gapdiff"
-          cmp "$RUNNER_TEMP/again/gapdiff" "first/$PLATFORM/gapdiff"
+          openssl dgst -sha256 "$RUNNER_TEMP/again/$PROGRAM" "first/$PLATFORM/$PROGRAM"
+          cmp "$RUNNER_TEMP/again/$PROGRAM" "first/$PLATFORM/$PROGRAM"
 
   pack:
     name: Pack like a release

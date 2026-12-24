@@ -22,9 +22,13 @@ const PLATFORMS: [Platform; 4] = [
 /// for AVX2, for ARMv8.2 on Linux, and for macOS 15. Airgapped machines are often older.
 priv const SETTINGS: [str; 2] = ["BLOOD_CPU=generic", "MACOSX_DEPLOYMENT_TARGET=13.0"]
 
-/// Variables of the caller that say where the programs of the build are. No other variable
-/// reaches the build, so none can change the binary.
-priv const PASSED: [str; 5] = ["PATH", "HOME", "TMPDIR", "BLOOD_CC", "BLOOD_MUSL_SYSROOT"]
+/// Variables of the caller that say where the programs and the folders of the build are. Windows
+/// has names of its own for them. No other variable reaches the build, so none can change the
+/// binary.
+priv const PASSED: [str; 11] = [
+    "PATH", "HOME", "TMPDIR", "BLOOD_CC", "BLOOD_MUSL_SYSROOT",
+    "SystemRoot", "ProgramData", "USERPROFILE", "LOCALAPPDATA", "TEMP", "TMP",
+]
 
 priv fn named(platform: str) -> Platform fails { Stop } {
     for p in PLATFORMS { if p.name == platform { return p.clone() } }
@@ -44,18 +48,14 @@ fn unwanted(imports: str) -> Vec<str> {
     [line.trim().clone() for line in lines(imports) if UNWANTED.any({ name => line.trim() == "_$name" })]
 }
 
-/// Builds gapdiff for one platform with the settings of a release, and writes it to `out`. For
-/// Windows it writes LLVM IR and a script, and `pwsh bootstrap.ps1` in that folder makes the
-/// binary on Windows.
+/// Builds gapdiff for one platform with the settings of a release, and writes it to `out`.
 fn build(platform: str, out: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let p = named(platform)?
     let command = std.sys.command("blood")
     command.args = ["build", "app", "--release", "--target", p.target.clone()]
-    let windows = p.program.ends_with(".exe")
-    if windows { command.args.push("--emit-ir") }
     let _ = run("mkdir", ["-p", out.clone()])?
     command.args.push("-o")
-    command.args.push(if windows { out.clone() } else { "$out/${p.program}" })
+    command.args.push("$out/${p.program}")
     let variables = [s.clone() for s in SETTINGS]
     for name in PASSED { if std.sys.Env.var_non_empty(name) is .Some(value) { variables.push("$name=$value") } }
     command.env = .Some(variables)
@@ -65,7 +65,7 @@ fn build(platform: str, out: str) needs { std.sys.Fs, std.sys.Env, std.sys.Proce
         },
         .Err(e) => fail Stop { why: "cannot run blood: ${e.kind}" },
     }
-    // The Linux binary is static and has no symbols, so only the one for macOS shows what it calls.
+    // The Linux binary is static and has no symbols, and Windows has no `nm`.
     if p.target.starts_with("macos") {
         let found = unwanted(run("nm", ["-u", "$out/${p.program}"])?)
         if found.len() > 0 { fail Stop { why: "gapdiff calls ${std.text.join(found, ", ")}, and it must not" } }
