@@ -1,0 +1,19 @@
+core/visible.blood
+  s_7853f03020d284::t_1cca5752df70ad 118,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "474a20aa40d503a190e8f7816bd18b57d92671e9652dc72788e2e94e7fb84801",
+  "prompts": {},
+  "sessions": {
+    "s_7853f03020d284": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a4746850aafb8253c",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
