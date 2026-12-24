@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* port gapdiff from Go to Blood ([#37](https://github.com/heyitslks/gapdiff/issues/37))
+* Releases no longer have binaries for macOS on Intel and Windows on ARM64, and `go install` no longer works. Release 0.3.0 is the last one with all three.
 
 ### Features
 
