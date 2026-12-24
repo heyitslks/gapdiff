@@ -1,0 +1,19 @@
+.clusterfuzzlite/screen.c
+  s_ca53a5a4254dab::t_2046dfcac10405 4-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05cdf0ddbd96ec923a5a93fe39829ff797d82fe05fa7a444ad562a14aa1af54f",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
