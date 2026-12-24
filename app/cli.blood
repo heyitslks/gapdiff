@@ -6,7 +6,7 @@
 namespace gapdiff
 
 /// The version, which the release changes here.
-priv const VERSION: str = "0.4.0" // x-release-please-version
+priv const VERSION: str = "0.4.1" // x-release-please-version
 
 priv const USAGE: str = """
     Usage: gapdiff <file>
