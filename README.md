@@ -4,6 +4,8 @@
 	<a href="https://github.com/heyitslks/gapdiff/actions/workflows/ci.yml?query=branch%3Amain"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/heyitslks/gapdiff/ci.yml?branch=main&label=Build"></a>
 	<a href="https://github.com/heyitslks/gapdiff/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/heyitslks/gapdiff"></a>
 	<a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/heyitslks/gapdiff"></a>
+	<a href="https://scorecard.dev/viewer/?uri=github.com/heyitslks/gapdiff"><img alt="OpenSSF Scorecard" src="https://img.shields.io/ossf-scorecard/github.com/heyitslks/gapdiff?label=OpenSSF%20Scorecard"></a>
+	<a href="https://www.bestpractices.dev/projects/18379"><img alt="OpenSSF Best Practices" src="https://img.shields.io/cii/level/18379?label=OpenSSF%20Best%20Practices"></a>
 	<a href="#verify-a-release"><img alt="SLSA Build Level 3" src="https://img.shields.io/badge/SLSA-Level%203-blue"></a>
 </p>
 

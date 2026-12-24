@@ -138,6 +138,7 @@ These are the principles of Saltzer and Schroeder.
 | Reproducible builds for every platform, each on two machines | [ci.yml](../.github/workflows/ci.yml), job `reproducible` |
 | CodeQL for the workflows. It does not know Blood. | [codeql.yml](../.github/workflows/codeql.yml) |
 | Workflow linting with actionlint and zizmor | [ci.yml](../.github/workflows/ci.yml), job `workflows` |
+| OpenSSF Scorecard | [scorecard.yml](../.github/workflows/scorecard.yml) |
 | Verification of every release before it is published | [release.yml](../.github/workflows/release.yml) |
 
 ## Security review
