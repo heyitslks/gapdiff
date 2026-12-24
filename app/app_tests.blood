@@ -33,6 +33,28 @@ test "the errors name a file whose name is not UTF-8" {
     assert quoted(std.path.OsPath.from_bytes(b"caf\xE9.txt")) == "\"caf\\xE9.txt\""
 }
 
+/// What `read_all` gives for a file of `size` bytes.
+priv fn read_back(size: u64, limit: u64) -> Option<Vec<u8>> fails { std.sys.IoError } {
+    let bytes: Vec<u8> = Vec.from_fn(size, { i => (i % 251).to_u8() })
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("/file", bytes)?
+        let fd = std.sys.Fs.open("/file", .Read)?
+        defer std.sys.Fs.close_quiet(move fd)
+        match read_all(fd, limit)? {
+            .Some(all) => .Some(all.view_of().to_vec()),
+            .None => .None,
+        }
+    }
+}
+
+test "a file without a size is read whole up to the limit, and refused above it" {
+    for size in [0u64, 1, 4096, 10_000] {
+        let whole: Vec<u8> = Vec.from_fn(size, { i => (i % 251).to_u8() })
+        assert read_back(size, size)? == .Some(whole)
+        assert read_back(size + 1, size)? is .None
+    }
+}
+
 /// Every key press that a terminal can report, with what it holds down.
 priv fn presses(mods: u8, kind: u8) -> Vec<terminal.Event> {
     let codes: Vec<u32> = Vec.from_fn(0x3000, { i => i.to_u32() })

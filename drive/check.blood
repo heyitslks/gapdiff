@@ -35,6 +35,9 @@ fn check(program: str) needs {
     let sizeless = "/proc/version"
     if std.sys.Fs.exists(sizeless) ?? false {
         others.push(("a file without a size", try made_up_file(program, folder, sizeless)))
+        // Linux gives this number only to the first read of the file.
+        others.push(("a number without a size", try made_up_file(program, folder, "/proc/sys/kernel/pid_max")))
+        others.push(("a large file without a size", try large_made_up_file(program)))
         others.push(("a name that is not UTF-8", try odd_name(program, folder)))
     } else {
         // macOS and Windows also refuse a file name that is not text.
@@ -308,12 +311,23 @@ priv fn redirected(program: str, folder: str) needs { std.sys.Fs, std.sys.Proces
 }
 
 /// A file that the system makes up must be the same as a copy of what it holds.
-priv fn made_up_file(program: str, folder: str, source: str) needs { std.sys.Fs, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
-    let copy = "$folder/version"
-    save(copy, load(source)?)?
+priv fn made_up_file(program: str, folder: str, source: str) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let copy = "$folder/copy"
+    save(copy, run("cat", [source.clone()])?)?
     let played = play(program, [source.clone(), copy], (80, 24))?
     for side in 0..2u64 {
         let Ended { exit, printed, .. } = played.ended[side]
         if exit != 0 { fail Broken { why: "exits with $exit and prints\n$printed" } }
+    }
+}
+
+/// This file of Linux holds 8 bytes for every page of memory that the program could have, which is
+/// far more than gapdiff may keep in memory.
+priv fn large_made_up_file(program: str) needs { std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let (_, ended) = with_gapdiff("solo", program, "/proc/self/pagemap", (80, 24)) { mut s =>
+        let _ = s.wait_for("the refusal") { seen => seen.text().contains("too large") }?
+    }?
+    if ended.exit != 2 || !ended.printed.contains("is too large, gapdiff reads at most 1 GB") {
+        fail Broken { why: "exits with ${ended.exit} and prints\n${ended.printed}" }
     }
 }
