@@ -1,0 +1,27 @@
+README.md
+  s_2ad6c56211e01b::t_4f433d83fb86f1 223,235,245
+ROADMAP.md
+  s_2ad6c56211e01b::t_4f433d83fb86f1 9,16
+CONTRIBUTING.md
+  s_2ad6c56211e01b::t_4f433d83fb86f1 78
+docs/ASSURANCE.md
+  s_2ad6c56211e01b::t_4f433d83fb86f1 92,131,136
+docs/ARCHITECTURE.md
+  s_2ad6c56211e01b::t_4f433d83fb86f1 108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "312606891e5dcf5939b19535cc2dbd2890d8b2527d91f57e490f160608de25d0",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
