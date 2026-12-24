@@ -1,0 +1,23 @@
+.clusterfuzzlite/build.sh
+  s_ca53a5a4254dab::t_6f081b94fa5a96 5-6,13-14,18-19
+.clusterfuzzlite/screen.c
+  s_ca53a5a4254dab::t_b5b016bc3c0eae 4-5
+fuzz/package.blood
+  s_ca53a5a4254dab::t_6a3aea3941017d 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12d3b4e5540f8d5661f2d54fe4baaf0233f4c72d5835c89cf4e98df6181df5fe",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
