@@ -1,0 +1,43 @@
+.clusterfuzzlite/Dockerfile
+  s_ca53a5a4254dab::t_ea094d132745ca 1-3,4-26
+.clusterfuzzlite/build.sh
+  s_ca53a5a4254dab::t_0a2f5f762d5478 1-4,7-12,15-17,20-25
+.clusterfuzzlite/screen.c
+  s_ca53a5a4254dab::t_c4a2aa32ec3cf7 1-3,6-21
+CONTRIBUTING.md
+  s_ca53a5a4254dab::t_823decfc167e37 53,99-108
+docs/ARCHITECTURE.md
+  s_ca53a5a4254dab::t_bbda3fe79efd92 7,14,102
+fuzz/package.blood
+  s_ca53a5a4254dab::t_5f2ef438f1ba59 2-7
+fuzz/screen.blood
+  s_ca53a5a4254dab::t_26109c68b5f395 1-66
+tools/mistakes.blood
+  s_ca53a5a4254dab::t_a52a8ffe82c101 35
+workspace.blood
+  s_ca53a5a4254dab::t_027939514ca819 4
+.github/dependabot.yml
+  s_ca53a5a4254dab::t_0c89b61c3e836d 21-25,28-32
+.github/workflows/ci.yml
+  s_ca53a5a4254dab::t_80537afda3456b 143-149,290
+.github/workflows/fuzz.yml
+  s_ca53a5a4254dab::t_5c875a6d20ecde 1-13,16-47
+docs/ASSURANCE.md
+  s_ca53a5a4254dab::t_9faea5bf00df66 73,90,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b0bf1bc9eb58fea55ea071b7b68a4218ca9c03b67b781a31bd1e38e8a582617",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}

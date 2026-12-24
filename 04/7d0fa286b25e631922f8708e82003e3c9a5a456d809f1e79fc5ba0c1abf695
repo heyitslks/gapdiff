@@ -1,0 +1,39 @@
+.bestpractices.json
+  s_ca53a5a4254dab::t_63216d42943abb 1-164
+.github/workflows/scorecard.yml
+  s_ca53a5a4254dab::t_620ad590735d28 1-55
+GOVERNANCE.md
+  s_ca53a5a4254dab::t_347978fdf55091 40
+README.md
+  s_ca53a5a4254dab::t_f4211267e59857 7-8
+ROADMAP.md
+  s_ca53a5a4254dab::t_18a9a47c31051d 18
+docs/ASSURANCE.md
+  s_ca53a5a4254dab::t_af1f91a9bb52a4 141
+.clusterfuzzlite/build.sh
+  s_ca53a5a4254dab::t_6f081b94fa5a96 5-6,13-14,18-19
+.clusterfuzzlite/screen.c
+  s_ca53a5a4254dab::t_b5b016bc3c0eae 4-5
+fuzz/package.blood
+  s_ca53a5a4254dab::t_6a3aea3941017d 1
+.github/dependabot.yml
+  s_ca53a5a4254dab::t_ec8bafb452259c 5-6,26-27
+.github/workflows/fuzz.yml
+  s_ca53a5a4254dab::t_52af72dd316475 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "047d0fa286b25e631922f8708e82003e3c9a5a456d809f1e79fc5ba0c1abf695",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
