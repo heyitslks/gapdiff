@@ -87,8 +87,6 @@ jobs:
     name: Tests with the ${{ matrix.sanitizer }} sanitizer
     env:
       SANITIZER: ${{ matrix.sanitizer }}
-      # The note about used exceptions would end up in the terminal that drive reads.
-      LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp:print_suppressions=0
     strategy:
       fail-fast: false
       matrix:
