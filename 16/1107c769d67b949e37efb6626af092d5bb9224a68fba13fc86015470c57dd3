@@ -1,0 +1,21 @@
+.github/dependabot.yml
+  s_ca53a5a4254dab::t_ec8bafb452259c 5-6,26-27
+.github/workflows/fuzz.yml
+  s_ca53a5a4254dab::t_52af72dd316475 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "161107c769d67b949e37efb6626af092d5bb9224a68fba13fc86015470c57dd3",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
