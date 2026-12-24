@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Fuzz gapdiff with ClusterFuzzLite, which builds .clusterfuzzlite. ci.yml
-# calls this for every change, for two minutes. Every week it runs for ten
-# minutes, adds the inputs that reach new code to the corpus, and an hour later
-# removes those that others made redundant. Every run starts from this corpus.
+# calls this for every change. The weekly runs maintain the corpus, the inputs
+# that every run starts from.
 name: Fuzz
 
 on:

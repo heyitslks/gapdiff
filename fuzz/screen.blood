@@ -5,8 +5,7 @@
 /// terminal stops gapdiff or gets a control character onto the screen.
 namespace fuzz
 
-/// One key for each command, and those that matter while a person types words. "Same" and
-/// "different" are there more often, because only they lead to the later rounds.
+/// "Same" and "different" are there more often, because only they lead to the later rounds.
 priv const KEYS: [str; 23] = [
     "s", "s", "s", "d", "d", "d", "d", "d", "u", "/", "j", "k", "g", "G", "pgdown", "pgup", "?", "q", "enter",
     "backspace", "esc", "A", " ",
@@ -54,13 +53,13 @@ priv fn check(mut s: screen.Screen, w: u64, h: u64) needs { document.Source } {
     assert rows.len() == std.num.max(h, 1)
     for r in rows {
         assert r.width() <= std.num.max(w, 1)
-        assert harmless(r.text())
+        assert safe(r.text())
     }
-    assert harmless(s.title())
-    assert harmless((s.result() ?? "").replace("\n", ""))
+    assert safe(s.title())
+    assert safe((s.result() ?? "").replace("\n", ""))
 }
 
-priv fn harmless(text: str) -> bool {
+priv fn safe(text: str) -> bool {
     for c in text.chars() { if screen.is_hidden(c) { return false } }
     true
 }
