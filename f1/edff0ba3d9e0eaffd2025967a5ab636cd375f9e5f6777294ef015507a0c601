@@ -1,0 +1,25 @@
+.github/dependabot.yml
+  s_ca53a5a4254dab::t_0c89b61c3e836d 5-6,21-32
+.github/workflows/ci.yml
+  s_ca53a5a4254dab::t_80537afda3456b 143-149,290
+.github/workflows/fuzz.yml
+  s_ca53a5a4254dab::t_5c875a6d20ecde 1-47
+docs/ASSURANCE.md
+  s_ca53a5a4254dab::t_9faea5bf00df66 73,90,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1edff0ba3d9e0eaffd2025967a5ab636cd375f9e5f6777294ef015507a0c601",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
