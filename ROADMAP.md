@@ -14,7 +14,6 @@ This page says what gapdiff intends to do and not to do until the end of 2027. I
 - **Reach 1.0.** Release 1.0 once the comparison protocol has stayed the same across several releases, and Blood, the language gapdiff is written in, has a stable release. Until then, use the same version on both machines.
 - **Smaller limits.** Work on the items in the README's [Limits](README.md#limits) section that people report as a problem in practice, starting with files that use only CR as the line ending.
 - **Windows without a caveat.** Windows support is experimental in Blood, so it is experimental here. Drop the word "experimental" once Blood does.
-- **Fuzzing.** Add coverage-guided fuzzing for files, keys and terminal sizes with Blood's own tools.
 - **A second maintainer.** Find a person who can review changes and take over the project. [GOVERNANCE.md](GOVERNANCE.md) describes the role.
 
 ## What gapdiff will not do

@@ -1,0 +1,47 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+# Fuzz gapdiff with ClusterFuzzLite, which builds .clusterfuzzlite. ci.yml
+# calls this for every change, for two minutes. Every week it runs for ten
+# minutes, adds the inputs that reach new code to the corpus, and an hour later
+# removes those that others made redundant. Every run starts from this corpus.
+name: Fuzz
+
+on:
+  workflow_call:
+  schedule:
+    - cron: "17 3 * * 1" # fuzz
+    # Both upload the corpus under one artifact name, which a run can use only
+    # once. "mode" below names this line, so change both together.
+    - cron: "17 4 * * 1" # prune the corpus
+
+permissions: {}
+
+# The run that prunes waits for the one that fuzzes. ci.yml cancels its own runs.
+concurrency:
+  group: fuzz-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: Fuzz the screen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # download the corpus of an earlier run
+    steps:
+      # It checks out the commit itself.
+      - name: Build the fuzz target
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          # Otherwise it looks for a coverage report to choose targets by. There
+          # is no report, and one target.
+          keep-unaffected-fuzz-targets: true
+
+      - name: Run it
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ github.token }}
+          mode: ${{ github.event_name != 'schedule' && 'code-change' || github.event.schedule == '17 4 * * 1' && 'prune' || 'batch' }}
+          fuzz-seconds: ${{ github.event_name == 'schedule' && 600 || 120 }}
