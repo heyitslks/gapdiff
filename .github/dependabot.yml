@@ -23,8 +23,8 @@ updates:
     directory: /.clusterfuzzlite
     schedule:
       interval: weekly
-    # This has no effect yet. Dependabot reads the age of an image only from
-    # Docker Hub, and this one is not there.
+    # zizmor requires this. It has no effect yet, because Dependabot reads the
+    # age of an image only from Docker Hub, and this one is not there.
     cooldown:
       default-days: 7
     commit-message:
