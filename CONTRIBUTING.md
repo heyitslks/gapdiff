@@ -44,7 +44,7 @@ A pull request is merged only when it meets all of these requirements:
 
 ### Coding standards
 
-Blood code follows the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.21/docs/blood-style.md). These rules are for this repository:
+Blood code follows the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.22/docs/blood-style.md). These rules are for this repository:
 
 - Code that decides something belongs in `core`, as a pure function or a value. `app` only connects `core` to the machine.
 - A function says what it needs and how it fails in its signature. Do not catch a failure to hide it.
@@ -75,7 +75,7 @@ gapdiff has one maintainer, so the maintainer's own changes get no review by a s
 
 ### Run the checks
 
-You need [Blood](https://blood-lang.org/) 0.0.21 and, on Linux, clang and lld. On Windows, you need LLVM 16 or later, the Visual Studio Build Tools with the C++ workload, and Git Bash to run the commands in. Run Blood's commands one after the other. Two at once in the same folder cancel each other.
+You need [Blood](https://blood-lang.org/) 0.0.22 and, on Linux, clang and lld. On Windows, you need LLVM 16 or later, the Visual Studio Build Tools with the C++ workload, and Git Bash to run the commands in. Run Blood's commands one after the other. Two at once in the same folder cancel each other.
 
 ```sh
 blood check                             # types, ownership, effects and capabilities
