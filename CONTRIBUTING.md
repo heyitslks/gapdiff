@@ -115,8 +115,8 @@ After you change `core`, add a mistake to `tools/mistakes.blood` and name your n
 
 Dependabot does not know Blood, so a person updates it. Blood changes a lot between versions before 1.0.
 
-1. Read the notes of the new release.
-2. Change the version in `workspace.blood`, and the version and the three checksums in `.github/actions/blood/action.yml`. The checksums are in the `SHA256SUMS.txt` of the Blood release.
+1. Read the notes of the new release, and look whether it settles an issue with the label [`waiting for Blood`](https://github.com/heyitslks/gapdiff/labels/waiting%20for%20Blood).
+2. Change the version in `workspace.blood`, and the version and the five checksums in `.github/actions/blood/action.yml`. Those of the four archives are in the `SHA256SUMS.txt` of the Blood release. The fifth is that of the Windows installer, `tools/install/install.ps1` at the tag of the release. Read what changed in it, and compute its checksum with `shasum -a 256`.
 3. Run `blood pkg lock` and `blood run tools -- texts`.
 4. Run all checks above, and commit the changed files with the update.
 5. Change the version in this file, in the README and in [docs/ASSURANCE.md](docs/ASSURANCE.md), and read there what gapdiff trusts Blood for.
