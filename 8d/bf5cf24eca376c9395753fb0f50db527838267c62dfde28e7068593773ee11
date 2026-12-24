@@ -1,0 +1,45 @@
+.github/ISSUE_TEMPLATE/bug_report.yml
+  s_ca53a5a4254dab::t_2fe7255dd6d4e6 25
+app/terminal.blood
+  s_ca53a5a4254dab::t_d61d9ff72b1b7c 22
+core/document_tests.blood
+  s_ca53a5a4254dab::t_662fb1547b42fb 200
+core/protocol.blood
+  s_ca53a5a4254dab::t_92ad229b090a86 5-6,79
+core/protocol_tests.blood
+  s_ca53a5a4254dab::t_43b09fe6afdfee 111
+core/screen_tests.blood
+  s_ca53a5a4254dab::t_2c8c79a360bead 454
+core/visible_tests.blood
+  s_ca53a5a4254dab::t_79426aa5fbbbbe 15-16
+drive/check.blood
+  s_ca53a5a4254dab::t_850255d14c92d7 19
+tools/build.blood
+  s_ca53a5a4254dab::t_8c41f2dc543ff2 52,55-56,61-62
+tools/headers.blood
+  s_ca53a5a4254dab::t_afe4c03ad33275 7,46-47
+tools/main.blood
+  s_ca53a5a4254dab::t_53413041c1c93f 91,100
+tools/mistakes.blood
+  s_ca53a5a4254dab::t_174479ca7235ef 17
+tools/release.blood
+  s_ca53a5a4254dab::t_329e1b46bf83b8 37
+tools/tools_tests.blood
+  s_ca53a5a4254dab::t_5b7eaf79b961d4 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8dbf5cf24eca376c9395753fb0f50db527838267c62dfde28e7068593773ee11",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
