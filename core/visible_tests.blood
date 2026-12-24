@@ -1,0 +1,99 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// A file can hold anything, and its lines reach a terminal. So no character may act on the
+/// terminal or hide, and two different lines may not look the same.
+namespace screen
+
+priv fn mark_all(mut out: Vec<bool>, ranges: buf<regex.Chars>) {
+    for i in 0..ranges.len() {
+        let r = ranges.get(i)
+        for c in r.lo..r.hi { out[c] = true }
+    }
+}
+
+/// Whether Unicode says that each character is a control, a format character, a separator, or something that
+/// a renderer may leave out. Space is the one that people know.
+priv fn standard_hides() -> Vec<bool> {
+    let out: Vec<bool> = Vec.filled(0x11_0000, false)
+    for name in ["Cc", "Cf", "Zl", "Zp", "Zs"] { mark_all(mut out, regex.ucd.general_ranges(name)) }
+    let .Some(ignorable) = regex.ucd.lookup_script_chars("Default_Ignorable_Code_Point") else { return [] }
+    mark_all(mut out, ignorable)
+    out[0x20] = false
+    out
+}
+
+test "what hides is what the Unicode standard says" {
+    let standard = standard_hides()
+    let wrong: Vec<str> = []
+    for c in 0u32..0x11_0000 {
+        // A surrogate is no character, and UTF-8 has no form for it.
+        if c >= 0xD800 && c < 0xE000 { continue }
+        if is_hidden(c) != standard[c.to_u64()] { wrong.push("U+${std.text.fmt_hex_u64_upper(c.to_u64(), 4)}") }
+    }
+    assert wrong == []
+}
+
+/// Whether a terminal shows every character of `text` and acts on none.
+fn safe(text: str) -> bool {
+    for c in text.chars() { if is_hidden(c) { return false } }
+    true
+}
+
+test "no character of a file reaches the terminal as something it could act on" {
+    let line: Vec<u8> = []
+    for c in 0u32..0x11_0000 {
+        if c >= 0xD800 && c < 0xE000 { continue }
+        let text = std.text.from_scalar(c)
+        for b in std.bytes.of_str(text) { line.push(b) }
+        if line.len() < 400 && c != 0x10_FFFF { continue }
+        assert safe(visible(document.Head { text: line.clone(), blank: line.len() }, 400).text())
+        line.clear()
+    }
+    for b in 0u8..=255 { assert safe(visible_text([b], 80).text()) }
+}
+
+/// Bytes that are likely to be confused with each other.
+priv fn draw_line(mut t: std.Tape) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for _ in 0..t.pick(5) {
+        let piece: [u8] = match t.pick(16) {
+            0 => b" ", 1 => b"\t", 2 => b"^", 3 => b"A", 4 => b"\x01", 5 => b"\\x", 6 => b"FF", 7 => b"\xFF",
+            8 => b"\xC2\xB7", 9 => b"\xE2\x86\x92", 10 => b"\xE2\x80\xA6", 11 => b"<U+200B>", 12 => b"\xE2\x80\x8B",
+            13 => b"\xE2\x80", 14 => b"\xF0\x9F\x91\xA9", _ => b"   ",
+        }
+        for b in piece { out.push(b) }
+    }
+    out
+}
+
+test "two lines that differ look different" {
+    verify.property(name: "lines look different", seed: 21, trials: 20_000) { mut t =>
+        let a = draw_line(mut t)
+        let b = draw_line(mut t)
+        (a == b) == (visible_text(a.view_of(), 80) == visible_text(b.view_of(), 80))
+    }
+}
+
+test "a long line shows that it goes on" {
+    for w in [1u64, 10, 80, 200] {
+        for piece in ["x", "é", "漢", "\u{1F469}", "\u{301}"] {
+            let line = std.bytes.of_str(piece.repeat(head_size(w)))
+            let shown = visible(document.Head { text: line.slice(0, head_size(w)), blank: line.len() }, w)
+            let whole = Row { spans: shown.spans.slice(0, shown.spans.len() - 1) }
+            assert shown.spans[shown.spans.len() - 1] == Span { text: "…", ink: .Mark }
+            // The cut is between two characters, so nothing looks like a broken file.
+            assert !shown.text().contains("\\x")
+            assert whole.width() >= w || piece == "\u{301}"
+        }
+    }
+}
+
+test "a row fits into any width and keeps its start" {
+    verify.property(name: "fit", seed: 22, trials: 5000) { mut t =>
+        let row = visible_text(draw_line(mut t).view_of(), 80)
+        let w = t.pick(20)
+        let cut = row.fit(w)
+        cut.width() <= w && row.text().starts_with(cut.text()) && (row.width() > w || cut == row)
+    }
+}

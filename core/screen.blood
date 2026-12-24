@@ -1,0 +1,597 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// One side of a comparison as rows of text. `Screen` turns keys into answers and says what the
+/// terminal shows. It never touches a terminal, so the tests can look at every screen.
+namespace screen
+
+/// A terminal of at least this size shows everything that two people compare: the step number, the
+/// colour's name, the three words and the format facts of a result. A smaller one shows a notice
+/// and takes no answer.
+pub const MIN_WIDTH: u64 = 60
+pub const MIN_HEIGHT: u64 = 12
+
+/// Fewer rows than this leave out the blank ones.
+priv const COMPACT_BELOW: u64 = 24
+
+/// The least number of columns between the three words and the colour's name, one more than
+/// between two spaced words.
+priv const NAME_GAP: u64 = 4
+
+/// How many ranges of CRLF lines the result screen lists. The printed result lists all of them.
+const CRLF_RANGES: u64 = 3
+
+/// The length of three words of 8 letters, the longest in the list, with a space after each.
+priv const MAX_TYPED: u64 = 27
+
+/// The words of the other screen, while the person types them.
+priv struct Typing {
+    typed: str = ""
+    /// Why the last Enter did not move the cursor. The next key clears it.
+    note: str = ""
+}
+
+pub struct Screen {
+    /// The name of the file, as the system gives it.
+    priv name: Vec<u8>
+    priv doc: document.Document
+    game: protocol.Comparison
+    priv leaves: fingerprint.Leaves
+    /// What both people compare at this step, or `None` on a result.
+    shown: Option<fingerprint.Fingerprint> = .None
+    priv width: u64 = 80
+    priv height: u64 = 24
+    priv help: bool = false
+    priv place: u64 = 0
+    priv typing: Option<Typing> = .None
+    /// Why there is no result. It stays, so that nothing from a file that changed is shown later.
+    priv fault: Option<document.Fault> = .None
+}
+
+pub fn Screen.new(move doc: document.Document, name: [u8]) -> Screen needs { document.Source, std.tasks.Tasks } {
+    let game = protocol.Comparison.new(doc.facts.lines)
+    let s = Screen { name: name.to_vec(), doc, game, leaves: fingerprint.Leaves.new() }
+    s.keep_fault(try s.show_step())
+    s
+}
+
+pub fn Screen.fault(s: Screen) -> Option<document.Fault> { s.fault }
+
+/// The result, or `None` before the comparison ends and when there is a fault.
+pub fn Screen.outcome(s: Screen) -> Option<protocol.Outcome> {
+    if s.fault is .None && s.game.round() is .Done(o) { .Some(o) } else { .None }
+}
+
+pub fn Screen.title(s: Screen) -> str { "gapdiff ${s.shown_name(200).text()}" }
+
+priv fn Screen.shown_name(s: Screen, w: u64) -> Row { visible_text(s.name.view_of(), w) }
+
+pub fn Screen.resize(mut s: Screen, width: u64, height: u64) {
+    s.width = width
+    s.height = height
+}
+
+fn Screen.too_small(s: Screen) -> bool { s.width < MIN_WIDTH || s.height < MIN_HEIGHT }
+
+priv fn Screen.keep_fault(mut s: Screen, r: std.Result<(), document.Fault>) {
+    if r is .Err(e) { s.fault = .Some(e) }
+}
+
+/// Works out the fingerprint of the step that both people are at now.
+priv fn Screen.show_step(mut s: Screen) needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    s.shown = match s.game.ask() {
+        .Some(asked) => .Some(s.leaves.show(s.doc, asked)?),
+        .None => .None,
+    }
+}
+
+/// Handles a key press, and says whether it ends the program.
+pub fn Screen.press(mut s: Screen, key: str) -> bool needs { document.Source, std.tasks.Tasks } {
+    let command = Command.of_key(key)
+    let typing = s.typing is .Some(_) && !s.too_small() && s.fault is .None
+    if key == "ctrl+c" || command is .Some(.Quit) && !typing { return true }
+    if s.fault is .Some(_) { return false }
+    if typing {
+        s.keep_fault(try s.type_key(key))
+    } else if command is .Some(c) {
+        s.keep_fault(try s.run(c))
+    }
+    false
+}
+
+priv fn Screen.run(mut s: Screen, c: Command) needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    let step = s.game.step()
+    let at = if s.game.round() is .Realign { cursor, .. } { cursor } else { s.place }
+    let page = std.num.max(1, s.height / 2)
+    match c {
+        // An answer is about the colour, the words and the step number, so it counts only while
+        // the screen shows all of them.
+        .Same => if !s.too_small() { s.game.answer(.Same) },
+        .Different => if !s.too_small() { s.game.answer(.Different) },
+        .Undo => s.game.undo(),
+        .Find => if s.game.round() is .Realign { .. } { s.typing = .Some(Typing {}) },
+        .Down => s.go_to(at + 1),
+        .Up => s.go_to(at.saturating_sub(1)),
+        .PageDown => s.go_to(at + page),
+        .PageUp => s.go_to(at.saturating_sub(page)),
+        .First => s.go_to(0),
+        .Last => s.go_to(s.doc.facts.lines),
+        .Help => s.help = !s.help,
+        .Quit => (),
+    }
+    if s.game.step() != step {
+        s.place = 0
+        s.typing = .None
+    }
+    s.show_step()?
+}
+
+/// Goes to a line in a realign round, or to a place of a result, as near as it may go.
+priv fn Screen.go_to(mut s: Screen, to: u64) {
+    if s.game.round() is .Done(_) {
+        s.place = std.num.min(to, s.game.places().len().saturating_sub(1))
+    } else {
+        s.game.move_to(to)
+    }
+}
+
+priv fn Screen.type_key(mut s: Screen, key: str) needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    let .Some(t) = std.mem.replace(mut s.typing, .None) else { return }
+    t.note = ""
+    match key {
+        "esc" => return,
+        "enter" => {
+            match s.find_typed(t.typed)? {
+                .None => return,
+                .Some(next) => t = next,
+            }
+        },
+        "backspace" => t.typed = t.typed[0..t.typed.len().saturating_sub(1)].clone(),
+        _ => if key.len() == 1 && t.typed.len() < MAX_TYPED {
+            // The other screen shows capitals, so people type them.
+            let c = std.text.ascii_lower(key.byte(0))
+            if c == ' ' || c >= 'a' && c <= 'z' { t.typed.push_byte(c) }
+        },
+    }
+    s.typing = .Some(move t)
+}
+
+/// Moves the cursor to the first line that shows the typed words, or says why it did not.
+priv fn Screen.find_typed(mut s: Screen, typed: str) -> Option<Typing> needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    let texts = std.text.split_whitespace(typed)
+    if texts.len() != 3 { return .Some(Typing { typed: typed.clone(), note: "Type three words: $typed" }) }
+    let words: Vec<fingerprint.Word> = []
+    for text in texts {
+        let .Some(w) = fingerprint.Word.parse(text) else {
+            return .Some(Typing { typed: typed.clone(), note: "gapdiff never shows this word: $text" })
+        }
+        words.push(w)
+    }
+    let .Realign { start, .. } = s.game.round() else { return .None }
+    let .Some(line) = fingerprint.find(s.doc, start, [words[0], words[1], words[2]])? else {
+        // The next words are for another place.
+        return .Some(Typing { note: "No match in this file: $typed" })
+    }
+    s.game.move_to(line)
+    s.show_step()?
+    .None
+}
+
+priv fn row(text: str, ink: Ink = .Plain) -> Row { Row { spans: [Span { text: text.clone(), ink }] } }
+
+/// The rows that the terminal shows, one for each of its own.
+pub fn Screen.rows(mut s: Screen) -> Vec<Row> needs { document.Source } {
+    let w = std.num.max(s.width, 1)
+    let h = std.num.max(s.height, 1)
+    if s.fault is .None {
+        // Drawing reads the file again, so only now is it known whether what the screen shows is
+        // true.
+        match (try s.draw(w, h)) {
+            .Ok(rows) => return rows,
+            .Err(e) => s.fault = .Some(e),
+        }
+    }
+    let why = if s.fault is .Some(e) { "$e" } else { "" }
+    frame([
+        row("No result", .Bold),
+        row("gapdiff stopped: $why"),
+        row("Quit, and start again on both machines."),
+    ], footer([("q", "quit")]), w, h)
+}
+
+/// Fits rows and the footer under them into `w` columns and `h` rows.
+priv fn frame(move rows: Vec<Row>, foot: Row, w: u64, h: u64) -> Vec<Row> {
+    rows.truncate(h - 1)
+    while rows.len() < h - 1 { rows.push(Row {}) }
+    rows.push(foot.clone())
+    [r.fit(w) for r in rows]
+}
+
+priv fn Screen.draw(s: Screen, w: u64, h: u64) -> Vec<Row> needs { document.Source } fails { document.Fault } {
+    if s.too_small() {
+        return frame([
+            row("Terminal too small", .Bold),
+            row("Need $MIN_WIDTH x $MIN_HEIGHT."),
+            row("Have ${s.width} x ${s.height}."),
+            row("s and d are off."),
+        ], footer([("q", "quit")]), w, h)
+    }
+    let compact = h < COMPACT_BELOW
+    let rows: Vec<Row> = [s.header(w)]
+    if !compact { rows.push(Row {}) }
+    rows.append_move(s.question())
+    if !compact { rows.push(Row {}) }
+    let block = s.block(w)
+    if !compact { rows.push(blank_like(block)) }
+    rows.push(block.clone())
+    if !compact {
+        rows.push(blank_like(block))
+        rows.push(Row {})
+    }
+    rows.append_move(s.body(w, h - 1 - rows.len())?)
+    frame(move rows, footer(s.keys()), w, h)
+}
+
+/// A row of the same width that says nothing, in the ink that `r` starts with.
+priv fn blank_like(r: Row) -> Row { row(" ".repeat(r.width()), r.spans[0].ink) }
+
+priv fn Screen.header(s: Screen, w: u64) -> Row {
+    let step = " Step ${s.game.step()} "
+    let room = w - step.len() - 1
+    let left = row("gapdiff  ")
+    left.append(s.shown_name(w))
+    left.add("  ${plural(s.doc.facts.lines, "line")}, ${size(s.doc.facts.bytes)}")
+    if left.width() > room {
+        left = left.fit(room - 1)
+        left.add("…")
+    }
+    left.add(" ".repeat(room - left.width() + 1))
+    left.add(step, .Reverse)
+    left
+}
+
+/// What this step asks, and what to do about it.
+fn Screen.question(s: Screen) -> Vec<Row> {
+    let n = s.doc.facts.lines
+    let compare = "Both press s if the colour and words match, d if not."
+    let (asks, how) = match s.game.round() {
+        .Bytes => ("Whole file, exact bytes", compare),
+        .Rest(from) => (
+            if from == 0 {
+                "Every line, ignoring line endings, BOM and final newline"
+            } else if from == n {
+                "Everything after line $from, where this file ends"
+            } else {
+                "Everything from line ${from + 1} on"
+            },
+            compare,
+        ),
+        .Search { .. } => (s.range_question(), compare),
+        .Realign { .. } => {
+            let asks = "Move to where both files agree again"
+            if s.typing is .Some(t) {
+                // What the person types is no advice, so it is not faint.
+                return [row(asks, .Bold), row(if t.note.len() > 0 { t.note.clone() } else { "The other screen's words: ${t.typed}_" })]
+            }
+            (asks, "Both move j/k until colour and words match, then press s.")
+        },
+        .Done(.Identical) => ("Result", "The file is byte for byte the same on both machines."),
+        .Done(.FormatOnly) => ("Result", "Same lines. Compare the format facts with the other screen."),
+        .Done(.Differs) => ("Result", "This file differs in ${plural(s.game.places().len(), "place")}. Browse them with n and p."),
+    }
+    [row(asks, .Bold), row(how, .Faint)]
+}
+
+priv fn Screen.range_question(s: Screen) -> str {
+    let .Some(.Prefix { from, to, cut }) = s.game.ask() else { return "" }
+    if to == 0 { return "The first lines, but this file is empty" }
+    if to == from { return "The lines after line $from, where this file ends" }
+    let asks = if to == from + 1 { "Line $to" } else { "Lines ${from + 1} to $to" }
+    if cut { asks.push(", where this file ends") }
+    asks
+}
+
+/// The colour of the fingerprint behind its three words, with the colour's name at the right edge,
+/// or the result.
+priv fn Screen.block(s: Screen, w: u64) -> Row {
+    let .Some(f) = s.shown else {
+        let label = match s.game.round() {
+            .Done(.Identical) => "IDENTICAL",
+            .Done(.FormatOnly) => "SAME TEXT, DIFFERENT FORMAT",
+            _ => "DIFFERENT",
+        }
+        return centred(spaced(label, w), w, .Reverse)
+    }
+    // People compare the name too, because a terminal with few colours draws another shade, or
+    // none, behind the words.
+    let name = "${f.colour.name()} "
+    let words = std.text.ascii_upper_str("${f.words[0].text()} ${f.words[1].text()} ${f.words[2].text()}")
+    let label = spaced(words, w - 2 * (name.len() + NAME_GAP))
+    let r = centred(label, w, .On { colour: f.colour, bold: true }).fit(w - name.len())
+    r.add(name, .On { colour: f.colour, bold: false })
+    r
+}
+
+priv fn centred(label: str, w: u64, ink: Ink) -> Row {
+    let left = (w - label.len()) / 2
+    let r = row(" ".repeat(left), ink)
+    r.add(label, ink)
+    r.add(" ".repeat(w - left - label.len()), ink)
+    r
+}
+
+/// The label with a space between its letters, if that fits into `w` columns.
+priv fn spaced(label: str, w: u64) -> str {
+    let out = std.text.join([std.text.from_scalar(c) for c in label.chars()], " ")
+    if out.len() <= w { out } else { label.clone() }
+}
+
+/// The rows under the block: the help, or this side's file, with the format facts or the list of
+/// places above it on a result.
+priv fn Screen.body(s: Screen, w: u64, rows: u64) -> Vec<Row> needs { document.Source } fails { document.Fault } {
+    if s.help { return [row(HELP[i], if i == 0 { Ink.Bold } else { Ink.Plain }) for i in 0..HELP.len()] }
+    let above: Vec<Row> = []
+    match s.game.round() {
+        .Done(.FormatOnly) => {
+            for fact in s.format_facts(CRLF_RANGES) { above.push(row(fact)) }
+            above.push(Row {})
+        },
+        .Done(.Differs) => {
+            above.append_move(s.places_near(rows / 3))
+            above.push(Row {})
+        },
+        _ => (),
+    }
+    // On a short terminal the facts or places can fill every row, and the file gets none.
+    let left = rows.saturating_sub(above.len())
+    above.append_move(s.pane(s.focus(left), w, left)?)
+    above
+}
+
+priv const HELP: [str; 11] = [
+    "The one rule: both people press the same key.",
+    "",
+    "  s  both screens show the same colour and words",
+    "  d  the screens differ",
+    "  u  undo the last step after a wrong key",
+    "  /  type the other screen's words to move the cursor there",
+    "Compare the colour's name and the three words, not the shade.",
+    "Check that both screens show the same step number.",
+    "The file lines can differ between screens. That is fine.",
+    "│ marks lines behind the colour and words, ▶ the cursor.",
+    "≠ marks lines on this side that differ.",
+]
+
+/// The format facts of this side's file. Together with the lines they determine the bytes, so
+/// after "same lines, different format" the two sides differ in at least one of them. At most
+/// `ranges` ranges of CRLF lines are listed.
+fn Screen.format_facts(s: Screen, ranges: u64) -> Vec<str> {
+    let f = s.doc.facts
+    let ending = match f.line_ending { .None => "none", .Lf => "LF", .Crlf => "CRLF", .Mixed => "mixed LF and CRLF" }
+    let last = if f.lone_cr { "no, the last line ends in CR" } else { yes(f.final_newline) }
+    let out: Vec<str> = ["Line endings     $ending"]
+    let all = s.doc.crlf.len()
+    if all > 0 {
+        let line = "CRLF on lines    "
+        for i in 0..std.num.min(all, ranges) {
+            let r = s.doc.crlf[i]
+            if i > 0 { line.push(", ") }
+            line.push("${r.start + 1}")
+            if r.end > r.start + 1 { line.push(" to ${r.end}") }
+        }
+        if all > ranges { line.push(" and ${all - ranges} more, quit to print all") }
+        out.push(line)
+    }
+    out.push("Final newline    $last")
+    out.push("Byte order mark  ${yes(f.bom)}")
+    out.push("Size             ${plural(f.bytes, "byte")}")
+    out.push("Lines            ${f.lines}")
+    out
+}
+
+priv fn yes(b: bool) -> str { if b { "yes" } else { "no" } }
+
+/// At most `rows` of the places that differ, around the selected one.
+priv fn Screen.places_near(s: Screen, rows: u64) -> Vec<Row> {
+    let all = s.game.places()
+    let shown = std.num.min(all.len(), std.num.max(1, rows))
+    let first = std.num.min(s.place.saturating_sub(shown / 2), all.len() - shown)
+    let out: Vec<Row> = []
+    for i in first..first + shown {
+        let r = if i == s.place { row("› ", .Bold) } else { row("  ") }
+        r.add("${i + 1}  ${describe(all[i])}")
+        out.push(move r)
+    }
+    out
+}
+
+fn describe(p: protocol.Place) -> str {
+    if p.end == 0 { return "Before line 1, the other side has extra lines" }
+    if p.start == p.end { return "After line ${p.end}, the other side has extra lines" }
+    if p.end == p.start + 1 { "Line ${p.end}" } else { "Lines ${p.start + 1} to ${p.end}" }
+}
+
+/// What the file pane shows: which of this side's lines the colour and words stand for, and which
+/// differ.
+priv struct Focus {
+    /// The lines behind the colour and words, marked │.
+    covered: protocol.Place = protocol.Place { start: 0, end: 0 }
+    /// The cursor of a realign round is at the start of `covered`, marked ▶.
+    cursor: bool = false
+    /// The lines that differ, marked ≠. An empty place stands for lines that only the other side
+    /// has.
+    differ: Vec<protocol.Place>
+    /// The line at the top of the pane.
+    top: u64 = 0
+    /// A line that the pane must show.
+    show: u64 = 0
+}
+
+/// What a pane of `rows` rows shows at this step.
+priv fn Screen.focus(s: Screen, rows: u64) -> Focus {
+    let f = Focus { differ: s.game.places().to_vec() }
+    let n = s.doc.facts.lines
+    match s.game.ask() {
+        .Some(.Bytes) => f.covered.end = n,
+        .Some(.Rest(from)) => {
+            f.covered = protocol.Place { start: from, end: n }
+            f.top = from.saturating_sub(2)
+            f.show = from
+        },
+        .Some(.Prefix { from, to, .. }) => {
+            f.covered = protocol.Place { start: from, end: to }
+            f.top = from.saturating_sub(2)
+            f.show = to
+            // A range too long for the pane keeps its end two thirds down, where the search moves
+            // it.
+            if to + 2 >= from + rows { f.top = to.saturating_sub(2 * rows / 3) }
+        },
+        .Some(.Window { from, to, .. }) => {
+            f.covered = protocol.Place { start: from, end: to }
+            f.cursor = true
+            f.show = from
+            // The cursor a third down, or higher to keep the first line that differs in view while
+            // the three lines behind the fingerprint still fit.
+            f.top = from.saturating_sub(rows / 3)
+            if s.game.round() is .Realign { start, .. } {
+                if from > start { f.differ.push(protocol.Place { start, end: from }) }
+                let above = start.saturating_sub(2)
+                if from + 3 <= above + rows { f.top = std.num.min(f.top, above) }
+            }
+        },
+        .None => if s.game.round() is .Done(.Differs) {
+            let p = s.game.places()[s.place]
+            f.top = p.start.saturating_sub(2)
+            f.show = p.start
+        },
+    }
+    f
+}
+
+/// How many of the numbers, which are in order, are less than `n`.
+priv fn below(sorted: Vec<u64>, n: u64) -> u64 { std.slice.partition_point(sorted.view_of()) { x => x < n } }
+
+/// Draws `f` in `rows` rows: one for each line, one for the end of the file, and one above each
+/// line before which the other side has extra lines. It works out which rows are in view without
+/// a look at the rest of the file.
+priv fn Screen.pane(s: Screen, f: Focus, w: u64, rows: u64) -> Vec<Row> needs { document.Source } fails { document.Fault } {
+    let out: Vec<Row> = []
+    if rows == 0 { return out }
+    let extras: Vec<u64> = []
+    for p in f.differ {
+        if p.start == p.end && below(extras, p.start + 1) == extras.len() && !extras.contains(p.start) { extras.push(p.start) }
+    }
+    let n = s.doc.facts.lines
+    let total = n + 1 + extras.len()
+
+    // The pane starts at `f.top`, on the extra row above that line if it has one, and scrolls down
+    // as far as `f.show` needs. A line's own row is its number plus the extra rows up to it.
+    let top = f.top + below(extras, f.top)
+    let last = f.show + below(extras, f.show + 1)
+    top = std.num.min(std.num.max(top, (last + 1).saturating_sub(rows)), total.saturating_sub(rows))
+    let end = std.num.min(top + rows, total)
+
+    let first: u64 = 0
+    let hi = n
+    while first < hi {
+        let mid = (first + hi) / 2
+        if mid + below(extras, mid + 1) < top { first = mid + 1 } else { hi = mid }
+    }
+    let heads = s.doc.heads(first, std.num.min(first + rows, n), head_size(w))?
+    for line in first..n + 1 {
+        let at = line + below(extras, line + 1)
+        if extras.contains(line) && at > top && at <= end { out.push(row("+ the other side has extra lines here", .Differs)) }
+        if at >= end { break }
+        out.push(if line < n { s.line_row(f, line, heads[line - first], w) } else { s.end_row(f) })
+    }
+    out
+}
+
+priv fn Screen.digits(s: Screen) -> u64 { "${s.doc.facts.lines}".len() }
+
+/// The first column of the row for `line`.
+priv fn mark(f: Focus, line: u64) -> Row {
+    if f.cursor && line == f.covered.start { return row("▶") }
+    if holds(f.covered, line) { return row("│") }
+    for p in f.differ { if holds(p, line) { return row("≠", .Differs) } }
+    row(" ")
+}
+
+priv fn Screen.end_row(s: Screen, f: Focus) -> Row {
+    let r = mark(f, s.doc.facts.lines)
+    r.add(" ".repeat(s.digits() + 3))
+    r.add("(end of file)", .Faint)
+    r
+}
+
+priv fn Screen.line_row(s: Screen, f: Focus, line: u64, head: document.Head, w: u64) -> Row {
+    let covered = holds(f.covered, line)
+    let number = "${line + 1}"
+    let r = mark(f, line)
+    r.add(" ")
+    r.add("${" ".repeat(s.digits() - number.len())}$number", if covered { .Bold } else { .Faint })
+    r.add("  ")
+    r.append(visible(head, w, if covered { .Bold } else { .Plain }))
+    r
+}
+
+priv fn holds(p: protocol.Place, line: u64) -> bool { p.start <= line && line < p.end }
+
+/// The keys that the footer names, and what each of them does at this step.
+pub fn Screen.keys(s: Screen) -> Vec<(str, str)> {
+    let keys: Vec<(str, str)> = match s.game.round() {
+        .Realign { .. } => if s.typing is .Some(_) {
+            return [("Enter", "find"), ("Esc", "cancel")]
+        } else {
+            [("j/k", "move"), ("/", "find words"), ("s", "same")]
+        },
+        .Done(_) => if s.game.places().len() > 0 { [("n/p", "browse")] } else { [] },
+        _ => [("s", "same"), ("d", "different")],
+    }
+    if s.game.step() > 1 { keys.push(("u", "undo")) }
+    keys.push(("?", "help"))
+    keys.push(("q", "quit"))
+    keys
+}
+
+priv fn footer(keys: Vec<(str, str)>) -> Row {
+    let r = Row {}
+    for i in 0..keys.len() {
+        if i > 0 { r.add("  ") }
+        r.add(keys[i].0, .Bold)
+        r.add(" ")
+        r.add(keys[i].1, .Faint)
+    }
+    r
+}
+
+/// The result in plain text for after the program, or `None` before the comparison ends and when
+/// there is a fault.
+pub fn Screen.result(s: Screen) -> Option<str> {
+    let .Some(outcome) = s.outcome() else { return .None }
+    let name = s.shown_name(200).text()
+    let (says, list) = match outcome {
+        .Identical => ("identical on both machines", Vec<str>.new()),
+        .FormatOnly => ("same lines, different format", s.format_facts(s.doc.crlf.len())),
+        .Differs => ("differs in ${plural(s.game.places().len(), "place")}", [describe(p) for p in s.game.places()]),
+    }
+    let out = "$name: $says\n"
+    for line in list { out.push("  $line\n") }
+    .Some(out)
+}
+
+priv fn plural(n: u64, unit: str) -> str { if n == 1 { "1 $unit" } else { "$n ${unit}s" } }
+
+priv fn size(n: u64) -> str {
+    if n < 1000 { return plural(n, "byte") }
+    // Each unit ends where one decimal place would round up to 1000.0.
+    if n < 999_950 { return "${tenths(n, 100)} kB" }
+    if n < 999_950_000 { return "${tenths(n, 100_000)} MB" }
+    "${tenths(n, 100_000_000)} GB"
+}
+
+/// `n` with one decimal place, when `tenth` is a tenth of the unit.
+priv fn tenths(n: u64, tenth: u64) -> str {
+    let t = (n + tenth / 2) / tenth
+    "${t / 10}.${t % 10}"
+}

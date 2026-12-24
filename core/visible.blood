@@ -1,0 +1,148 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// Text from a file as text that is safe to send to a terminal. Whatever draws nothing, moves the
+/// cursor or looks like something else shows as a mark, so two lines that differ look different.
+namespace screen
+
+/// How a piece of text is painted. The program turns each one into the colours of the terminal.
+@derive(Copy, Eq, Show)
+pub enum Ink {
+    Plain,
+    Bold,
+    Faint,
+    /// Something in the file that would not show, such as a tab or a control character.
+    Mark,
+    /// A line that differs.
+    Differs,
+    Reverse,
+    /// On the colour of a fingerprint.
+    On { colour: fingerprint.Colour, bold: bool },
+}
+
+@derive(Eq, Show)
+pub struct Span {
+    pub text: str
+    pub ink: Ink = .Plain
+}
+
+@derive(Eq, Show)
+pub struct Row { pub spans: Vec<Span> = [] }
+
+pub fn Row.width(r: Row) -> u64 {
+    let w: u64 = 0
+    for s in r.spans { w += std.text.str_width(s.text) }
+    w
+}
+
+pub fn Row.text(r: Row) -> str {
+    let out = ""
+    for s in r.spans { out.push(s.text) }
+    out
+}
+
+/// Adds text at the end of the row, to the last span if the ink is the same.
+pub fn Row.add(mut r: Row, text: str, ink: Ink = .Plain) {
+    let n = r.spans.len()
+    if n > 0 && r.spans[n - 1].ink == ink { r.spans[n - 1].text.push(text) } else { r.spans.push(Span { text: text.clone(), ink }) }
+}
+
+pub fn Row.append(mut r: Row, more: Row) {
+    for s in more.spans { r.add(s.text, s.ink) }
+}
+
+/// The part of the row that fits into `w` columns. A character of two columns that would only fit
+/// by half is left out.
+pub fn Row.fit(r: Row, w: u64) -> Row {
+    let out = Row {}
+    let left = w
+    for s in r.spans {
+        let at: u64 = 0
+        while at < s.text.len() {
+            let next = std.text.next_grapheme(s.text, at)
+            let cols = std.text.str_width_range(s.text, at, next)
+            if cols > left { return out }
+            left -= cols
+            out.add(s.text[at..next].clone(), s.ink)
+            at = next
+        }
+    }
+    out
+}
+
+/// The characters that draw nothing or look like a space, as pairs of the first and the last:
+/// controls, spaces other than the usual one, line and paragraph separators, format characters,
+/// and everything that Unicode tells a renderer to ignore, such as variation selectors and
+/// fillers. `visible_tests.blood` compares them with the tables of the Unicode standard.
+priv const HIDDEN: [(u32, u32); 29] = [
+    (0x00, 0x1F), (0x7F, 0xA0), (0xAD, 0xAD), (0x034F, 0x034F), (0x0600, 0x0605), (0x061C, 0x061C),
+    (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2), (0x115F, 0x1160),
+    (0x1680, 0x1680), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x2000, 0x200F), (0x2028, 0x202F),
+    (0x205F, 0x206F), (0x3000, 0x3000), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFB), (0x110BD, 0x110BD), (0x110CD, 0x110CD), (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF),
+]
+
+pub fn is_hidden(c: u32) -> bool {
+    // Most text is letters.
+    if c > 0x20 && c < 0x7F { return false }
+    for (first, last) in HIDDEN {
+        if c < first { return false }
+        if c <= last { return true }
+    }
+    false
+}
+
+/// How much of a line `visible` needs for `w` columns. The last byte is not drawn. It says that
+/// the line goes on.
+pub fn head_size(w: u64) -> u64 { 4 * w + 16 + 1 }
+
+/// The start of a line for a screen of `w` columns, its letters in `ink`.
+pub fn visible(head: document.Head, w: u64, ink: Ink = .Plain) -> Row {
+    let limit = head_size(w) - 1
+    let cut = head.text.len() > limit
+    let b = head.text.view_range(0, if cut { whole_chars(head.text.view_of(), limit) } else { head.text.len() })
+    let row = Row {}
+    let at: u64 = 0
+    while at < b.len() {
+        let .Ok(d) = (try std.bytes.decode_utf8_at(b, at)) else {
+            row.add("\\x${std.text.fmt_hex_u64_upper(b[at].to_u64(), 2)}", .Mark)
+            at += 1
+            continue
+        }
+        if d.c == '\t' {
+            row.add("→", .Mark)
+            row.add("   ", ink)
+        } else if d.c == ' ' && at >= head.blank {
+            row.add("·", .Mark)
+        } else if d.c < 0x20 {
+            row.add("^${std.text.from_scalar(d.c + 0x40)}", .Mark)
+        } else if d.c == 0x7F {
+            row.add("^?", .Mark)
+        } else if is_hidden(d.c) {
+            row.add("<U+${std.text.fmt_hex_u64_upper(d.c.to_u64(), 4)}>", .Mark)
+        } else {
+            row.add(std.text.from_scalar(d.c), ink)
+        }
+        at += d.len
+    }
+    // Wide characters push the cut off the screen. Characters without a width do not, and the
+    // mark then says that the line goes on.
+    if cut { row.add("…", .Mark) }
+    row
+}
+
+pub fn visible_text(text: [u8], w: u64) -> Row {
+    let size = std.num.min(text.len(), head_size(w))
+    let blank = text.len()
+    while blank > 0 && (text[blank - 1] == ' ' || text[blank - 1] == '\t') { blank -= 1 }
+    visible(document.Head { text: text[0..size].to_vec(), blank: std.num.min(blank, size) }, w)
+}
+
+/// The most bytes up to `limit` that end between two characters. Half a character would show as
+/// invalid bytes that the file does not hold.
+priv fn whole_chars(b: [u8], limit: u64) -> u64 {
+    let end = limit
+    while end + 4 > limit && end > 0 && b[end] & 0xC0 == 0x80 { end -= 1 }
+    if b[end] & 0xC0 == 0x80 { limit } else { end }
+}

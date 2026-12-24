@@ -1,0 +1,401 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// What gapdiff 0.3.0, the last version written in Go, shows for 13 files. Two people with
+/// different versions compare these words, so none of them may change. A change here is a change of
+/// the protocol and has to say so in the release notes.
+namespace fingerprint
+
+/// `lines` lines `line 0`, `line 1` and so on, the last one with a line break only if `last`.
+priv fn numbered(lines: u64, eol: str, last: bool, bom: bool) -> std.bytes.Bytes {
+    let out = if bom { "\u{FEFF}" } else { "" }
+    for i in 0..lines {
+        out.push("line $i")
+        if i + 1 < lines || last { out.push(eol) }
+    }
+    std.bytes.Bytes.from_vec(std.bytes.of_str(out))
+}
+
+priv fn long() -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    for _ in 0..300_000 { out.push_byte('x') }
+    out.push_bytes(b"\r\n")
+    for _ in 0..262_143 { out.push_byte('y') }
+    out.push_bytes(b"\r\nz")
+    out
+}
+
+priv fn text(raw: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(raw)
+    out
+}
+
+priv fn ending(e: document.LineEnding) -> str {
+    match e { .None => "none", .Lf => "LF", .Crlf => "CRLF", .Mixed => "mixed_LF_and_CRLF" }
+}
+
+/// Writes what this version shows for one file in the form of `RECORDED`.
+priv fn record(id: str, move raw: std.bytes.Bytes, mut out: str) needs { std.tasks.Tasks } fails { document.Fault } {
+    let size = raw.len()
+    provide { document.Source.Memory(move raw) } {
+        let d = document.Document.open(size)?
+        let f = d.facts
+        let n = f.lines
+        out.push("$id facts ${ending(f.line_ending)} ${f.final_newline} ${f.lone_cr} ${f.bom} ${f.bytes} $n\n")
+        let l = Leaves {}
+        out.push("$id bytes ${l.show(d, .Bytes)?}\n")
+        let anchors: Vec<u64> = []
+        for a in [0u64, 1, 3, 1024, n.wrapping_sub(1), n] {
+            if a <= n && !anchors.contains(a) { anchors.push(a) }
+        }
+        for a in anchors {
+            out.push("$id rest $a ${l.show(d, .Rest(a))?}\n")
+            let window = std.num.min(a + protocol.WINDOW, n)
+            out.push("$id window $a ${l.show(d, .Window { from: a, to: window, cut: window - a < protocol.WINDOW })?}\n")
+            let sizes: Vec<u64> = []
+            for k in [0u64, 1, 8, 1024, 1500, n - a] {
+                if k <= n - a && !sizes.contains(k) { sizes.push(k) }
+            }
+            for k in sizes { out.push("$id prefix $a $k false ${l.show(d, .Prefix { from: a, to: a + k, cut: false })?}\n") }
+            out.push("$id prefix $a ${n - a} true ${l.show(d, .Prefix { from: a, to: n, cut: true })?}\n")
+        }
+    }
+}
+
+test "every fingerprint is the one that gapdiff 0.3.0 shows" {
+    let got = ""
+    provide { std.tasks.PoolTasks } {
+        record("empty", text(b""), mut got)?
+        record("bom", text(b"\xEF\xBB\xBF"), mut got)?
+        record("lf", text(b"\n"), mut got)?
+        record("cr", text(b"\r"), mut got)?
+        record("a", text(b"a"), mut got)?
+        record("mixed", text(b"a\r\nb\nc\r\r\n\nd\r"), mut got)?
+        record("n5", numbered(5, "\n", true, false), mut got)?
+        record("n5crlfbom", numbered(5, "\r\n", false, true), mut got)?
+        record("n1024", numbered(1024, "\n", true, false), mut got)?
+        record("n1025", numbered(1025, "\n", true, false), mut got)?
+        record("n60000", numbered(60_000, "\n", true, false), mut got)?
+        record("n60000crlf", numbered(60_000, "\r\n", true, false), mut got)?
+        record("long", long(), mut got)?
+    }
+    std.test.assert_eq_str("fingerprints", got, "$RECORDED\n")
+}
+
+priv const RECORDED: str = """
+    empty facts none false false false 0 0
+    empty bytes orange coin dwarf spare
+    empty rest 0 purple boss stick huge
+    empty window 0 red doctor syrup thrive
+    empty prefix 0 0 false pink rich forward able
+    empty prefix 0 0 true orange wedding fence various
+    bom facts none false false true 3 0
+    bom bytes purple reward oppose person
+    bom rest 0 purple boss stick huge
+    bom window 0 red doctor syrup thrive
+    bom prefix 0 0 false pink rich forward able
+    bom prefix 0 0 true orange wedding fence various
+    lf facts LF true false false 1 1
+    lf bytes red divide refuse gauge
+    lf rest 0 cyan manual scale high
+    lf window 0 green toddler charge maze
+    lf prefix 0 0 false pink rich forward able
+    lf prefix 0 1 false blue inform alcohol example
+    lf prefix 0 1 true green possible suggest deputy
+    lf rest 1 purple boss stick huge
+    lf window 1 red doctor syrup thrive
+    lf prefix 1 0 false pink rich forward able
+    lf prefix 1 0 true orange wedding fence various
+    cr facts none false true false 1 1
+    cr bytes purple bleak online deny
+    cr rest 0 cyan manual scale high
+    cr window 0 green toddler charge maze
+    cr prefix 0 0 false pink rich forward able
+    cr prefix 0 1 false blue inform alcohol example
+    cr prefix 0 1 true green possible suggest deputy
+    cr rest 1 purple boss stick huge
+    cr window 1 red doctor syrup thrive
+    cr prefix 1 0 false pink rich forward able
+    cr prefix 1 0 true orange wedding fence various
+    a facts none false false false 1 1
+    a bytes pink casino bone coffee
+    a rest 0 purple heart apple chalk
+    a window 0 yellow digital smoke sell
+    a prefix 0 0 false pink rich forward able
+    a prefix 0 1 false orange tumble forward donate
+    a prefix 0 1 true red update proud arena
+    a rest 1 purple boss stick huge
+    a window 1 red doctor syrup thrive
+    a prefix 1 0 false pink rich forward able
+    a prefix 1 0 true orange wedding fence various
+    mixed facts mixed_LF_and_CRLF false true false 12 5
+    mixed bytes yellow burden priority cradle
+    mixed rest 0 green gravity then clown
+    mixed window 0 cyan oval casino jelly
+    mixed prefix 0 0 false pink rich forward able
+    mixed prefix 0 1 false orange tumble forward donate
+    mixed prefix 0 5 false green grain coast behind
+    mixed prefix 0 5 true purple result nation regret
+    mixed rest 1 yellow tissue enjoy mixed
+    mixed window 1 blue heart inhale clarify
+    mixed prefix 1 0 false pink rich forward able
+    mixed prefix 1 1 false yellow fog powder group
+    mixed prefix 1 4 false blue knife fancy shrimp
+    mixed prefix 1 4 true red ski torch relax
+    mixed rest 3 yellow click series merry
+    mixed window 3 orange mask juice rib
+    mixed prefix 3 0 false pink rich forward able
+    mixed prefix 3 1 false blue inform alcohol example
+    mixed prefix 3 2 false yellow buddy region tray
+    mixed prefix 3 2 true purple frame jelly base
+    mixed rest 4 orange magnet add voice
+    mixed window 4 red photo seed museum
+    mixed prefix 4 0 false pink rich forward able
+    mixed prefix 4 1 false pink three turtle pass
+    mixed prefix 4 1 true blue rude odor acoustic
+    mixed rest 5 purple boss stick huge
+    mixed window 5 red doctor syrup thrive
+    mixed prefix 5 0 false pink rich forward able
+    mixed prefix 5 0 true orange wedding fence various
+    n5 facts LF true false false 35 5
+    n5 bytes yellow receive awful mother
+    n5 rest 0 red bright file fit
+    n5 window 0 orange artist cloud now
+    n5 prefix 0 0 false pink rich forward able
+    n5 prefix 0 1 false blue lucky fiscal pilot
+    n5 prefix 0 5 false orange bitter act loud
+    n5 prefix 0 5 true purple december eight direct
+    n5 rest 1 blue blanket pattern era
+    n5 window 1 green day kangaroo monkey
+    n5 prefix 1 0 false pink rich forward able
+    n5 prefix 1 1 false blue inform nuclear candy
+    n5 prefix 1 4 false cyan village lake visual
+    n5 prefix 1 4 true orange hill flash embrace
+    n5 rest 3 yellow birth donor please
+    n5 window 3 yellow jacket milk reduce
+    n5 prefix 3 0 false pink rich forward able
+    n5 prefix 3 1 false red segment twin sing
+    n5 prefix 3 2 false red invite pizza weasel
+    n5 prefix 3 2 true yellow audit link hockey
+    n5 rest 4 cyan whisper naive crew
+    n5 window 4 red child degree rain
+    n5 prefix 4 0 false pink rich forward able
+    n5 prefix 4 1 false purple obtain license wall
+    n5 prefix 4 1 true orange evolve picnic battle
+    n5 rest 5 purple boss stick huge
+    n5 window 5 red doctor syrup thrive
+    n5 prefix 5 0 false pink rich forward able
+    n5 prefix 5 0 true orange wedding fence various
+    n5crlfbom facts CRLF false false true 41 5
+    n5crlfbom bytes orange toddler fluid myth
+    n5crlfbom rest 0 red bright file fit
+    n5crlfbom window 0 orange artist cloud now
+    n5crlfbom prefix 0 0 false pink rich forward able
+    n5crlfbom prefix 0 1 false blue lucky fiscal pilot
+    n5crlfbom prefix 0 5 false orange bitter act loud
+    n5crlfbom prefix 0 5 true purple december eight direct
+    n5crlfbom rest 1 blue blanket pattern era
+    n5crlfbom window 1 green day kangaroo monkey
+    n5crlfbom prefix 1 0 false pink rich forward able
+    n5crlfbom prefix 1 1 false blue inform nuclear candy
+    n5crlfbom prefix 1 4 false cyan village lake visual
+    n5crlfbom prefix 1 4 true orange hill flash embrace
+    n5crlfbom rest 3 yellow birth donor please
+    n5crlfbom window 3 yellow jacket milk reduce
+    n5crlfbom prefix 3 0 false pink rich forward able
+    n5crlfbom prefix 3 1 false red segment twin sing
+    n5crlfbom prefix 3 2 false red invite pizza weasel
+    n5crlfbom prefix 3 2 true yellow audit link hockey
+    n5crlfbom rest 4 cyan whisper naive crew
+    n5crlfbom window 4 red child degree rain
+    n5crlfbom prefix 4 0 false pink rich forward able
+    n5crlfbom prefix 4 1 false purple obtain license wall
+    n5crlfbom prefix 4 1 true orange evolve picnic battle
+    n5crlfbom rest 5 purple boss stick huge
+    n5crlfbom window 5 red doctor syrup thrive
+    n5crlfbom prefix 5 0 false pink rich forward able
+    n5crlfbom prefix 5 0 true orange wedding fence various
+    n1024 facts LF true false false 9130 1024
+    n1024 bytes cyan recall medal extend
+    n1024 rest 0 cyan erupt auction buyer
+    n1024 window 0 orange artist cloud now
+    n1024 prefix 0 0 false pink rich forward able
+    n1024 prefix 0 1 false blue lucky fiscal pilot
+    n1024 prefix 0 8 false blue say spy charge
+    n1024 prefix 0 1024 false yellow agree intact lawn
+    n1024 prefix 0 1024 true yellow pepper shield elevator
+    n1024 rest 1 cyan sphere used below
+    n1024 window 1 green day kangaroo monkey
+    n1024 prefix 1 0 false pink rich forward able
+    n1024 prefix 1 1 false blue inform nuclear candy
+    n1024 prefix 1 8 false pink account pepper happy
+    n1024 prefix 1 1023 false red duck arrive lonely
+    n1024 prefix 1 1023 true green popular mobile renew
+    n1024 rest 3 blue season wish amused
+    n1024 window 3 cyan zebra rescue hello
+    n1024 prefix 3 0 false pink rich forward able
+    n1024 prefix 3 1 false red segment twin sing
+    n1024 prefix 3 8 false cyan ritual remove student
+    n1024 prefix 3 1021 false green time fossil spice
+    n1024 prefix 3 1021 true pink pole sheriff scatter
+    n1024 rest 1024 purple boss stick huge
+    n1024 window 1024 red doctor syrup thrive
+    n1024 prefix 1024 0 false pink rich forward able
+    n1024 prefix 1024 0 true orange wedding fence various
+    n1024 rest 1023 yellow tuna need bronze
+    n1024 window 1023 orange ritual anger laptop
+    n1024 prefix 1023 0 false pink rich forward able
+    n1024 prefix 1023 1 false red ketchup pet feature
+    n1024 prefix 1023 1 true pink spy citizen school
+    n1025 facts LF true false false 9140 1025
+    n1025 bytes green absent slight drill
+    n1025 rest 0 yellow satisfy waste erode
+    n1025 window 0 orange artist cloud now
+    n1025 prefix 0 0 false pink rich forward able
+    n1025 prefix 0 1 false blue lucky fiscal pilot
+    n1025 prefix 0 8 false blue say spy charge
+    n1025 prefix 0 1024 false yellow agree intact lawn
+    n1025 prefix 0 1025 false orange element festival name
+    n1025 prefix 0 1025 true red lunch tornado verb
+    n1025 rest 1 cyan notice clump stool
+    n1025 window 1 green day kangaroo monkey
+    n1025 prefix 1 0 false pink rich forward able
+    n1025 prefix 1 1 false blue inform nuclear candy
+    n1025 prefix 1 8 false pink account pepper happy
+    n1025 prefix 1 1024 false blue rural tiny tiny
+    n1025 prefix 1 1024 true purple comfort crawl jacket
+    n1025 rest 3 yellow roof large gold
+    n1025 window 3 cyan zebra rescue hello
+    n1025 prefix 3 0 false pink rich forward able
+    n1025 prefix 3 1 false red segment twin sing
+    n1025 prefix 3 8 false cyan ritual remove student
+    n1025 prefix 3 1022 false orange noise obvious erode
+    n1025 prefix 3 1022 true pink echo simple blade
+    n1025 rest 1024 pink hero judge have
+    n1025 window 1024 pink owner peanut leaf
+    n1025 prefix 1024 0 false pink rich forward able
+    n1025 prefix 1024 1 false purple crucial surround route
+    n1025 prefix 1024 1 true orange wet pyramid young
+    n1025 rest 1025 purple boss stick huge
+    n1025 window 1025 red doctor syrup thrive
+    n1025 prefix 1025 0 false pink rich forward able
+    n1025 prefix 1025 0 true orange wedding fence various
+    n60000 facts LF true false false 648890 60000
+    n60000 bytes blue insect broccoli predict
+    n60000 rest 0 blue file market ritual
+    n60000 window 0 orange artist cloud now
+    n60000 prefix 0 0 false pink rich forward able
+    n60000 prefix 0 1 false blue lucky fiscal pilot
+    n60000 prefix 0 8 false blue say spy charge
+    n60000 prefix 0 1024 false yellow agree intact lawn
+    n60000 prefix 0 1500 false pink post chunk message
+    n60000 prefix 0 60000 false blue foot waste teach
+    n60000 prefix 0 60000 true red float ill boat
+    n60000 rest 1 purple recipe monkey infant
+    n60000 window 1 green day kangaroo monkey
+    n60000 prefix 1 0 false pink rich forward able
+    n60000 prefix 1 1 false blue inform nuclear candy
+    n60000 prefix 1 8 false pink account pepper happy
+    n60000 prefix 1 1024 false blue rural tiny tiny
+    n60000 prefix 1 1500 false orange industry ritual zero
+    n60000 prefix 1 59999 false red ripple color snake
+    n60000 prefix 1 59999 true yellow tool shift road
+    n60000 rest 3 red recall kick gap
+    n60000 window 3 cyan zebra rescue hello
+    n60000 prefix 3 0 false pink rich forward able
+    n60000 prefix 3 1 false red segment twin sing
+    n60000 prefix 3 8 false cyan ritual remove student
+    n60000 prefix 3 1024 false purple glove avocado immense
+    n60000 prefix 3 1500 false green taxi minute spatial
+    n60000 prefix 3 59997 false cyan cool glass flavor
+    n60000 prefix 3 59997 true orange clip either icon
+    n60000 rest 1024 yellow tenant clever damage
+    n60000 window 1024 yellow bulb milk actual
+    n60000 prefix 1024 0 false pink rich forward able
+    n60000 prefix 1024 1 false purple crucial surround route
+    n60000 prefix 1024 8 false red talent hurry account
+    n60000 prefix 1024 1024 false orange swear convince dismiss
+    n60000 prefix 1024 1500 false green chapter wire dirt
+    n60000 prefix 1024 58976 false purple below token lady
+    n60000 prefix 1024 58976 true red rotate spring catch
+    n60000 rest 59999 blue range grid isolate
+    n60000 window 59999 red swift rely lion
+    n60000 prefix 59999 0 false pink rich forward able
+    n60000 prefix 59999 1 false blue coyote soup october
+    n60000 prefix 59999 1 true blue derive attitude soup
+    n60000 rest 60000 purple boss stick huge
+    n60000 window 60000 red doctor syrup thrive
+    n60000 prefix 60000 0 false pink rich forward able
+    n60000 prefix 60000 0 true orange wedding fence various
+    n60000crlf facts CRLF true false false 708890 60000
+    n60000crlf bytes green inhale blush mirror
+    n60000crlf rest 0 blue file market ritual
+    n60000crlf window 0 orange artist cloud now
+    n60000crlf prefix 0 0 false pink rich forward able
+    n60000crlf prefix 0 1 false blue lucky fiscal pilot
+    n60000crlf prefix 0 8 false blue say spy charge
+    n60000crlf prefix 0 1024 false yellow agree intact lawn
+    n60000crlf prefix 0 1500 false pink post chunk message
+    n60000crlf prefix 0 60000 false blue foot waste teach
+    n60000crlf prefix 0 60000 true red float ill boat
+    n60000crlf rest 1 purple recipe monkey infant
+    n60000crlf window 1 green day kangaroo monkey
+    n60000crlf prefix 1 0 false pink rich forward able
+    n60000crlf prefix 1 1 false blue inform nuclear candy
+    n60000crlf prefix 1 8 false pink account pepper happy
+    n60000crlf prefix 1 1024 false blue rural tiny tiny
+    n60000crlf prefix 1 1500 false orange industry ritual zero
+    n60000crlf prefix 1 59999 false red ripple color snake
+    n60000crlf prefix 1 59999 true yellow tool shift road
+    n60000crlf rest 3 red recall kick gap
+    n60000crlf window 3 cyan zebra rescue hello
+    n60000crlf prefix 3 0 false pink rich forward able
+    n60000crlf prefix 3 1 false red segment twin sing
+    n60000crlf prefix 3 8 false cyan ritual remove student
+    n60000crlf prefix 3 1024 false purple glove avocado immense
+    n60000crlf prefix 3 1500 false green taxi minute spatial
+    n60000crlf prefix 3 59997 false cyan cool glass flavor
+    n60000crlf prefix 3 59997 true orange clip either icon
+    n60000crlf rest 1024 yellow tenant clever damage
+    n60000crlf window 1024 yellow bulb milk actual
+    n60000crlf prefix 1024 0 false pink rich forward able
+    n60000crlf prefix 1024 1 false purple crucial surround route
+    n60000crlf prefix 1024 8 false red talent hurry account
+    n60000crlf prefix 1024 1024 false orange swear convince dismiss
+    n60000crlf prefix 1024 1500 false green chapter wire dirt
+    n60000crlf prefix 1024 58976 false purple below token lady
+    n60000crlf prefix 1024 58976 true red rotate spring catch
+    n60000crlf rest 59999 blue range grid isolate
+    n60000crlf window 59999 red swift rely lion
+    n60000crlf prefix 59999 0 false pink rich forward able
+    n60000crlf prefix 59999 1 false blue coyote soup october
+    n60000crlf prefix 59999 1 true blue derive attitude soup
+    n60000crlf rest 60000 purple boss stick huge
+    n60000crlf window 60000 red doctor syrup thrive
+    n60000crlf prefix 60000 0 false pink rich forward able
+    n60000crlf prefix 60000 0 true orange wedding fence various
+    long facts CRLF false false false 562148 3
+    long bytes orange stay metal afraid
+    long rest 0 red sauce need stay
+    long window 0 cyan day barrel promote
+    long prefix 0 0 false pink rich forward able
+    long prefix 0 1 false orange chief roast north
+    long prefix 0 3 false blue bulb betray hedgehog
+    long prefix 0 3 true orange angry extra firm
+    long rest 1 blue slight layer avocado
+    long window 1 green cinnamon hen adjust
+    long prefix 1 0 false pink rich forward able
+    long prefix 1 1 false pink select canoe raise
+    long prefix 1 2 false red tree leopard shaft
+    long prefix 1 2 true yellow nation soda push
+    long rest 3 purple boss stick huge
+    long window 3 red doctor syrup thrive
+    long prefix 3 0 false pink rich forward able
+    long prefix 3 0 true orange wedding fence various
+    long rest 2 green into cactus segment
+    long window 2 pink caution betray beyond
+    long prefix 2 0 false pink rich forward able
+    long prefix 2 1 false purple human flame width
+    long prefix 2 1 true purple tank slender ozone
+    """

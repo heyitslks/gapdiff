@@ -1,0 +1,73 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// Command drive runs the real gapdiff in pseudo-terminals. It reads only what a person sees and
+/// presses only keys that a person has.
+namespace drive
+
+priv const USAGE: str = """
+    Usage: blood run drive -- check <gapdiff>
+                             pair <gapdiff> <file A> <file B> [columns rows]
+                             keys <gapdiff> <file> <columns> <rows> [key ...]
+
+    check  runs the command line and random pairs of files, and compares every
+           result with diff
+    pair   plays two people on two files, and prints what they saw
+    keys   presses the keys one after the other, and prints every screen
+
+    """
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.os.Libc, pty.PtySys } {
+        let args = std.os.args()
+        let done = try {
+            match (args.get_cloned(0) ?? "", args.len()) {
+                ("check", 2) => check(args[1])?,
+                ("pair", 4) => pair(args[1], [args[2].clone(), args[3].clone()], (80, 24))?,
+                ("pair", 6) => pair(args[1], [args[2].clone(), args[3].clone()], size(args[4], args[5])?)?,
+                ("keys", n) if n >= 5 => keys(args[1], args[2], size(args[3], args[4])?, args[5..])?,
+                _ => fail Broken { why: USAGE },
+            }
+        }
+        match done {
+            .Ok(_) => 0,
+            .Err(e) => { std.sys.Stdio.eprintln(e.why); 1 },
+        }
+    }
+}
+
+priv fn size(columns: str, rows: str) -> (u16, u16) fails { Broken } {
+    let (.Some(width), .Some(height)) = ((try std.num.parse_u16(columns)).ok(), (try std.num.parse_u16(rows)).ok()) else {
+        fail Broken { why: "$columns by $rows is not the size of a terminal" }
+    }
+    (width, height)
+}
+
+fn say(text: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out("$text\n") }
+
+priv fn pair(program: str, files: [str; 2], size: (u16, u16)) needs {
+    std.sys.Stdio, pty.PtySys, std.os.Libc, std.sys.Clock
+} fails { Broken } {
+    let played = play(program, files, size)?
+    say(played.transcript)
+    for side in 0..2u64 {
+        let Ended { exit, printed, .. } = played.ended[side]
+        say("${["A", "B"][side]} exits with $exit and prints\n$printed\n")
+    }
+}
+
+priv fn keys(program: str, file: str, size: (u16, u16), pressed: [str]) needs {
+    std.sys.Stdio, pty.PtySys, std.os.Libc, std.sys.Clock
+} fails { Broken } {
+    let (_, ended) = with_gapdiff("solo", program, file, size) { mut s =>
+        say(s.wait_for("the first screen") { seen => seen.step > 0 }?.text())
+        for key in pressed {
+            s.press(key)
+            while s.listen(std.time.millis(100)) {}
+            if s.child.is_eof() { break }
+            say("=== $key\n${look(s.emulator).text()}")
+        }
+        if !s.child.is_eof() { s.press("q") }
+    }?
+    say("=== exits with ${ended.exit} and prints\n${ended.printed}")
+}

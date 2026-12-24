@@ -1,0 +1,160 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace gapdiff
+
+/// The screen in a terminal. `tui` draws a frame more than once, so the rows, for which the file
+/// is read, are kept until a key or a new size changes them.
+struct Stage {
+    screen: screen.Screen
+    rows: Vec<screen.Row> = []
+    cols: u64 = 0
+    lines: u64 = 0
+    stale: bool = true
+}
+
+fn compare(path: std.path.OsPath) -> u8 needs {
+    std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
+} {
+    let (fd, size) = try { open(path)? } catch { Refused { why } => return complain(why) }
+    defer std.sys.Fs.close_quiet(move fd)
+    // Windows always reads the keys from the standard input.
+    let windows = std.os.target_os() == 2
+    if !std.sys.Stdio.is_tty(1) || windows && !std.sys.Stdio.is_tty(0) {
+        return complain("run it in a terminal, not in a pipe or with a redirected output")
+    }
+    if size > 0 { return provide { document.Source.Disk(fd) } { session(path, size) } }
+    match (try read_all(fd)) {
+        .Ok(all) => {
+            let read = all.len()
+            provide { document.Source.Memory(move all) } { session(path, read) }
+        },
+        .Err(e) => complain("${quoted(path)}: cannot read: ${e.kind}"),
+    }
+}
+
+/// Compares the first `size` bytes of the file, and not what a file that still grows gets later.
+fn session(path: std.path.OsPath, size: u64) -> u8 needs {
+    document.Source, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
+} {
+    let doc = match (try document.Document.open(size)) {
+        .Ok(doc) => doc,
+        .Err(e) => return complain("${quoted(path)}: $e"),
+    }
+    let stage = Stage { screen: screen.Screen.new(move doc, path.file_name() ?? path.view_of()) }
+    // Nothing on the screen can be clicked, and without the mouse people can select its text.
+    let config = tui.RunConfig { mouse: false, title: stage.screen.title() }
+    let runtime = tui.Runtime.new<()>(80, 24, .Dark, terminal.caps_from_env(), config)
+    // Without a theme, the text and the ground keep the colours that people chose for their terminal.
+    runtime.set_theme(tui.Theme {})
+    let status = run(mut runtime, mut stage, config)
+    if status != 0 { return complain("the terminal stopped: ${(std.os.Errno { code: status }).message()}") }
+    finish(stage.screen, path)
+}
+
+/// Draws the screen and hands it the keys until the person quits. Gives 0, or the error of the
+/// system that ended it. `tui.run` does the same, but it reads the keys only from the standard
+/// input.
+fn run(mut runtime: tui.Runtime<()>, mut s: Stage, config: tui.RunConfig) -> i32 needs {
+    document.Source, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
+} {
+    // `xargs` and a loop over file names use the standard input for something else. The terminal
+    // that shows the output has the keys too.
+    let input = if std.sys.Stdio.is_tty(0) { 0 } else { 1 }
+    let host = terminal.host_open_fds(input, 1, terminal.HostOptions { mouse: config.mouse, kitty: config.kitty, probes: config.probes })
+    if !host.is_tty() { return terminal.Host.close(move host) }
+    let size = host.size()
+    runtime.resize(size.ws_col, size.ws_row)
+    let bytes: [u8; 4096] = [0; 4096]
+    let events: Vec<terminal.Event> = []
+    let quit = false
+    while !quit {
+        if runtime.is_dirty() {
+            let _ = runtime.render(host.now()) { mut v => draw(mut s, mut v) }
+            if !runtime.flush(mut host) { break }
+        }
+        // A lone Esc starts like many other keys. After this time without more bytes it is Esc.
+        host.sync_input_deadline(runtime.keys.deadline)
+        let read = host.read(runtime.keys.wait_deadline(0), mut bytes)
+        if read < 0 { break }
+        events.clear()
+        runtime.step_host_bytes(bytes[0..read.to_u64()], host.last_read_was_report(), host.now(), mut events)
+        for event in events {
+            let _ = runtime.route_event(event)
+            match handle(mut s, event) {
+                .Quit => { quit = true; break },
+                .Redraw => runtime.mark_dirty(),
+                .None => (),
+            }
+        }
+    }
+    let _ = host.write(b"\x1b]2;\x1b\\") // Clears the title.
+    let status = terminal.Host.close(move host)
+    if status == 0 && !quit { std.os.EIO } else { status }
+}
+
+fn handle(mut s: Stage, event: terminal.Event) -> tui.Action needs { document.Source, std.tasks.Tasks } {
+    let .Some(key) = key_name(event) else { return .None }
+    s.stale = true
+    if s.screen.press(key) { .Quit } else { .Redraw }
+}
+
+/// The keys that type nothing, and the names that `core` has for them.
+priv const NAMED_KEYS: [(u32, str); 9] = [
+    (terminal.KEY_ENTER, "enter"),
+    (terminal.KEY_ESCAPE, "esc"),
+    (terminal.KEY_BACKSPACE, "backspace"),
+    (terminal.KEY_UP, "up"),
+    (terminal.KEY_DOWN, "down"),
+    (terminal.KEY_PAGE_UP, "pgup"),
+    (terminal.KEY_PAGE_DOWN, "pgdown"),
+    (terminal.KEY_HOME, "home"),
+    (terminal.KEY_END, "end"),
+]
+
+/// The name that `core` knows a key by, or `None` for a key that it does not.
+fn key_name(event: terminal.Event) -> Option<str> {
+    let .Key { code, mods, kind, .. } = event else { return .None }
+    if kind == terminal.KEY_RELEASE { return .None }
+    if mods & terminal.MOD_CTRL != 0 {
+        return match code { 'c' => .Some("ctrl+c"), 'h' => .Some("backspace"), _ => .None }
+    }
+    if mods & (terminal.MOD_ALT | terminal.MOD_SUPER) != 0 { return .None }
+    for (named, name) in NAMED_KEYS { if code == named { return .Some(name.clone()) } }
+    if code >= ' ' && code < 0x7F { .Some(std.text.from_scalar(code)) } else { .None }
+}
+
+fn draw(mut s: Stage, mut v: tui.View<()>) needs { document.Source } {
+    let (cols, lines) = (v.cols.to_u64(), v.rows.to_u64())
+    if s.stale || s.cols != cols || s.lines != lines {
+        s.screen.resize(cols, lines)
+        s.rows = s.screen.rows()
+        s.cols = cols
+        s.lines = lines
+        s.stale = false
+    }
+    v.col(tui.Box.fill()) { mut v =>
+        for row in s.rows {
+            v.rich { mut v => for span in row.spans { v.span(span.text, style(span.ink)) } }
+        }
+    }
+}
+
+priv fn style(ink: screen.Ink) -> tui.Style {
+    match ink {
+        .Plain => tui.Style {},
+        .Bold => tui.Style { bold: true },
+        .Faint => tui.Style { dim: true },
+        .Mark => tui.Style { foreground: tui.Color.hex(0xF58231) },
+        .Differs => tui.Style { foreground: tui.Color.hex(0xE6194B), bold: true },
+        .Reverse => tui.Style { bold: true, reverse: true },
+        .On { colour, bold } => {
+            let shade = colour.shade()
+            tui.Style {
+                foreground: tui.Color.hex(if shade.white_text { 0xFFFFFF } else { 0x000000 }),
+                background: tui.Color.hex(shade.rgb),
+                bold,
+            }
+        },
+    }
+}

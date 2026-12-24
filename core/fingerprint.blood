@@ -1,0 +1,231 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// A file, or a range of its lines, as a colour and three words that two people can compare by
+/// reading them out.
+///
+/// A fingerprint is one SHA-256 over the name of the kind of round, in some rounds a flag, and the
+/// digests of its leaves. A leaf is a piece of what the fingerprint covers, so that every core can
+/// hash another leaf. Two people compare the result, so a change to a name or to the size of a
+/// leaf makes two versions of gapdiff disagree.
+namespace fingerprint
+
+/// The index of a word in the list of 2048.
+pub type Word = u16 where self < 2048
+
+impl Eq for Word {
+    fn eq(a: Self, b: Self) -> bool { a.to_u64() == b.to_u64() }
+}
+
+/// What two people compare: one of 8 colours and three of 2048 words, 36 bits of a digest.
+@derive(Copy, Eq)
+pub struct Fingerprint {
+    pub colour: Colour
+    pub words: [Word; 3]
+}
+
+pub fn Word.text(w: Word) -> str { WORDS[w.to_u64()].clone() }
+
+/// The word that reads `text`, or `None` for one that no fingerprint shows. The list is in order.
+pub fn Word.parse(text: str) -> Option<Word> {
+    let lo: u64 = 0
+    let hi = WORDS.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if WORDS[mid] < text { lo = mid + 1 } else { hi = mid }
+    }
+    if lo < WORDS.len() && WORDS[lo] == text { .Some(Word(lo.to_u16())) } else { .None }
+}
+
+impl Show for Fingerprint {
+    fn show(f: Self, mut out: str) {
+        out.push(f.colour.name())
+        for w in f.words {
+            out.push(" ")
+            out.push(w.text())
+        }
+    }
+}
+
+/// How many lines a leaf covers, counted from the first line of the round. The lines before that
+/// can differ between the two sides, so a leaf that counted from the start of the file would never
+/// match.
+priv const LEAF: u64 = 1024
+
+/// Starts the digest of one kind of round, so that the same lines give different fingerprints in
+/// different kinds of round. The size in front of the name says where it ends.
+priv fn begin(round: str) -> std.crypto.Sha256 {
+    let name = "gapdiff $round"
+    let size: [u8; 8] = [0; 8]
+    std.bytes.store_u64_be_slice(mut size, 0, name.len())
+    let h = std.crypto.Sha256.new()
+    h.update(size)
+    h.update(name)
+    h
+}
+
+priv fn begin_flagged(round: str, flag: bool) -> std.crypto.Sha256 {
+    let h = begin(round)
+    h.update(if flag { b"\x01" } else { b"\x00" })
+    h
+}
+
+/// The colour and the words for the first 36 bits of a digest.
+priv fn finish(mut h: std.crypto.Sha256) -> Fingerprint {
+    let v = std.bytes.load_u64_be(h.finish(), 0)
+    Fingerprint {
+        colour: std.arena.Ordinal.of(v >> 61),
+        words: [word(v >> 50), word(v >> 39), word(v >> 28)],
+    }
+}
+
+priv fn word(bits: u64) -> Word { Word((bits & 0x7FF).to_u16()) }
+
+/// The digests of the leaves from one line on. The rest of a file and every step of the search
+/// from there share them, so they are kept from step to step.
+pub struct Leaves {
+    priv from: u64 = 0
+    priv sums: Vec<[u8; 32]> = []
+}
+
+pub fn Leaves.new() -> Leaves { Leaves {} }
+
+/// The fingerprint that the round's question `asked` shows for `d`.
+pub fn Leaves.show(mut l: Leaves, d: document.Document, asked: protocol.Ask) -> Fingerprint needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    match asked {
+        .Bytes => {
+            let h = begin("bytes")
+            for i in 0..d.chunks() { h.update(d.sum(i)) }
+            finish(mut h)
+        },
+        .Rest(from) => {
+            let h = begin("rest")
+            hash_leaves(mut l, d, from, d.facts.lines, mut h)?
+            finish(mut h)
+        },
+        .Prefix { from, to, cut } => {
+            let h = begin_flagged("prefix", cut)
+            hash_leaves(mut l, d, from, to, mut h)?
+            finish(mut h)
+        },
+        .Window { from, to, cut } => {
+            let r = document.Reader.at_line(d, from)?
+            let sums = Window {}
+            while sums.len < to - from { sums.push(leaf(mut r, d, 1)?) }
+            sums.show(cut)
+        },
+    }
+}
+
+/// Hashes the leaves of the lines from `from` to `to`. The last one is shorter when the lines are
+/// no multiple of `LEAF`, and is kept only if the file ends there.
+priv fn hash_leaves(mut l: Leaves, d: document.Document, from: u64, to: u64, mut h: std.crypto.Sha256) needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    if l.from != from { l = Leaves { from } }
+    let whole = if to == d.facts.lines { (to - from + LEAF - 1) / LEAF } else { (to - from) / LEAF }
+    if whole > l.sums.len() { l.sums.append_move(leaves(d, from, l.sums.len(), whole)?) }
+    for i in 0..whole { h.update(l.sums[i]) }
+    let end = from + whole * LEAF
+    if end < to {
+        let r = document.Reader.at_line(d, end)?
+        h.update(leaf(mut r, d, to - end)?)
+    }
+}
+
+/// Leaves `lo` to `hi` of the lines from `from` on, worked out on every core.
+priv fn leaves(d: document.Document, from: u64, lo: u64, hi: u64) -> Vec<[u8; 32]> needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    let spans = shares(d, lo, hi)
+    let parts = std.tasks.par_map_dynamic(spans, 1) { s => (try leaf_run(d, from, s.0, s.1)) }
+    let out: Vec<[u8; 32]> = Vec.with_capacity(hi - lo)
+    for p in parts {
+        match p { .Ok(sums) => out.append_copy(sums), .Err(e) => fail e }
+    }
+    out
+}
+
+priv fn leaf_run(d: document.Document, from: u64, lo: u64, hi: u64) -> Vec<[u8; 32]> needs { document.Source } fails { document.Fault } {
+    let r = document.Reader.at_line(d, from + lo * LEAF)?
+    let out: Vec<[u8; 32]> = Vec.with_capacity(hi - lo)
+    for i in lo..hi {
+        let start = from + i * LEAF
+        out.push(leaf(mut r, d, std.num.min(LEAF, d.facts.lines - start))?)
+    }
+    out
+}
+
+/// The digest of the next `n` lines, each followed by an LF.
+priv fn leaf(mut r: document.Reader, d: document.Document, n: u64) -> [u8; 32] needs { document.Source } fails { document.Fault } {
+    let h = std.crypto.Sha256.new()
+    r.hash_lines(d, n, mut h)?
+    h.finish()
+}
+
+/// Splits the numbers from `lo` to `hi`, pieces of work on `d`, into ranges for the cores. There
+/// are several for each core, because some take longer than others. A range covers a MiB or more on
+/// average, because two neighbours both read the chunk that they meet in.
+priv fn shares(d: document.Document, lo: u64, hi: u64) -> Vec<(u64, u64)> needs { std.tasks.Tasks } {
+    let n = hi - lo
+    let tasks = std.num.min(n, std.num.min(8 * std.tasks.Tasks.width(), 1 + d.facts.bytes / 1_048_576))
+    [(lo + n * t / tasks, lo + n * (t + 1) / tasks) for t in 0..tasks]
+}
+
+/// The leaves of a realign window: one for each line, so that a search along the file hashes every
+/// line once.
+@derive(Copy)
+priv struct Window {
+    sums: [[u8; 32]; 3] = [[0; 32]; 3]
+    len: u64 = 0
+}
+
+priv fn Window.push(mut w: Window, sum: [u8; 32]) {
+    w.sums[w.len] = sum
+    w.len += 1
+}
+
+priv fn Window.shift(mut w: Window) {
+    if w.len == 0 { return }
+    for i in 1..w.len { w.sums[i - 1] = w.sums[i] }
+    w.len -= 1
+}
+
+priv fn Window.show(w: Window, cut: bool) -> Fingerprint {
+    let h = begin_flagged("window", cut)
+    for i in 0..w.len { h.update(w.sums[i]) }
+    finish(mut h)
+}
+
+/// The first line from `from` on whose window shows these three words. The end of the file counts
+/// as a line.
+///
+/// Each core searches a range of its own up to its first hit, and the first range with one has the
+/// answer. The cores share nothing, so the answer cannot depend on which is faster.
+pub fn find(d: document.Document, from: u64, words: [Word; 3]) -> Option<u64> needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    let spans = shares(d, from, d.facts.lines + 1)
+    // One wave gives every core one range. A hit near the start then ends the search early.
+    let wave = std.num.max(1, std.tasks.Tasks.width())
+    let at: u64 = 0
+    while at < spans.len() {
+        let end = std.num.min(at + wave, spans.len())
+        let hits = std.tasks.par_map_dynamic(spans.view_of()[at..end], 1) { s => (try find_in(d, s.0, s.1, words)) }
+        for h in hits {
+            match h {
+                .Ok(.Some(line)) => return .Some(line),
+                .Ok(.None) => (),
+                .Err(e) => fail e,
+            }
+        }
+        at = end
+    }
+    .None
+}
+
+priv fn find_in(d: document.Document, from: u64, to: u64, words: [Word; 3]) -> Option<u64> needs { document.Source } fails { document.Fault } {
+    let r = document.Reader.at_line(d, from)?
+    let w = Window {}
+    for line in from..to {
+        let end = std.num.min(line + protocol.WINDOW, d.facts.lines)
+        while line + w.len < end { w.push(leaf(mut r, d, 1)?) }
+        if w.show(line + protocol.WINDOW > d.facts.lines).words == words { return .Some(line) }
+        w.shift()
+    }
+    .None
+}

@@ -1,7 +1,7 @@
 # Copyright the gapdiff contributors.
 # SPDX-License-Identifier: Apache-2.0
 
-# Test, lint and build every push to main and every pull request. The last
+# Check, test and build every push to main and every pull request. The last
 # job, CI, passes only if every other job passed, so it is the one check a
 # branch rule needs to require.
 name: CI
@@ -24,14 +24,9 @@ defaults:
   run:
     shell: bash
 
-env:
-  # Use exactly the Go that setup-go installed from go.mod's go line,
-  # and never download another.
-  GOTOOLCHAIN: local
-
 jobs:
-  lint:
-    name: Lint
+  check:
+    name: Check
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -41,43 +36,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            .claude/skills/verify-gapdiff/harness/go.sum
+      - uses: ./.github/actions/blood
 
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16.0
+      - name: Types, ownership and effects
+        # The compiler also proves here that gapdiff has no way to the network
+        # and starts no program, because app/package.blood grants neither.
+        run: blood check
 
-      - name: go.mod and go.sum are tidy
+      - name: Lint
+        run: blood lint
+
+      - name: package.lock is current
         run: |
-          go mod tidy -diff
-          (cd .claude/skills/verify-gapdiff/harness && go mod tidy -diff)
+          blood pkg lock
+          git diff --exit-code -- package.lock
 
-      - name: THIRD_PARTY_NOTICES matches the modules in the binaries
-        run: go run ./scripts/notices -check
-
-      - name: Downloaded modules match go.sum
-        run: |
-          go mod verify
-          (cd .claude/skills/verify-gapdiff/harness && go mod verify)
-
-      - name: govulncheck
-        run: |
-          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-          (cd .claude/skills/verify-gapdiff/harness && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...)
-
-      - name: shellcheck
-        run: |
-          shellcheck --version
-          shellcheck scripts/*.sh .claude/skills/verify-gapdiff/verify .claude/skills/prove-session/prove
+      - name: THIRD_PARTY_NOTICES and the texts in the program are current
+        run: blood run tools -- texts --check
 
       - name: Every source file has the copyright and license lines
-        run: scripts/headers.sh
+        run: blood run tools -- headers
 
   test:
     name: Test on ${{ matrix.os }}
@@ -86,7 +64,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -94,50 +72,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            .claude/skills/verify-gapdiff/harness/go.sum
+      - uses: ./.github/actions/blood
 
-      - name: Test with the race detector, in random order
-        run: go test -race -shuffle=on -count=1 -covermode=atomic -coverprofile=coverage.out ./...
+      - name: Model checks, proofs and properties of what gapdiff decides
+        run: blood test core --timeout 120
 
-      - name: Report coverage
-        if: matrix.os == 'ubuntu-24.04'
-        run: |
-          {
-            echo '### Coverage'
-            echo '```'
-            go tool cover -func=coverage.out | tail -n 1
-            echo '```'
-          } >>"$GITHUB_STEP_SUMMARY"
+      - name: Tests of the program
+        run: blood test app
 
-      - name: Upload coverage
-        if: matrix.os == 'ubuntu-24.04'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage
-          path: coverage.out
-          retention-days: 14
+      - name: Tests of the tools
+        run: blood test tools
 
-      - name: Require 90% statement coverage
-        # After the upload, so that the profile is there to read when this fails.
-        if: matrix.os == 'ubuntu-24.04'
-        run: scripts/coverage.sh coverage.out
-
-      - name: Vet and build the verify harness
-        # The harness drives gapdiff through a pseudo-terminal, which
-        # creack/pty does not offer on Windows.
-        if: runner.os != 'Windows'
-        working-directory: .claude/skills/verify-gapdiff/harness
-        run: |
-          go vet ./...
-          go build ./...
-
-  protocol:
-    name: Prove the comparison protocol
+  sanitizers:
+    name: Tests with the ${{ matrix.sanitizer }} sanitizer
+    env:
+      SANITIZER: ${{ matrix.sanitizer }}
+      # The note about used exceptions would end up in the terminal that drive reads.
+      LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp:print_suppressions=0
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, tsan, ubsan]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -147,157 +102,129 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/blood
 
-      - name: The covered files are the ones the check was confirmed for
-        run: .claude/skills/prove-session/prove stale
+      - name: Install the program that names the functions in a report
+        run: |
+          sudo apt-get install -qq -y --no-install-recommends llvm-18
+          sudo ln -s /usr/bin/llvm-symbolizer-18 /usr/local/bin/llvm-symbolizer
 
-      - name: Every property holds in every scope
-        run: .claude/skills/prove-session/prove
+      # Blood is young, and its ownership checker has known gaps. This looks
+      # for what it misses. The thread sanitizer is slow, so it runs only the
+      # tests in which the code of gapdiff itself shares work between cores.
+      - name: Run the tests
+        run: |
+          tests=()
+          if [ "$SANITIZER" = tsan ]; then
+            tests=(-k "find gives" -k "leaves that" -k "facts and" -k "any range of lines" -k "every fingerprint is")
+          fi
+          blood test core "--$SANITIZER" --timeout 300 "${tests[@]}"
 
-      - name: The check catches every planted break
-        run: .claude/skills/prove-session/prove breaks
+      # The tests above do not reach the file and the terminal.
+      - name: Check the whole program
+        run: |
+          blood build app "--$SANITIZER" -o "$RUNNER_TEMP/gapdiff"
+          blood run drive -- check "$RUNNER_TEMP/gapdiff"
 
-  fuzz:
-    name: Fuzz every target
+  mistakes:
+    name: The tests notice every planted mistake
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-    env:
-      FUZZ_FAILURES: /tmp/gapdiff-fuzz-failures
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/blood
 
-      - name: Fuzz each target for 30 seconds
-        run: scripts/fuzz.sh 30s
+      - name: Plant the mistakes one at a time
+        run: blood run tools -- mistakes
 
-      - name: Collect the inputs that failed
-        # go test writes a failing input to the package's testdata/fuzz.
-        # Committed there, it runs in every go test from then on.
-        if: failure()
-        run: |
-          mkdir -p "$FUZZ_FAILURES"
-          git ls-files --others --exclude-standard -z -- '*/testdata/fuzz/*' |
-            xargs -0 -r cp --parents -t "$FUZZ_FAILURES"
-
-      - name: Upload the inputs that failed
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-failures
-          path: /tmp/gapdiff-fuzz-failures/
-          retention-days: 14
-
-  drive:
-    name: Drive the binary
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+  binaries:
+    name: Binaries
     permissions:
       contents: read
-    env:
-      GAPDIFF_VERIFY_DIR: /tmp/gapdiff-verify
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+    uses: ./.github/workflows/binaries.yml
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            .claude/skills/verify-gapdiff/harness/go.sum
-
-      - name: Build gapdiff and the harness
-        run: |
-          .claude/skills/verify-gapdiff/verify build
-          .claude/skills/verify-gapdiff/verify doctor
-
-      - name: Two people locate the differences
-        run: |
-          fixtures=$GAPDIFF_VERIFY_DIR/work/fixtures
-          .claude/skills/verify-gapdiff/verify pair locate "$fixtures/base.conf" "$fixtures/edited.conf"
-
-      - name: Both sides printed the places diff finds
-        run: .claude/skills/verify-gapdiff/verify agree locate
-
-      - name: Upload the evidence
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: drive-evidence
-          path: /tmp/gapdiff-verify/evidence/
-          retention-days: 14
-
-  build:
-    name: Release build on ${{ matrix.os }}
+  reproducible:
+    name: Build ${{ matrix.platform }} again
+    needs: binaries
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        include:
+          - platform: linux_amd64
+            os: ubuntu-24.04
+            program: gapdiff
+          - platform: linux_arm64
+            os: ubuntu-24.04-arm
+            program: gapdiff
+          - platform: darwin_arm64
+            os: macos-15
+            program: gapdiff
+          - platform: windows_amd64
+            os: windows-2025
+            program: gapdiff.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      PROGRAM: ${{ matrix.program }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/blood
 
-      - name: Build the six archives like a release
-        # release.sh takes its version from a tag on the commit. This tag
-        # exists only in this job's checkout.
+      - name: Build it on another machine
+        run: blood run tools -- build "$PLATFORM" "$RUNNER_TEMP/again"
+
+      - name: Download the first build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binary-${{ matrix.platform }}
+          path: first
+
+      - name: Both builds have the same bytes
         run: |
-          git tag v0.0.0-ci
-          scripts/release.sh v0.0.0-ci dist
-          cat dist/SHA256SUMS
+          openssl dgst -sha256 "$RUNNER_TEMP/again/$PROGRAM" "first/$PLATFORM/$PROGRAM"
+          cmp "$RUNNER_TEMP/again/$PROGRAM" "first/$PLATFORM/$PROGRAM"
 
-      - name: Upload SHA256SUMS
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sums-${{ matrix.os }}
-          path: dist/SHA256SUMS
-          retention-days: 7
-
-  reproducible:
-    name: Every host built the same bytes
-    needs: build
+  pack:
+    name: Pack like a release
+    needs: binaries
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          pattern: sums-*
-          path: sums
+          persist-credentials: false
 
-      - name: Compare SHA256SUMS from Linux, macOS and Windows
+      - uses: ./.github/actions/blood
+
+      - name: Download the binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: binaries
+
+      - name: Pack them, and run what a user unpacks
         run: |
-          files=(sums/*/SHA256SUMS)
-          sha256sum "${files[@]}"
-          if [ "${#files[@]}" -ne 3 ]; then
-            echo "::error::expected SHA256SUMS from 3 hosts, got ${#files[@]}"
-            exit 1
-          fi
-          for f in "${files[@]}"; do
-            if ! cmp -s "${files[0]}" "$f"; then
-              diff "${files[0]}" "$f"
-              exit 1
-            fi
-          done
+          blood run tools -- pack v0.0.0 binaries dist
+          blood run tools -- sbom v0.0.0 sbom.spdx.json
+          (cd dist && sha256sum -c SHA256SUMS)
+          tar -xzf dist/gapdiff_0.0.0_linux_amd64.tar.gz
+          ls -l gapdiff_0.0.0_linux_amd64
+          gapdiff_0.0.0_linux_amd64/gapdiff --version
+          unzip -l dist/gapdiff_0.0.0_windows_amd64.zip
 
   workflows:
     name: Lint the workflows
@@ -310,14 +237,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
       - name: actionlint
         # actionlint 1.7.12, the latest, predates the cache-mode key that
         # GitHub added in September 2026. Only that finding is ignored.
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore 'unexpected key "cache-mode"'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -ignore 'unexpected key "cache-mode"'
 
       - name: zizmor
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
@@ -342,17 +269,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - uses: ./.github/actions/blood
+        if: github.event_name == 'pull_request'
+
       - name: Every commit carries its author's Signed-off-by line
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: scripts/dco.sh "$BASE" "$HEAD"
+        run: blood run tools -- signoff "$BASE" "$HEAD"
 
   ci:
     name: CI
     if: always()
-    needs: [lint, test, protocol, fuzz, drive, build, reproducible, workflows, dco]
+    needs: [check, test, sanitizers, mistakes, binaries, reproducible, pack, workflows, dco]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

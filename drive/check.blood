@@ -1,0 +1,320 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace drive
+
+priv const PAIRS: u64 = 100
+
+/// Checks the program from the outside, and fails with everything that is wrong.
+fn check(program: str) needs {
+    std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Clock, std.tasks.Tasks, pty.PtySys, std.os.Libc
+} fails { Broken } {
+    let dir = try { std.r#test.TempDir.with_prefix("gapdiff")? } catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "cannot make a temporary folder: $kind" },
+    }
+    defer std.r#test.TempDir.close_quiet(move dir)
+    let folder = dir.path()
+    let wrong = command_line(program, folder)?
+    say("command line: ${wrong.len()} wrong")
+    let seeds: Vec<u64> = Vec.from_fn(PAIRS, { i => i })
+    let results = std.tasks.par_map_dynamic(seeds, 1) { seed => try random_pair(program, folder, seed) }
+    let failed: u64 = 0
+    for result in results {
+        if result is .Err(Broken { why }) {
+            failed += 1
+            wrong.push(why.clone())
+        }
+    }
+    say("$PAIRS random pairs against diff: $failed wrong")
+    let others: Vec<(str, std.Result<(), Broken>)> = [
+        ("line endings", try formats(program, folder)),
+        ("a file that changes", try changed_file(program, folder)),
+        ("quitting before the result", try early_end(program, folder)),
+    ]
+    if !program.ends_with(".exe") { others.push(("a redirected input", try redirected(program, folder))) }
+    // Linux gives a size of 0 for the files in /proc, and they still have contents to compare.
+    let sizeless = "/proc/version"
+    if std.sys.Fs.exists(sizeless) ?? false {
+        others.push(("a file without a size", try made_up_file(program, folder, sizeless)))
+        others.push(("a name that is not UTF-8", try odd_name(program, folder)))
+    } else {
+        // macOS and Windows also refuse a file name that is not text.
+        say("a file without a size and a name that is not UTF-8: not checked, because this system has no $sizeless")
+    }
+    for (name, result) in others {
+        say("$name: ${if result is .Err(_) { "wrong" } else { "right" }}")
+        if result is .Err(Broken { why }) { wrong.push("$name: $why") }
+    }
+    if wrong.len() > 0 { fail Broken { why: std.text.join(wrong, "\n\n") } }
+}
+
+/// What the command line must do: the arguments, the exit status, and the start of what it writes
+/// to its output and to its errors.
+priv struct Case { args: Vec<str>, exit: u8, out: str, err: str }
+
+priv fn command_line(program: str, folder: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Broken } {
+    let missing = "$folder/missing"
+    let fifo = "$folder/fifo"
+    let huge = "$folder/huge"
+    let windows = program.ends_with(".exe")
+    if !windows { let _ = run("mkfifo", [fifo.clone()])? }
+    // The file has one byte at its end, and takes no space for the 16 GB before it.
+    let _ = run("dd", ["if=/dev/zero", "of=$huge", "bs=1", "count=1", "seek=16000000000"])?
+    let once = "gapdiff: give exactly one file\n\nUsage: gapdiff <file>\n"
+    let cases: Vec<Case> = [
+        Case { args: ["--help"], exit: 0, out: "Usage: gapdiff <file>\n", err: "" },
+        Case { args: ["-h"], exit: 0, out: "Usage: gapdiff <file>\n", err: "" },
+        Case { args: ["--version"], exit: 0, out: "gapdiff v", err: "" },
+        Case { args: ["--licenses"], exit: 0, out: licenses()?, err: "" },
+        Case { args: [], exit: 2, out: "", err: once.clone() },
+        Case { args: ["a", "b"], exit: 2, out: "", err: once.clone() },
+        Case { args: ["--"], exit: 2, out: "", err: once },
+        Case { args: ["--bogus\x1b[2J"], exit: 2, out: "", err: "gapdiff: unknown option \"--bogus^[[2J\"\n\nUsage: " },
+        Case { args: ["--version", "--bogus"], exit: 2, out: "", err: "gapdiff: unknown option \"--bogus\"" },
+        Case { args: [missing.clone()], exit: 2, out: "", err: "gapdiff: \"$missing\": no such file\n" },
+        Case { args: ["--", "--help"], exit: 2, out: "", err: "gapdiff: \"--help\": no such file\n" },
+        Case { args: [folder.clone()], exit: 2, out: "", err: "gapdiff: \"$folder\" is a directory, give a file\n" },
+        Case { args: [huge.clone()], exit: 2, out: "", err: "gapdiff: \"$huge\" is too large, gapdiff reads at most 16 GB\n" },
+        Case { args: [program.clone()], exit: 2, out: "", err: "gapdiff: run it in a terminal" },
+    ]
+    if !windows {
+        cases.push(Case { args: ["/dev/null"], exit: 2, out: "", err: "gapdiff: \"/dev/null\" is not a regular file\n" })
+        // Nobody writes to the FIFO, so a program that opened it like a file would wait forever.
+        cases.push(Case { args: [fifo.clone()], exit: 2, out: "", err: "gapdiff: \"$fifo\" is not a regular file\n" })
+    }
+    let wrong: Vec<str> = []
+    for case in cases {
+        let command = std.sys.command(program)
+        command.args = case.args.clone()
+        command.timeout_ns = 10_000_000_000
+        match (try std.sys.Process.run_status(command)) {
+            .Ok(ran) => {
+                let fits = ran.status == .Code { code: case.exit }
+                    && if case.out.len() == 0 { ran.stdout.len() == 0 } else { ran.stdout.starts_with(case.out) }
+                    && if case.err.len() == 0 { ran.stderr.len() == 0 } else { ran.stderr.starts_with(case.err) }
+                if !fits { wrong.push("gapdiff ${case.args}: ${ran.status}\n${ran.stdout}\n${ran.stderr}") }
+            },
+            .Err(e) => wrong.push("gapdiff ${case.args} did not run: ${e.kind}"),
+        }
+    }
+    wrong
+}
+
+/// What `--licenses` must print: two files of the repository, each under its title.
+priv fn licenses() -> str needs { std.sys.Fs } fails { Broken } {
+    let rule = "=".repeat(80)
+    let out = ""
+    for (title, path) in [
+        ("gapdiff, under the Apache License 2.0", "LICENSE"),
+        ("The code and data from other projects in gapdiff", "THIRD_PARTY_NOTICES"),
+    ] {
+        if out.len() > 0 { out.push("\n") }
+        out.push("$rule\n$title\n$rule\n${load(path)?}")
+    }
+    out
+}
+
+/// Writes two files that differ in random places, plays them, and compares the places that both
+/// people get with those that `diff` finds. Every line is unique and the places lie apart, so
+/// there is one right answer.
+priv fn random_pair(program: str, folder: str, seed: u64) needs {
+    std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc
+} fails { Broken } {
+    let r = std.rand.seeded(seed)
+    let (a, b) = ("", "")
+    // Pair 0 has no places, so it checks two identical files.
+    let places = if seed == 0 { 0 } else { r.below(5) }
+    for place in 0..places + 1 {
+        for line in 0..4 + r.below(12) {
+            a.push("line $line of part $place\n")
+            b.push("line $line of part $place\n")
+        }
+        if place == places { break }
+        let kind = r.below(3)
+        for line in 0..1 + r.below(3) {
+            if kind != 0 { a.push("only A has $line in $place\n") }
+            if kind != 1 { b.push("only B has $line in $place\n") }
+        }
+    }
+    let files = ["$folder/$seed-a.txt", "$folder/$seed-b.txt"]
+    save(files[0], a)?
+    save(files[1], b)?
+    let size = [(80u16, 24u16), (60, 12), (132, 50)][r.below(3)]
+    let played = play(program, files, size)?
+    let ranges = diff(files)?
+    for side in 0..2u64 {
+        let name = "$seed-${["a", "b"][side]}.txt"
+        let expected = says(name, ranges, side)
+        let status: u32 = if ranges.len() == 0 { 0 } else { 1 }
+        let Ended { exit, printed, .. } = played.ended[side]
+        if printed != expected || exit != status {
+            fail Broken {
+                why: "pair $seed at ${size.0} by ${size.1}\n${played.transcript}$name exits with $exit and prints\n$printed\nbut diff says\n$expected",
+            }
+        }
+    }
+}
+
+priv fn save(path: str, text: str) needs { std.sys.Fs } fails { Broken } {
+    try { std.sys.Fs.write(path, std.bytes.of_str(text).view_of().to_vec())? } catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "cannot write $path: $kind" },
+    }
+}
+
+/// Changes a file in place. `save` puts a new file under the same name, and gapdiff would go on
+/// with the one that it has open.
+priv fn overwrite(path: str, text: str) needs { std.sys.Fs } fails { Broken } {
+    try {
+        let fd = std.sys.Fs.open(path, .WriteOnly)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, text)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "cannot change $path: $kind" },
+    }
+}
+
+priv fn load(path: str) -> str needs { std.sys.Fs } fails { Broken } {
+    match (try std.sys.Fs.read(path)) {
+        .Ok(bytes) => std.bytes.to_str(bytes) ?? fail Broken { why: "$path is not UTF-8 text" },
+        .Err(e) => fail Broken { why: "cannot read $path: ${e.kind}" },
+    }
+}
+
+/// Runs a program of the system and gives its output. `diff` exits with 1 when files differ.
+priv fn run(program: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Broken } {
+    let command = std.sys.command(program)
+    command.args = args.clone()
+    let ran = try { std.sys.Process.run_status(command)? } catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "cannot run $program: $kind" },
+    }
+    if ran.status is .Code { code } && (code == 0 || program == "diff" && code == 1) { return ran.stdout.clone() }
+    fail Broken { why: "$program ${std.text.join(args, " ")}: ${ran.status}\n${ran.stderr}" }
+}
+
+/// The range lines of `diff`, such as `40a41,43`.
+priv fn diff(files: [str; 2]) -> Vec<str> needs { std.sys.Process } fails { Broken } {
+    let found = run("diff", [files[0].clone(), files[1].clone()])?
+    let out: Vec<str> = []
+    for line in std.text.split(found, "\n") {
+        if line.len() > 0 && line.byte(0) >= '0' && line.byte(0) <= '9' { out.push(line.clone()) }
+    }
+    out
+}
+
+/// What gapdiff prints on one side when it finds what `diff` found. `a` in a range adds lines
+/// that only B has, `d` deletes lines that only A has, and `c` changes lines of both.
+priv fn says(name: str, ranges: Vec<str>, side: u64) -> str {
+    if ranges.len() == 0 { return "$name: identical on both machines" }
+    let out = "$name: differs in ${ranges.len()} place${if ranges.len() == 1 { "" } else { "s" }}"
+    for range in ranges {
+        let op = if range.contains("a") { "a" } else if range.contains("d") { "d" } else { "c" }
+        let lines = std.text.split(std.text.split(range, op)[side], ",")
+        let first = lines[0].clone()
+        let last = lines[lines.len() - 1].clone()
+        let gap = op == ["a", "d"][side]
+        out.push(if gap && first == "0" {
+            "\n  Before line 1, the other side has extra lines"
+        } else if gap {
+            "\n  After line $first, the other side has extra lines"
+        } else if first == last {
+            "\n  Line $first"
+        } else {
+            "\n  Lines $first to $last"
+        })
+    }
+    out
+}
+
+/// Two files with the same lines and other line endings differ in their format only.
+priv fn formats(program: str, folder: str) needs { std.sys.Fs, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let files = ["$folder/unix.txt", "$folder/dos.txt"]
+    save(files[0], "one\ntwo\nthree\n")?
+    save(files[1], "one\r\ntwo\r\nthree\r\n")?
+    let played = play(program, files, (80, 24))?
+    for side in 0..2u64 {
+        let Ended { exit, printed, .. } = played.ended[side]
+        if exit != 1 || !printed.contains("same lines, different format") {
+            fail Broken { why: "${files[side]} exits with $exit and prints\n$printed" }
+        }
+    }
+}
+
+/// A file that changes after gapdiff read it must give no result.
+priv fn changed_file(program: str, folder: str) needs { std.sys.Fs, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let file = "$folder/changing.txt"
+    save(file, "one\ntwo\nthree\n")?
+    let (_, ended) = with_gapdiff("solo", program, file, (80, 24)) { mut s =>
+        let _ = s.wait_for("the first screen") { seen => seen.step == 1 }?
+        overwrite(file, "one\nTWO\nthree\n")?
+        s.press("d")
+        let _ = s.wait_for("the news that the file changed") { seen => seen.text().contains("changed") }?
+        s.press("q")
+    }?
+    // The path makes the message longer than a row of the terminal.
+    if ended.exit != 2 || !ended.printed.replace("\n", "").contains("the file changed while gapdiff ran") {
+        fail Broken { why: "exits with ${ended.exit} and prints\n${ended.printed}" }
+    }
+}
+
+/// Without a result, nothing may look like one, and the terminal gets its title back.
+priv fn early_end(program: str, folder: str) needs { std.sys.Fs, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let file = "$folder/early.txt"
+    save(file, "one\ntwo\nthree\n")?
+    for key in ["q", "ctrl+c"] {
+        let (title, ended) = with_gapdiff("solo", program, file, (80, 24)) { mut s =>
+            let _ = s.wait_for("the first screen") { seen => seen.step == 1 }?
+            s.press("d")
+            let _ = s.wait_for("the second step") { seen => seen.step == 2 }?
+            s.press(key)
+            s.emulator.title()
+        }?
+        if title != "gapdiff early.txt" || ended.title != "" || ended.exit != 2 || ended.printed != "" {
+            fail Broken { why: "$key exits with ${ended.exit}, the title was \"$title\" and is \"${ended.title}\", and it prints\n${ended.printed}" }
+        }
+    }
+}
+
+priv fn script(path: str, commands: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Broken } {
+    save(path, "#!/bin/sh\n$commands\n")?
+    let _ = run("chmod", ["+x", path.clone()])?
+    path.clone()
+}
+
+/// Linux allows any bytes in a file name, and old files have names from before UTF-8.
+priv fn odd_name(program: str, folder: str) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let script = script("$folder/odd.sh", "name=\"$$1$$(printf '\\351').txt\"\necho one > \"$$name\"\nexec \"$program\" \"$$name\"")?
+    let (seen, _) = with_gapdiff("solo", script, "$folder/caf", (80, 24)) { mut s =>
+        let seen = s.wait_for("the first screen") { seen => seen.step == 1 }?
+        s.press("q")
+        seen
+    }?
+    if !seen.rows[0].starts_with("gapdiff  caf\\xE9.txt ") { fail Broken { why: "the first row is ${seen.rows[0]}" } }
+}
+
+/// `xargs gapdiff` and a loop that reads file names use the standard input for something else.
+/// The keys then come from the terminal all the same.
+priv fn redirected(program: str, folder: str) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let file = "$folder/redirected.txt"
+    save(file, "one\n")?
+    let script = script("$folder/redirected.sh", "echo \"$$1\" | xargs \"$program\"")?
+    let (_, ended) = with_gapdiff("solo", script, file, (80, 24)) { mut s =>
+        let _ = s.wait_for("the first screen") { seen => seen.step == 1 }?
+        s.press("s")
+        let _ = s.wait_for("the result") { seen => seen.round is .Some(.Result) }?
+        s.press("q")
+    }?
+    if ended.exit != 0 || ended.printed != "redirected.txt: identical on both machines" {
+        fail Broken { why: "exits with ${ended.exit} and prints\n${ended.printed}" }
+    }
+}
+
+/// A file that the system makes up must be the same as a copy of what it holds.
+priv fn made_up_file(program: str, folder: str, source: str) needs { std.sys.Fs, std.sys.Clock, pty.PtySys, std.os.Libc } fails { Broken } {
+    let copy = "$folder/version"
+    save(copy, load(source)?)?
+    let played = play(program, [source.clone(), copy], (80, 24))?
+    for side in 0..2u64 {
+        let Ended { exit, printed, .. } = played.ended[side]
+        if exit != 0 { fail Broken { why: "exits with $exit and prints\n$printed" } }
+    }
+}

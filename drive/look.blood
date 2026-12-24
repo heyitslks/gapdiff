@@ -1,0 +1,88 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace drive
+
+/// The rounds, by the words that a person sees first.
+@derive(Copy, Eq, Show)
+enum Round { Bytes, Rest, Search, Realign, Result }
+
+struct Seen {
+    rows: Vec<str>
+    step: u64
+    round: Option<Round>
+    /// The three words and the name of the colour, read from the coloured block.
+    fingerprint: str
+    /// What is wrong with the block, such as a name that is not its colour.
+    wrong: Option<str>
+    /// The line of the cursor `▶`, or the largest number at the end of the file.
+    cursor: Option<u64>
+    /// The cursor is on the first line that differs.
+    home: bool
+}
+
+/// The colours as people name them, by the values that terminals get.
+priv const COLOURS: [(u32, str); 8] = [
+    (0xE6194B, "red"), (0xF58231, "orange"), (0xFFE119, "yellow"), (0x3CB44B, "green"),
+    (0x42D4F4, "cyan"), (0x4363D8, "blue"), (0x911EB4, "purple"), (0xF032E6, "pink"),
+]
+
+const END_OF_FILE: u64 = std.u64.MAX
+
+fn Seen.text(s: Seen) -> str { std.text.join(s.rows, "\n") }
+
+fn look(t: vt.Terminal) -> Seen {
+    let rows = Vec.from_fn(t.rows(), { row => t.row_text(row) })
+    let (fingerprint, wrong) = block(t, rows)
+    let cursor: Option<u64> = .None
+    let home = false
+    for row in 0..rows.len() {
+        if !rows[row].starts_with("▶") { continue }
+        let words = std.text.split_whitespace(rows[row])
+        if words.len() < 2 { continue }
+        cursor = .Some(std.num.parse_u64(words[1]) ?? END_OF_FILE)
+        home = row == 0 || !rows[row - 1].starts_with("≠")
+    }
+    Seen { step: step(rows[0]), round: round(rows), rows, fingerprint, wrong, cursor, home }
+}
+
+priv fn step(header: str) -> u64 {
+    let words = std.text.split_whitespace(header)
+    let n = words.len()
+    if n < 2 || words[n - 2] != "Step" { return 0 }
+    std.num.parse_u64(words[n - 1]) ?? 0
+}
+
+/// The round, from the first line of text below the header. Lines of the file further down can
+/// start with the same words.
+priv fn round(rows: Vec<str>) -> Option<Round> {
+    for row in 1..rows.len() {
+        let line = rows[row].trim()
+        if line.len() == 0 { continue }
+        if line.starts_with("Whole file, exact bytes") { return .Some(.Bytes) }
+        if line.starts_with("Every") { return .Some(.Rest) }
+        if line.starts_with("Move to where both files agree again") { return .Some(.Realign) }
+        if line.starts_with("Result") { return .Some(.Result) }
+        for start in ["Line", "The lines after", "The first lines"] {
+            if line.starts_with(start) { return .Some(.Search) }
+        }
+        return .None
+    }
+    .None
+}
+
+/// Reads the coloured block: its text, and whether the name printed on it is its colour.
+priv fn block(t: vt.Terminal, rows: Vec<str>) -> (str, Option<str>) {
+    for row in 0..rows.len() {
+        let .Rgb { r, g, b } = t.style_at(row, 0).bg.to_color() else { continue }
+        let text = rows[row].trim()
+        if text.len() == 0 { continue }
+        let shown = r.to_u32() << 16 | g.to_u32() << 8 | b.to_u32()
+        for (value, name) in COLOURS {
+            if value != shown { continue }
+            return (text.clone(), if text.ends_with(" $name") { .None } else { .Some("a $name block says: $text") })
+        }
+        return (text.clone(), .Some("no fingerprint has the colour of this block: $text"))
+    }
+    ("", .None)
+}

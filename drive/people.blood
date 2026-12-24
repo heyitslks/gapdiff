@@ -1,0 +1,101 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+namespace drive
+
+/// What two people have after a comparison.
+struct Played {
+    /// What they saw and pressed, a line for each step.
+    transcript: str
+    ended: [Ended; 2]
+}
+
+/// Plays two people who run gapdiff on two files. They press `s` when both screens show the same
+/// and `d` when not. Where the files go on differing, each of them moves until both screens show
+/// the same again, as close to the first difference as possible.
+fn play(program: str, files: [str; 2], size: (u16, u16)) -> Played needs {
+    pty.PtySys, std.os.Libc, std.sys.Clock
+} fails { Broken } {
+    let ((transcript, second), first) = with_gapdiff("A", program, files[0], size) { mut a =>
+        with_gapdiff("B", program, files[1], size) { mut b =>
+            let said = converse(mut a, mut b)?
+            a.press("q")
+            b.press("q")
+            said
+        }?
+    }?
+    Played { transcript, ended: [first, second] }
+}
+
+priv fn converse(mut a: Session, mut b: Session) -> str needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { Broken } {
+    let said = ""
+    let step = 1
+    loop {
+        let seen_a = a.at_step(step)?
+        let seen_b = b.at_step(step)?
+        if seen_a.round != seen_b.round {
+            fail Broken { why: "the screens are in different rounds\n${seen_a.text()}\n${seen_b.text()}" }
+        }
+        let .Some(round) = seen_a.round else { break }
+        if round == .Result { break }
+        let key = "s"
+        let note = ""
+        if round == .Realign {
+            let (down_a, down_b) = closest(a.walk()?, b.walk()?)?
+            seen_a = a.move_down(down_a)?
+            seen_b = b.move_down(down_b)?
+            note = "  A moves $down_a, B moves $down_b"
+        } else if seen_a.fingerprint != seen_b.fingerprint {
+            key = "d"
+        }
+        said.push("step $step  $round  A ${seen_a.fingerprint}  B ${seen_b.fingerprint}$note  $key\n")
+        a.press(key)
+        b.press(key)
+        step += 1
+    }
+    said
+}
+
+/// The screen of a step, once it shows the block or the result.
+priv fn Session.at_step(mut s: Session, step: u64) -> Seen needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { Broken } {
+    let seen = s.wait_for("step $step") { seen =>
+        seen.step == step && match seen.round { .None => false, .Some(r) => r == .Result || seen.fingerprint.len() > 0 }
+    }?
+    if seen.wrong is .Some(why) { fail Broken { why: "${s.name}: $why\n${seen.text()}" } }
+    seen
+}
+
+/// Moves to the first line that differs, and then `lines` lines down.
+priv fn Session.move_down(mut s: Session, lines: u64) -> Seen needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { Broken } {
+    s.press("g")
+    let seen = s.wait_for("the cursor on the first line that differs") { seen => seen.cursor is .Some(_) && seen.home }?
+    for _ in 0..lines { seen = s.next_line(seen)? }
+    seen
+}
+
+priv fn Session.next_line(mut s: Session, from: Seen) -> Seen needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { Broken } {
+    let at = from.cursor
+    s.press("j")
+    s.wait_for("the cursor on another line") { seen => seen.cursor is .Some(_) && seen.cursor != at }?
+}
+
+/// Reads the fingerprint at every line from the first that differs to the end of the file.
+priv fn Session.walk(mut s: Session) -> Vec<str> needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { Broken } {
+    let seen = s.move_down(0)?
+    let read: Vec<str> = [seen.fingerprint.clone()]
+    while seen.cursor != .Some(END_OF_FILE) {
+        seen = s.next_line(seen)?
+        read.push(seen.fingerprint.clone())
+    }
+    read
+}
+
+/// The first two places with the same fingerprint, by the lines that both people move together.
+priv fn closest(a: Vec<str>, b: Vec<str>) -> (u64, u64) fails { Broken } {
+    for total in 0..a.len() + b.len() {
+        for i in 0..std.num.min(total + 1, a.len()) {
+            if total - i < b.len() && a[i] == b[total - i] { return (i, total - i) }
+        }
+    }
+    fail Broken { why: "no two places show the same fingerprint" }
+}

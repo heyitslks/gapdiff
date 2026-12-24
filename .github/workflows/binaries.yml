@@ -1,0 +1,89 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+# Build gapdiff for every platform with the settings of a release, and drive
+# each binary on its own platform. CI and a release both build through this
+# workflow, so CI tests the bytes that a release ships.
+#
+# Each platform builds on a runner of its own, because Blood links binaries
+# for macOS only on macOS, and those for Windows only on Windows.
+name: Binaries
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: What every binary must print as its version, such as v1.2.3. Empty for any.
+        type: string
+        default: ""
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux_amd64
+            os: ubuntu-24.04
+            program: gapdiff
+          - platform: linux_arm64
+            os: ubuntu-24.04-arm
+            program: gapdiff
+          - platform: darwin_arm64
+            os: macos-15
+            program: gapdiff
+          - platform: windows_amd64
+            os: windows-2025
+            program: gapdiff.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      PROGRAM: dist/${{ matrix.platform }}/${{ matrix.program }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/blood
+
+      - name: Build gapdiff
+        run: blood run tools -- build "$PLATFORM" "dist/$PLATFORM"
+
+      - name: The version is the one to build
+        run: |
+          printed=$("$PROGRAM" --version)
+          echo "$printed"
+          [ -z "$VERSION" ] || [ "$printed" = "gapdiff $VERSION" ]
+
+      - name: The Linux binary is static
+        if: runner.os == 'Linux'
+        run: |
+          file "$PROGRAM"
+          if readelf --program-headers "$PROGRAM" | grep INTERP; then
+            echo "::error::the binary needs a dynamic loader"
+            exit 1
+          fi
+
+      - name: Two people compare files with it
+        run: blood run drive -- check "$PROGRAM"
+
+      - name: Upload the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,555 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// Two people compare every pair of small files, and make every choice they can. The models here
+/// call `Round.next` and `Round.ask` themselves, so there is no second description of the protocol
+/// that could drift from the program.
+///
+/// `Meeting` is two honest people: they press "same" exactly when both screens show the same.
+/// `Alone` is one side whose person presses anything.
+namespace protocol
+
+/// A file as the protocol sees it: its lines, and everything that a comparison of lines ignores.
+@derive(Eq)
+struct Paper {
+    lines: Vec<u8>
+    format: u8 = 0
+}
+
+/// One planted mistake per property, to show that the check can fail.
+@derive(Copy, Eq, Show)
+enum Break {
+    None,
+    /// The search goes on past the end of the file. Honest people never get there: a prefix that
+    /// the end cuts is all that is left, and they already said that it differs.
+    IgnoreTheCut,
+    /// The search reports the line after the first that differs.
+    SearchOneTooFar,
+    /// The search reports the line before the first that differs.
+    SearchOneTooShort,
+    /// The next round starts one line after the cursor and leaves that line out.
+    SkipALine,
+    /// Every result without a place says "identical".
+    FormatIsIdentical,
+    /// A realign near the end of the file ends the comparison one line early.
+    StopNearTheEnd,
+    /// The place ends one line early.
+    ShortPlace,
+    /// The search starts over at its first step for ever.
+    NeverNarrow,
+}
+
+priv fn broken_next(b: Break, round: Round, places: u64, answer: Answer, lines: u64) -> Option<Next> {
+    let .Some(to) = round.next(places, answer, lines) else { return .None }
+    match b {
+        .IgnoreTheCut => if round is .Search { from, same, differ: .None } && answer is .Same && to.round is .Done(_) {
+            return .Some(Next { round: .Search { from, same: probe(same, .None), differ: .None } })
+        },
+        .SearchOneTooFar => if round is .Search { .. } && to.round is .Realign { start, .. } && start < lines {
+            return .Some(Next { round: .Realign { start: start + 1, cursor: start + 1 } })
+        },
+        .SearchOneTooShort => if round is .Search { .. } && to.round is .Realign { start, .. } && start > 0 {
+            return .Some(Next { round: .Realign { start: start - 1, cursor: start - 1 } })
+        },
+        .SkipALine => if to.round is .Rest(from) && from > 0 && from < lines {
+            return .Some(Next { round: .Rest(from + 1), found: to.found })
+        },
+        .FormatIsIdentical => if to.round is .Done(.FormatOnly) { return .Some(Next { round: .Done(.Identical) }) },
+        .StopNearTheEnd => if to.round is .Rest(from) && to.found is .Some(_) && from + WINDOW + 1 > lines {
+            return .Some(Next { round: .Done(.Differs), found: to.found })
+        },
+        .ShortPlace => if to.found is .Some(p) && p.end > p.start {
+            return .Some(Next { round: to.round, found: .Some(Place { start: p.start, end: p.end - 1 }) })
+        },
+        .NeverNarrow => if round is .Search { from, .. } && answer is .Different {
+            return .Some(Next { round: .Search { from, same: 0, differ: .None } })
+        },
+        .None => (),
+    }
+    .Some(to)
+}
+
+@derive(Eq, Hash)
+struct Side {
+    paper: u64
+    round: Round
+    places: Vec<Place>
+}
+
+@derive(Eq, Hash)
+struct Pair { a: Side, b: Side }
+
+@derive(Copy, Eq, Show)
+enum Turn {
+    /// Both press the key that the two screens call for.
+    Press { answer: Answer },
+    /// Both move to these lines, where the screens match, and press "same".
+    Meet { a: u64, b: u64 },
+}
+
+/// Two honest people with any two of these files.
+struct Meeting {
+    papers: Vec<Paper>
+    /// The pairs to compare, as indexes into `papers`.
+    pairs: Vec<(u64, u64)>
+    planted: Break = .None
+}
+
+/// Whether two screens show the same, for people whose fingerprints never collide.
+fn looks_same(a: Paper, x: Ask, b: Paper, y: Ask) -> bool {
+    match (x, y) {
+        (.Bytes, .Bytes) => a == b,
+        (.Rest(f), .Rest(g)) => a.lines.view_of()[f..].eq(b.lines.view_of()[g..]),
+        (.Prefix { from: f, to: t, cut: c }, .Prefix { from: g, to: u, cut: d }) =>
+            c == d && a.lines.view_of()[f..t].eq(b.lines.view_of()[g..u]),
+        (.Window { from: f, to: t, cut: c }, .Window { from: g, to: u, cut: d }) =>
+            c == d && a.lines.view_of()[f..t].eq(b.lines.view_of()[g..u]),
+        _ => false,
+    }
+}
+
+/// Files that a state breaks the property `sentence`.
+priv fn broke(mut bad: Vec<verify.FailureId>, sentence: str) {
+    bad.push(verify.FailureId.invariant(sentence, .Custom("property")))
+}
+
+priv fn kind(r: Round) -> u64 {
+    match r { .Bytes => 0, .Rest(_) => 1, .Search { .. } => 2, .Realign { .. } => 3, .Done(_) => 4 }
+}
+
+/// Where the side's unsettled lines start.
+priv fn settled_to(s: Side) -> u64 {
+    if s.places.len() == 0 { 0 } else { s.places[s.places.len() - 1].end }
+}
+
+priv fn take(m: Meeting, s: Side, answer: Answer) -> Option<Side> {
+    let .Some(to) = broken_next(m.planted, s.round, s.places.len(), answer, m.papers[s.paper].lines.len()) else { return .None }
+    let places = s.places.clone()
+    if to.found is .Some(p) { places.push(p) }
+    .Some(Side { paper: s.paper, round: to.round, places })
+}
+
+/// The pairs of cursors that two people can stop at in a realign round.
+priv fn meets(m: Meeting, s: Pair, mut out: Vec<Turn>) {
+    if s.a.round is .Realign { start: i0, .. } && s.b.round is .Realign { start: j0, .. } {
+        let a = m.papers[s.a.paper]
+        let b = m.papers[s.b.paper]
+        for i in i0..a.lines.len() + 1 {
+            for j in j0..b.lines.len() + 1 {
+                let x = Round.ask(.Realign { start: i0, cursor: i }, a.lines.len())
+                let y = Round.ask(.Realign { start: j0, cursor: j }, b.lines.len())
+                if x is .Some(p) && y is .Some(q) && looks_same(a, p, b, q) { out.push(.Meet { a: i, b: j }) }
+            }
+        }
+    }
+}
+
+impl verify.Model<Pair, Turn> for Meeting {
+    fn init(m: Self, mut out: Vec<Pair>) {
+        for p in m.pairs {
+            out.push(Pair {
+                a: Side { paper: p.0, round: .Bytes, places: [] },
+                b: Side { paper: p.1, round: .Bytes, places: [] },
+            })
+        }
+    }
+
+    fn actions(m: Self, s: Pair, mut out: Vec<Turn>) {
+        let a = m.papers[s.a.paper]
+        let b = m.papers[s.b.paper]
+        if s.a.round is .Realign { .. } {
+            meets(m, s, mut out)
+        } else if s.a.round.ask(a.lines.len()) is .Some(x) && s.b.round.ask(b.lines.len()) is .Some(y) {
+            out.push(.Press(if looks_same(a, x, b, y) { .Same } else { .Different }))
+        }
+    }
+
+    fn step(m: Self, s: Pair, t: Turn) -> Option<Pair> {
+        let (a, b) = (s.a.clone(), s.b.clone())
+        let answer: Answer = match t {
+            .Press(x) => x,
+            .Meet { a: i, b: j } => {
+                if a.round is .Realign { start, .. } { a.round = .Realign { start, cursor: i } }
+                if b.round is .Realign { start, .. } { b.round = .Realign { start, cursor: j } }
+                .Same
+            },
+        }
+        let .Some(na) = take(m, a, answer) else { return .None }
+        let .Some(nb) = take(m, b, answer) else { return .None }
+        .Some(Pair { a: na, b: nb })
+    }
+
+    fn check(m: Self, s: Pair, mut bad: Vec<verify.FailureId>) {
+        let a = m.papers[s.a.paper]
+        let b = m.papers[s.b.paper]
+        if kind(s.a.round) != kind(s.b.round) {
+            broke(mut bad, "both sides are in the same round")
+            return
+        }
+        for side in [s.a.clone(), s.b.clone()] {
+            if !inside(side.round, m.papers[side.paper].lines.len()) {
+                broke(mut bad, "a round stays inside the file")
+                return
+            }
+        }
+        check_places(a, b, s, mut bad)
+        if s.a.round is .Realign { start: i, .. } && s.b.round is .Realign { start: j, .. } {
+            if !first_difference(a.lines, settled_to(s.a), i, b.lines, settled_to(s.b), j) {
+                broke(mut bad, "a search ends at the first line that differs")
+            }
+            let stops: Vec<Turn> = []
+            meets(m, s, mut stops)
+            if stops.is_empty() { broke(mut bad, "two people can always meet again") }
+        }
+        if s.a.round is .Done(x) && s.b.round is .Done(y) {
+            let truth: Outcome = if a == b { .Identical } else if a.lines == b.lines { .FormatOnly } else { .Differs }
+            if x != truth || y != truth { broke(mut bad, "the result is true") }
+            let (i, j) = (settled_to(s.a), settled_to(s.b))
+            if !(x is .Identical) && !a.lines.view_of()[i..].eq(b.lines.view_of()[j..]) {
+                broke(mut bad, "every line outside the places is the same")
+            }
+        }
+    }
+}
+
+priv fn inside(r: Round, lines: u64) -> bool {
+    match r {
+        .Bytes | .Done(_) => true,
+        .Rest(from) => from <= lines,
+        .Search { from, same, differ } => from + same <= lines && (differ ?? (same + 2)) > same + 1,
+        .Realign { start, cursor } => start <= cursor && cursor <= lines,
+    }
+}
+
+/// Whether line `i` of `a` and line `j` of `b` are the first that differ after `i0` and `j0`.
+priv fn first_difference(a: Vec<u8>, i0: u64, i: u64, b: Vec<u8>, j0: u64, j: u64) -> bool {
+    if i < i0 || j < j0 || !a.view_of()[i0..i].eq(b.view_of()[j0..j]) { return false }
+    if i == a.len() || j == b.len() { i < a.len() || j < b.len() } else { a[i] != b[j] }
+}
+
+/// The places pair up, and the lines between two of them are the same on both sides.
+priv fn check_places(a: Paper, b: Paper, s: Pair, mut bad: Vec<verify.FailureId>) {
+    if s.a.places.len() != s.b.places.len() {
+        broke(mut bad, "both sides list the same places")
+        return
+    }
+    let i: u64 = 0
+    let j: u64 = 0
+    for n in 0..s.a.places.len() {
+        let (p, q) = (s.a.places[n], s.b.places[n])
+        if p.start == p.end && q.start == q.end {
+            broke(mut bad, "no place is empty on both sides")
+        }
+        if p.start < i || q.start < j || p.end < p.start || q.end < q.start || !a.lines.view_of()[i..p.start].eq(b.lines.view_of()[j..q.start]) {
+            broke(mut bad, "every line outside the places is the same")
+            return
+        }
+        i = p.end
+        j = q.end
+    }
+}
+
+impl verify.Named<Turn> for Meeting {
+    fn action_name(_m: Self, t: Turn) -> str { "$t" }
+}
+
+priv enum Goal { TheResult }
+
+/// The models assume nothing about who acts next.
+@derive(Copy, Eq)
+priv enum Law { None }
+
+impl verify.Temporal<Pair, Turn, Goal, Law> for Meeting {
+    fn holds(_m: Self, _p: Goal, s: Pair) -> bool { s.a.round is .Done(_) }
+    fn properties(_m: Self, mut props: Vec<verify.Property<Goal>>, mut _fair: Vec<verify.Fairness<Law>>) {
+        props.push(.Eventually(.TheResult))
+    }
+}
+
+/// Every file of at most `len` lines that are each one of `letters`, in each of `formats` formats.
+fn papers(len: u64, letters: u8, formats: u8) -> Vec<Paper> {
+    let texts: Vec<Vec<u8>> = [[]]
+    let from: u64 = 0
+    for _n in 0..len {
+        let to = texts.len()
+        for i in from..to {
+            for c in 0..letters {
+                let t = texts[i].clone()
+                t.push(c)
+                texts.push(t)
+            }
+        }
+        from = to
+    }
+    let out: Vec<Paper> = []
+    for t in texts {
+        for f in 0..formats { out.push(Paper { lines: t.clone(), format: f }) }
+    }
+    out
+}
+
+fn every_pair(move of: Vec<Paper>, planted: Break) -> Meeting {
+    let n = of.len()
+    let pairs = [(i / n, i % n) for i in 0..n * n]
+    Meeting { papers: of, pairs, planted }
+}
+
+priv fn judge(move m: Meeting) -> verify.Proof<Turn> {
+    let spec = verify.spec<Meeting, Pair, Turn>(move m)
+    let walked = spec.try_explore(verify.ExploreOptions { name: "meeting" })
+    if !(walked.verdict is .Proved { .. }) { return walked.verdict.clone() }
+    spec.try_liveness(walked.space, verify.LivenessOptions {})
+}
+
+test "two honest people reach a true result for every pair of files of up to 8 lines" {
+    let of = papers(8, 2, 1)
+    let n = of.len()
+    provide { std.tasks.PoolTasks } {
+        // Each file against the others is a walk of its own, so all cores can take part. Both sides
+        // follow the same rules, so a pair stands for its mirror image too.
+        let proofs = std.tasks.par_map_dynamic([a for a in 0..n], 1) { a => judge(Meeting { papers: of.clone(), pairs: [(a, b) for b in 0..a + 1] }) }
+        for proof in proofs { proof.assert_proved() }
+    }
+}
+
+/// Every way to change, insert or delete one line of `of`. The new line is unlike every other.
+priv fn edits(of: Vec<u8>, new: u8) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = []
+    for at in 0..of.len() + 1 {
+        out.push(spliced(of, at, .Some(new), at))
+        if at < of.len() {
+            out.push(spliced(of, at, .Some(new), at + 1))
+            out.push(spliced(of, at, .None, at + 1))
+        }
+    }
+    out
+}
+
+/// The lines of `of` before `to`, then `new`, then the lines from `from` on.
+fn spliced(of: Vec<u8>, to: u64, new: Option<u8>, from: u64) -> Vec<u8> {
+    let out = of.slice(0, to)
+    if new is .Some(c) { out.push(c) }
+    for i in from..of.len() { out.push(of[i]) }
+    out
+}
+
+/// A file of `lines` lines that are all different, and every other file of the list against it.
+priv fn against(lines: u8, others: Vec<Vec<u8>>) -> Meeting {
+    let papers: Vec<Paper> = [Paper { lines: [c for c in 0..lines] }]
+    for o in others { papers.push(Paper { lines: o.clone() }) }
+    let pairs = [(0u64, i + 1) for i in 0..others.len()]
+    Meeting { papers, pairs }
+}
+
+test "one edit anywhere in a file of up to 100 lines is found" {
+    provide { std.tasks.PoolTasks } {
+        let proofs = std.tasks.par_map_dynamic([n for n in 0..101u8], 1) { n => judge(against(n, edits([c for c in 0..n], 200))) }
+        for proof in proofs { proof.assert_proved() }
+    }
+}
+
+test "two edits anywhere in a file of up to 18 lines are found" {
+    provide { std.tasks.PoolTasks } {
+        let proofs = std.tasks.par_map_dynamic([n for n in 0..19u8], 1) { n =>
+            let twice: Vec<Vec<u8>> = []
+            for once in edits([c for c in 0..n], 200) { twice.append_move(edits(once, 201)) }
+            judge(against(n, twice))
+        }
+        for proof in proofs { proof.assert_proved() }
+    }
+}
+
+test "two honest people tell files apart that differ only in their format" {
+    judge(every_pair(papers(3, 2, 2), .None)).assert_proved()
+}
+
+/// What the check says about one planted mistake in files of up to `len` lines.
+priv fn caught(b: Break, len: u64, by: str) -> verify.BreakVerdict {
+    verify.breaks("$b", judge(every_pair(papers(len, 2, 2), b)), op: .Some(by.clone()))
+}
+
+test "each planted mistake breaks the property it is about" {
+    verify.assert_all_break([
+        caught(.SearchOneTooFar, 2, "a search ends at the first line that differs"),
+        caught(.SearchOneTooShort, 2, "a search ends at the first line that differs"),
+        caught(.SkipALine, 4, "a search ends at the first line that differs"),
+        caught(.FormatIsIdentical, 1, "the result is true"),
+        caught(.StopNearTheEnd, 4, "both sides are in the same round"),
+        caught(.ShortPlace, 2, "no place is empty on both sides"),
+    ])
+}
+
+test "a search that never narrows is caught as a run without an end" {
+    verify.assert_all_break([
+        verify.breaks("NeverNarrow", judge(every_pair(papers(2, 2, 1), .NeverNarrow)), kind: .Some(.Liveness)),
+    ])
+}
+
+/// One side alone, whose person answers and moves as they like. Only whether a place was found
+/// decides where an answer leads, not how many, so the runs without a limit fit in a finite walk.
+priv struct Alone { lines: u64, planted: Break = .None }
+
+@derive(Copy, Eq, Hash)
+priv struct Seat { round: Round, found: bool }
+
+@derive(Copy, Eq, Show)
+priv enum Key { Press { answer: Answer }, To { line: u64 } }
+
+impl verify.Model<Seat, Key> for Alone {
+    fn init(_m: Self, mut out: Vec<Seat>) { out.push(Seat { round: .Bytes, found: false }) }
+
+    fn actions(m: Self, s: Seat, mut out: Vec<Key>) {
+        if s.round is .Done(_) { return }
+        out.push(.Press(.Same))
+        out.push(.Press(.Different))
+        if s.round is .Realign { start, .. } {
+            for line in start..m.lines + 1 { out.push(.To(line)) }
+        }
+    }
+
+    fn step(m: Self, s: Seat, k: Key) -> Option<Seat> {
+        match k {
+            .Press(answer) => {
+                let .Some(to) = broken_next(m.planted, s.round, if s.found { 1 } else { 0 }, answer, m.lines) else { return .None }
+                .Some(Seat { round: to.round, found: s.found || to.found is .Some(_) })
+            },
+            .To(line) => if s.round is .Realign { start, .. } {
+                .Some(Seat { round: .Realign { start, cursor: line }, found: s.found })
+            } else {
+                .None
+            },
+        }
+    }
+
+    fn check(m: Self, s: Seat, mut bad: Vec<verify.FailureId>) {
+        if !inside(s.round, m.lines) { broke(mut bad, "a round stays inside the file") }
+        let shown = match s.round.ask(m.lines) {
+            .None | .Some(.Bytes) => true,
+            .Some(.Rest(from)) => from <= m.lines,
+            .Some(.Prefix { from, to, cut }) => from <= to && to <= m.lines && (!cut || to == m.lines),
+            .Some(.Window { from, to, cut }) => from <= to && to <= m.lines && to - from <= WINDOW && cut == (to - from < WINDOW),
+        }
+        if !shown { broke(mut bad, "a question stays inside the file") }
+    }
+}
+
+@derive(Copy, Eq)
+priv enum Phase { Searching, Settled }
+
+impl verify.Temporal<Seat, Key, Phase, Law> for Alone {
+    fn holds(_m: Self, p: Phase, s: Seat) -> bool {
+        match p { .Searching => s.round is .Search { .. }, .Settled => !(s.round is .Search { .. }) }
+    }
+    fn properties(_m: Self, mut props: Vec<verify.Property<Phase>>, mut _fair: Vec<verify.Fairness<Law>>) {
+        props.push(.LeadsTo { trigger: .Searching, response: .Settled })
+    }
+}
+
+priv fn judge_alone(lines: u64, planted: Break) -> verify.Proof<Key> {
+    let spec = verify.spec<Alone, Seat, Key>(Alone { lines, planted })
+    let walked = spec.try_explore(verify.ExploreOptions { name: "alone" })
+    if !(walked.verdict is .Proved { .. }) { return walked.verdict.clone() }
+    spec.try_liveness(walked.space, verify.LivenessOptions {})
+}
+
+test "whatever one person presses, every question is about lines of the file and every search ends" {
+    for lines in 0..41 { judge_alone(lines, .None).assert_proved() }
+    verify.assert_all_break([
+        verify.breaks("IgnoreTheCut", judge_alone(9, .IgnoreTheCut), .{}),
+        verify.breaks("NeverNarrow", judge_alone(9, .NeverNarrow), kind: .Some(.Liveness)),
+    ])
+}
+
+/// One side with undo, in the plainest way: every state that it was in, one above the other.
+priv struct Stacked {
+    lines: u64
+    /// How many answers may be on the stack.
+    depth: u64
+}
+
+@derive(Eq, Hash)
+priv struct Shown {
+    round: Round
+    places: Vec<Place>
+}
+
+@derive(Copy, Eq, Show)
+priv enum Step { Press { answer: Answer }, To { line: u64 }, Undo }
+
+impl verify.Model<Vec<Shown>, Step> for Stacked {
+    fn init(_m: Self, mut out: Vec<Vec<Shown>>) { out.push([Shown { round: .Bytes, places: [] }]) }
+
+    fn actions(m: Self, s: Vec<Shown>, mut out: Vec<Step>) {
+        let round = s[s.len() - 1].round
+        if s.len() <= m.depth && !(round is .Done(_)) {
+            out.push(.Press(.Same))
+            out.push(.Press(.Different))
+        }
+        // The program clamps a move to where the cursor may go, so any line may be asked for.
+        if round is .Realign { .. } { for line in 0..m.lines + 2 { out.push(.To(line)) } }
+        out.push(.Undo)
+    }
+
+    fn step(m: Self, s: Vec<Shown>, a: Step) -> Option<Vec<Shown>> {
+        let out = s.clone()
+        let top = out.len() - 1
+        match a {
+            .Press(answer) => {
+                let .Some(to) = s[top].round.next(s[top].places.len(), answer, m.lines) else { return .None }
+                let places = s[top].places.clone()
+                if to.found is .Some(p) { places.push(p) }
+                out.push(Shown { round: to.round, places })
+            },
+            .To(line) => if s[top].round is .Realign { start, .. } {
+                let cursor = if line < start { start } else if line > m.lines { m.lines } else { line }
+                out[top].round = .Realign { start, cursor }
+            },
+            .Undo => if top > 0 { out.truncate(top) },
+        }
+        .Some(out)
+    }
+}
+
+impl verify.Named<Step> for Stacked {
+    fn action_name(_m: Self, a: Step) -> str { "$a" }
+}
+
+/// A real comparison. It shows only its last step, so `observe` goes back through all of them.
+priv struct Played {
+    lines: u64
+    game: Comparison
+}
+
+impl verify.Sut<Vec<Shown>, Step> for Played {
+    fn reset(mut sut: Self) { sut.game = Comparison.new(sut.lines) }
+
+    fn apply(mut sut: Self, a: Step) fails { verify.Refused } {
+        match a {
+            .Press(answer) => sut.game.answer(answer),
+            .To(line) => sut.game.move_to(line),
+            .Undo => sut.game.undo(),
+        }
+    }
+
+    fn observe(sut: Self) -> Vec<Shown> {
+        let out: Vec<Shown> = []
+        let back = sut.game.clone()
+        loop {
+            out.push(Shown { round: back.round(), places: back.places().to_vec() })
+            if back.step() == 1 { break }
+            back.undo()
+        }
+        out.reverse()
+        out
+    }
+}
+
+test "undo goes back to exactly the step before, from everywhere" {
+    for lines in [0u64, 1, 4] {
+        let spec = verify.spec<Stacked, Vec<Shown>, Step>(Stacked { lines, depth: 7 })
+        let walked = spec.try_explore(verify.ExploreOptions { name: "undo" })
+        walked.verdict.assert_proved()
+        let real = Played { lines, game: Comparison.new(lines) }
+        spec.try_conform(walked.space, mut real, verify.ConformOptions { name: "undo" }).assert_proved()
+    }
+}

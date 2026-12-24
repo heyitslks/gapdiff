@@ -1,0 +1,67 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Set up Blood
+description: Install the version of Blood that workspace.blood names, and what it needs to link.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Blood
+      shell: bash
+      env:
+        VERSION: 0.0.21
+      run: |
+        # The checksums are those of the release's SHA256SUMS.txt. They are
+        # here so that a changed release asset cannot reach a build.
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) archive=linux-x86_64.tar.gz sum=d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c ;;
+          Linux-ARM64) archive=linux-arm64.tar.gz sum=6b64e1616218c160e4d42788cf559bff881f454b457e60e7df96f60ffa298870 ;;
+          macOS-ARM64) archive=macos-arm64.tar.gz sum=6e9ab48ee402bbec2d22ac5fcf414ab01d2fe5faec5a52c6204df1d299245f5a ;;
+          Windows-X64) archive=windows-x86_64.zip sum=14a9f40f751ad9c623b910f37febeb1b6077b25432b237b0650890751e27f664 ;;
+          *) echo "::error::Blood has no release for $RUNNER_OS on $RUNNER_ARCH"; exit 1 ;;
+        esac
+        if ! grep -q "toolchain: \"$VERSION\"" workspace.blood; then
+          echo "::error::workspace.blood names another version of Blood than $VERSION"
+          exit 1
+        fi
+        # macOS has shasum, Windows has sha256sum, and Linux has both.
+        check() { if [ "$RUNNER_OS" = Windows ]; then sha256sum -c "$1"; else shasum -a 256 -c "$1"; fi; }
+        archive=blood-$VERSION-$archive
+        folder=$HOME/.blood/toolchains/v$VERSION
+        mkdir "$RUNNER_TEMP/blood"
+        cd "$RUNNER_TEMP/blood"
+        curl -fsSL --retry 3 -O "https://github.com/anomalyco/blood/releases/download/v$VERSION/$archive"
+        echo "$sum  $archive" >SHA256SUMS.txt
+        check SHA256SUMS.txt
+        if [ "$RUNNER_OS" = Windows ]; then
+          # The archive keeps the times of some files apart, and only Blood's installer restores them.
+          curl -fsSL --retry 3 -O "https://raw.githubusercontent.com/anomalyco/blood/v$VERSION/tools/install/install.ps1"
+          echo "b4fe031d280ab43abaa4c32eff8d1601f43aeebe13f8d7436072bc6d79f40d14  install.ps1" >installer.txt
+          check installer.txt
+          folder=$(cygpath -w "$folder")
+          pwsh -NoProfile -File install.ps1 -ArchivePath "$archive" -ChecksumsPath SHA256SUMS.txt \
+            -InstallRoot "$folder" -NoPathUpdate -SkipDoctor
+          echo "$folder\\bin" >>"$GITHUB_PATH"
+        else
+          mkdir -p "$folder"
+          tar -xzf "$archive" -C "$folder"
+          echo "$folder" >>"$GITHUB_PATH"
+        fi
+
+    - name: Install clang, lld and musl
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -qq -y --no-install-recommends clang-18 lld-18 libclang-rt-18-dev musl-dev
+        mkdir -p "$RUNNER_TEMP/llvm"
+        ln -s /usr/bin/clang-18 "$RUNNER_TEMP/llvm/clang"
+        ln -s /usr/bin/ld.lld-18 "$RUNNER_TEMP/llvm/ld.lld"
+        echo "$RUNNER_TEMP/llvm" >>"$GITHUB_PATH"
+
+    - name: Fetch the packages in package.lock
+      shell: bash
+      run: |
+        blood --version
+        blood pkg fetch

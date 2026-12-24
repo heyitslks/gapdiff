@@ -1,0 +1,7 @@
+# Copyright the gapdiff contributors.
+# SPDX-License-Identifier: Apache-2.0
+
+# Blood's thread pool allocates one block for each worker thread and keeps it until the program
+# ends. Any other leak fails the check.
+leak:std.rt.pool_init_slot_with
+leak:std.rt.pool_start_init_body

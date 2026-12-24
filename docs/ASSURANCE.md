@@ -18,6 +18,19 @@ You cannot expect these things. The README's [Limits](../README.md#limits) secti
 - **Protection against a person who presses the wrong key or misreads a word.** The step number and undo help two honest people to stay in step. They do not detect a person who lies.
 - **A visible difference in every line that differs.** Letters that look alike in two scripts, and an accented letter written as one character or as two, look the same on the screen. Their fingerprints differ, so gapdiff still reports the line.
 - **Secrecy.** gapdiff shows the file on the screen, and the people read fingerprints aloud.
+- **A mature compiler.** gapdiff is written in [Blood](https://blood-lang.org/) 0.0.21, which its authors call early pre-alpha. The next section says what that means here.
+
+## What gapdiff trusts Blood for
+
+Blood's authors [state three things](https://github.com/anomalyco/blood/blob/v0.0.21/.github/SECURITY.md) that matter for gapdiff. Its ownership checker still accepts some unsafe programs. Its cryptography is not audited, and they advise against using it in production. Its Windows support is experimental.
+
+| Trusted part | What could go wrong | What gapdiff does about it |
+| --- | --- | --- |
+| The ownership checker | A use after free that the compiler accepts | No code of gapdiff uses `std.Unsafe`. CI runs the tests of `core`, and then the whole program, with the address, thread and undefined-behaviour sanitizers of LLVM. The thread sanitizer runs only the tests in which gapdiff itself uses several threads. |
+| SHA-256 in `std.crypto` | A wrong digest, so that two people see different words for the same lines, or the same words for different ones | The tests compute the digests that the standard, FIPS 180-4, publishes. They also require 301 fingerprints that gapdiff 0.3.0 showed, which used the SHA-256 of Go. The digest protects no secret, so timing attacks do not matter. |
+| The compiler and the runtime | A miscompiled program | `drive` checks each release binary from the outside, on the platform it is for, and compares its results with `diff`. |
+
+None of this proves that Blood is free of errors. If you need a tool on a mature toolchain, use release 0.3.0, which is written in Go. It shows the same colours and words.
 
 ## Threat model
 
@@ -25,7 +38,7 @@ You cannot expect these things. The README's [Limits](../README.md#limits) secti
 | --- | --- | --- |
 | The author of a file | Choose every byte of the file and its name, on one machine or on both | Crash or hang gapdiff, draw a false screen through terminal control sequences, or make a changed file pass as identical |
 | An attacker on the network or on a mirror | Change an archive, `SHA256SUMS`, or a signature file on its way to the user | Get the user to run a changed binary |
-| An attacker in the supply chain | Publish a bad version of a Go module or of a GitHub Action, or open a pull request | Get code into a signed release |
+| An attacker in the supply chain | Publish a bad version of Blood or of a GitHub Action, or open a pull request | Get code into a signed release |
 
 The two people, their keyboards, their voices, and their machines are trusted.
 
@@ -33,45 +46,50 @@ The two people, their keyboards, their voices, and their machines are trusted.
 
 | Boundary | What crosses it | What guards it |
 | --- | --- | --- |
-| File to program | The bytes of the file and the file name from the command line | `load` in `main.go` accepts only a regular file. `internal/text` accepts any bytes, and every byte sequence has a defined meaning as lines. |
-| Program to terminal | The file's lines, the file name, the result | `visible` in `internal/tui/visible.go`. It passes printable characters and replaces everything else with a visible code. |
-| Keyboard to program | Key presses | `key` in `internal/tui/model.go` acts on a fixed list of keys and ignores every other key. |
+| File to program | The bytes of the file and the file name from the command line | `open` in `app/file.blood` accepts only a regular file. `core/document.blood` accepts any bytes, and every byte sequence has a defined meaning as lines. |
+| Program to terminal | The file's lines, the file name, the result | `visible` in `core/visible.blood`. It passes printable characters and replaces everything else with a visible code. |
+| Keyboard to program | Key presses | `key_name` in `app/terminal.blood` and the table in `core/command.blood` name the keys that do something. Every other key is ignored. |
 | Person to person | A colour, three words, a step number | Nothing technical. This is the channel that gapdiff exists to keep small. |
-| Source to release | The tagged commit, the Go toolchain, the Go modules | The branch ruleset, pinned actions, `go.sum`, the reproducible build, and the isolated signing job in `build.yml` |
+| Source to release | The tagged commit, Blood and its packages, clang and musl | The branch ruleset, pinned actions, the checksum of Blood in `.github/actions/blood`, `package.lock`, the reproducible build, and the isolated signing job in `build.yml` |
 | Release to user | The archives and their signature files | The verification steps in the README |
 
 ## Why each requirement holds
 
 ### A true answer
 
-- The session is a deterministic function of the file and the answers. Two honest people are therefore always in the same round.
+- A comparison is a deterministic function of the file and the answers. Two honest people are therefore always in the same round.
 - A fingerprint input names its kind of round and ends each line with an LF, which no line contains, so two different sequences of lines never give the same hash input. What remains is a chance collision in 36 bits, about 1 in 69 billion per step.
 - The first step compares all bytes, so "identical" is reported only after a fingerprint of the whole file matched.
-- The exhaustive check in `.claude/skills/prove-session` runs the real `session`, `fingerprint` and `text` packages over every pair of files in seven stated scopes and requires nine properties, among them the right verdict and that no differing line is outside a place. Its guide lists the bounds and what it does not cover. CI runs it, and CI runs 15 planted defects against it to show that it can fail.
-- A random simulator and the unit tests cover larger files than the exhaustive check does.
-- gapdiff reads parts of the file again at later steps. `read` in `internal/text/reader.go` compares each part with a 64-bit check from the first read, so a file that changes while gapdiff runs ends in an error and not in a fingerprint of mixed contents. Tests change and cut a file in every kind of round.
+- Blood's model checker runs the real protocol, `Round.next`, for every pair of files of up to 8 lines that are made of two different lines, for every pair of up to 3 lines that can also differ in their format, for every single edit in files of up to 100 lines, and for every two edits in files of up to 18 lines, with every choice that two honest people have. It requires the right verdict, that every search ends at the first line that differs, that no differing line is outside a place, and that every run ends.
+- The same check finds each of seven mistakes that the tests plant in the protocol, which shows that it can fail.
+- The model checker compares lines and not fingerprints. Another test drives two real screens over real files, with real fingerprints, and requires the same answer as the ideal protocol at every step.
+- Property tests compare the lines and the fingerprints of random files with a plain and slow way to compute them, on one core and on all of them, for files that cross the borders of chunks and leaves.
+- `drive` compares the results of the built program on random pairs of files with those of `diff`.
+- gapdiff reads parts of the file again at later steps. `load` in `core/document.blood` compares the SHA-256 digest of each part with the first read, so a file that changes while gapdiff runs ends in an error and not in a fingerprint of mixed contents. A test changes and cuts a file at random steps.
 
 ### A file cannot take over the program or the terminal
 
-- Go checks every index and every nil pointer at run time. The binary has no cgo and the program imports no `unsafe`, so a defect ends in a panic and not in memory corruption.
-- Three fuzz targets feed arbitrary files, file names, keys and terminal sizes to the loader, the session and the screen. CI fuzzes each for 30 seconds on every change, and failing inputs become regression tests.
-- Every line and the file name pass through `visible` before they reach the terminal. The result that gapdiff prints on exit takes the file name through `visible` as well.
-- `load` in `main.go` opens the path once, without waiting, and checks the open file. It reads only a regular file, so a read cannot block on a pipe or a device.
-- An option that gapdiff does not know is printed with its control characters escaped, so a file name that starts with `-` cannot write to the terminal either.
-- One goroutine owns the state of the comparison. The goroutines that hash and search the file each write to their own part of the result, and share only a task counter, the first match and the error, which are atomic. CI runs the tests with the race detector.
+- Blood checks every index and every calculation with integers at run time, also in a release build, so an index out of bounds or an overflow stops the program. Values have no null. gapdiff's own code uses no unsafe operation. The gaps of the ownership checker are the exception, see [What gapdiff trusts Blood for](#what-gapdiff-trusts-blood-for).
+- Property tests feed arbitrary files, file names, keys and terminal sizes to the document and the screen. The project does no coverage-guided fuzzing at the moment.
+- Every line and the file name pass through `visible` before they reach the terminal. The result that gapdiff prints on exit takes the file name through `visible` as well. A test compares what `visible` hides with the tables of the Unicode standard, for every character.
+- `open` in `app/file.blood` opens the path once, without waiting, and checks the open file. It reads only a regular file, so a read cannot block on a pipe or a device.
+- An option that gapdiff does not know is printed through `visible` as well, so a file name that starts with `-` cannot write to the terminal either.
+- One thread owns the state of the comparison. Threads that hash and search the file return values. The compiler refuses a parallel function that changes what it shares, and CI runs these tests with the thread sanitizer.
 
 ### No side effects
 
-- gapdiff's own code calls no function that creates, writes or removes a file.
-- Bubble Tea writes a trace file when `TEA_TRACE` is set, and a panic log when `TEA_DEBUG` is set. `run` in `main.go` unsets both before it starts the screen, and a test checks that a run with both set leaves no file. No other code in the binary opens a file that an environment variable names.
-- `scripts/build.sh` fails the build if the binary links a function of Go's `net` package, so a dependency cannot add a connection without a red build.
+- A Blood package can only do what its `caps` name, and the compiler refuses the rest. `core` names nothing. `app` names the environment, files, threads and the standard streams, and neither the network nor other programs.
+- The capability for files covers writing as well. `app` calls it only in `app/file.blood`, to open a file for reading and to read it.
+- Blood's terminal packages call C functions, which the compiler does not check. For macOS, the release build also lists the system functions that the binary calls, and fails if one of them opens a connection, starts a program, or creates, renames or removes a file. The binaries for Linux are static and have no such list.
+- gapdiff reads environment variables only to find out what the terminal can do.
 
 ### A release that verifies came from this repository
 
 - The branch ruleset lets a change reach `main` only through a pull request, with a signed commit and a CodeQL scan that reports no error. The maintainer merges a pull request only when every CI job has passed.
 - Every GitHub Action is pinned to a commit. Dependabot proposes updates only after a version is 7 days old, and the dependency review workflow checks each update.
+- Blood is pinned to a version and a SHA-256 checksum. gapdiff uses no package from outside of Blood's own distribution.
 - The release build runs in a reusable workflow with no cache, apart from the job that signs. The signature is a Sigstore signature bound to that workflow in this repository on `main`. No long-lived signing key exists.
-- The build is reproducible, so anyone can rebuild a tag and compare `SHA256SUMS`.
+- The builds are reproducible, so anyone with the same versions of Blood and clang can rebuild a tag and compare the binaries.
 - The release workflow verifies the uploaded files the way a user would, online and offline, before it publishes.
 
 ## Secure design principles
@@ -80,7 +98,7 @@ These are the principles of Saltzer and Schroeder.
 
 | Principle | How gapdiff applies it |
 | --- | --- |
-| Economy of mechanism | About 1,600 lines of Go in the binary's own packages. No configuration, no plugins, no network, one input file. |
+| Economy of mechanism | About 1,500 lines of code in the binary's own packages, without comments, the word list and the license texts. No configuration, no plugins, no network, one input file. |
 | Fail-safe defaults | The first verdict is "differs" unless the fingerprint of all bytes matched. An argument that is not a regular file is refused. A key that is not in the list does nothing. |
 | Complete mediation | Every byte that reaches the terminal from the file passes through `visible`. No other path from the file to the screen exists. |
 | Open design | The protocol, the hash input and the word list are public. Nothing depends on a secret. |
@@ -93,37 +111,38 @@ These are the principles of Saltzer and Schroeder.
 
 | Weakness | Why it does not apply, or what counters it |
 | --- | --- |
-| Memory corruption: out-of-bounds read or write, use after free, null dereference (CWE-787, CWE-125, CWE-416, CWE-476) | Go is memory-safe. No cgo, no `unsafe`. Fuzzing and the exhaustive check look for panics. |
+| Memory corruption: out-of-bounds read or write, use after free, null dereference (CWE-787, CWE-125, CWE-416, CWE-476) | Blood checks indexes, has no null, and tracks ownership. gapdiff's own code has no unsafe operation. The ownership checker has known gaps, and the sanitizers in CI look for what it misses. |
 | Injection into the terminal (CWE-150, CWE-74) | `visible` encodes all output that comes from the file. |
 | Command, SQL or code injection (CWE-78, CWE-89, CWE-94) | gapdiff starts no process, has no database, and evaluates nothing. |
 | Path traversal and unintended file access (CWE-22) | gapdiff opens only the path that the user typed, for reading. |
-| Uncontrolled resource consumption (CWE-400) | gapdiff keeps the file on disk and needs about 20 MB of memory for most files. Only a regular file is accepted. The screen reads only the start of a long line and the blanks at its end. gapdiff refuses a file larger than 16 GB, and reads no more than the size the file had when gapdiff opened it. A file whose size is 0 when gapdiff opens it, such as one in `/proc`, is read to its end into memory, without a limit. A file that switches between LF and CRLF on every line needs up to 15 times its size in memory, so a file below the limit can still need more memory than the machine has. The Limits section states this. |
-| Integer overflow (CWE-190) | Line counts and offsets are Go `int`, 64 bits on every supported platform, and bounded by the largest file that gapdiff accepts, 16 GB. |
+| Uncontrolled resource consumption (CWE-400) | gapdiff keeps the file on disk and needs less than 20 MB of memory for most files. Only a regular file is accepted. The screen reads only the start of a long line and the blanks at its end. gapdiff refuses a file larger than 16 GB, and reads no more than the size the file had when gapdiff opened it. A file whose size is 0 when gapdiff opens it, such as one in `/proc`, is read to its end into memory, without a limit. A file that switches between LF and CRLF on every line needs up to 15 times its size in memory, so a file below the limit can still need more memory than the machine has. The Limits section states this. |
+| Integer overflow (CWE-190) | Line counts and offsets have 64 bits and are bounded by the largest file that gapdiff accepts, 16 GB. An overflow stops the program. |
 | Missing or broken authentication, authorisation, and secrets handling (CWE-287, CWE-862, CWE-798) | gapdiff has no users, no privileges and no secrets. |
-| Weak cryptography (CWE-327, CWE-328) | SHA-256. The cut to 36 bits is a stated limit, not a hidden one. |
-| Race condition (CWE-362) | One goroutine owns the state of the comparison, and what the others share is atomic. CI runs the race detector. |
+| Weak cryptography (CWE-327, CWE-328) | SHA-256. The cut to 36 bits is a stated limit, not a hidden one. Blood's implementation is not audited, and the tests compare it with published digests. |
+| Race condition (CWE-362) | One thread owns the state of the comparison, and the others can only read what they share. CI runs the thread sanitizer. |
 | File that changes between check and use (CWE-367) | gapdiff opens the path once and keeps the file open. Every later read is compared with a check from the first one. |
-| Vulnerable or malicious dependency (CWE-1395) | `go.sum`, `go mod verify`, govulncheck, Dependabot with a 7-day delay, dependency review, and the check that no `net` function is linked. |
+| Vulnerable or malicious dependency (CWE-1395) | No packages from outside of Blood's distribution, which is pinned by checksum. Dependabot with a 7-day delay and dependency review for the actions. No service reports vulnerabilities in Blood, so the maintainer follows its releases. |
 | Deserialisation of untrusted data (CWE-502) | gapdiff parses no format. It splits bytes on LF. |
 
 ## Evidence
 
 | Check | Where it runs |
 | --- | --- |
-| Unit tests with the race detector on Linux, macOS and Windows | [ci.yml](../.github/workflows/ci.yml), job `test` |
-| Exhaustive check of the protocol, and the planted defects | [ci.yml](../.github/workflows/ci.yml), job `protocol` |
-| Fuzzing of the loader, the session and the screen | [ci.yml](../.github/workflows/ci.yml), job `fuzz` |
-| Two copies of the real binary in pseudo-terminals, compared with `diff` | [ci.yml](../.github/workflows/ci.yml), job `drive` |
-| golangci-lint with gosec, govulncheck, `go mod verify` | [ci.yml](../.github/workflows/ci.yml), job `lint` |
-| CodeQL with the security and quality queries | [codeql.yml](../.github/workflows/codeql.yml) |
-| Reproducible build on three hosts | [ci.yml](../.github/workflows/ci.yml), jobs `build` and `reproducible` |
+| Model checks, property tests and unit tests on Linux x86-64, Linux ARM64, macOS and Windows | [ci.yml](../.github/workflows/ci.yml), job `test` |
+| The tests of `core` and the whole program with the address, thread and undefined-behaviour sanitizers | [ci.yml](../.github/workflows/ci.yml), job `sanitizers` |
+| Mistakes planted in the source of `core`, each with the test that must notice it | [ci.yml](../.github/workflows/ci.yml), job `mistakes` |
+| Two copies of each release binary in pseudo-terminals, compared with `diff` | [binaries.yml](../.github/workflows/binaries.yml) |
+| Types, ownership, effects and lints of Blood | [ci.yml](../.github/workflows/ci.yml), job `check` |
+| Reproducible builds for every platform, each on two machines | [ci.yml](../.github/workflows/ci.yml), job `reproducible` |
+| CodeQL for the workflows. It does not know Blood. | [codeql.yml](../.github/workflows/codeql.yml) |
 | Workflow linting with actionlint and zizmor | [ci.yml](../.github/workflows/ci.yml), job `workflows` |
-| OpenSSF Scorecard | [scorecard.yml](../.github/workflows/scorecard.yml) |
 | Verification of every release before it is published | [release.yml](../.github/workflows/release.yml) |
 
 ## Security review
 
-Gold asks for a security review that considers the security requirements and the security boundary. This is the record of the review of 2026-12-20, at commit `1e4a5d1`, the code of release 0.1.2.
+This is the record of the security review of 2026-12-20, at commit `1e4a5d1`, the code of release 0.1.2.
+
+That code was written in Go. The version in Blood keeps the protocol, the format of the fingerprints and the rules for what reaches the terminal, but it is new code, and nobody has reviewed it in this way yet. The names of files and tools in this record are those of the Go version.
 
 **Who and how.** Claude, an AI model, did the review at the maintainer's request, in a session separate from the one that wrote this page. It read `main.go`, the four `internal` packages, the build and release scripts and workflows, and the verification steps in the README. It confirmed findings 1 to 4, 6 and 7 by running the built binary in a pseudo-terminal or the files of releases 0.1.0 and 0.1.2. Findings 5, 8 and 9 come from reading the code and the documentation. The maintainer read the findings before this record was merged.
 

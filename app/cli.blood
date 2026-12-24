@@ -1,0 +1,131 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// Command gapdiff compares a text file across an airgap. Two people run it on their own copies
+/// and read a colour and three words to each other.
+namespace gapdiff
+
+/// The version, which the release changes here.
+priv const VERSION: str = "0.3.0" // x-release-please-version
+
+priv const USAGE: str = """
+    Usage: gapdiff <file>
+           gapdiff -- <file>
+
+    gapdiff tells two people whether a text file is the same on two machines
+    that share no data channel, and where it differs. Each person runs gapdiff
+    on their own copy. At every step both screens show a colour and three
+    words. Read them to each other. Both press s if they match, d if not.
+
+    Options:
+      -h, --help   show this help
+      --version    print the version
+      --licenses   print the licenses of gapdiff and of the code it contains
+      --           take the next argument as the file, even if it starts with -
+
+    Exit status: 0 if the files are identical, 1 if they differ, 2 if there is
+    no result, because of an error or because you quit before the end.
+
+    """
+
+/// The exit statuses are those of diff and cmp, so a script can branch on the result.
+const IDENTICAL: u8 = 0
+const DIFFERS: u8 = 1
+const NO_RESULT: u8 = 2
+
+@derive(Eq, Show)
+enum Request {
+    Print { text: str },
+    Compare { path: std.path.OsPath },
+    /// The command line makes no sense, for this reason.
+    Wrong { why: str },
+}
+
+/// Reads the arguments. Options come before the file, with one dash or two. All of them must be
+/// known before one of them counts.
+fn parse(args: Vec<std.path.OsPath>) -> Request {
+    let at: u64 = 0
+    let version = false
+    let texts = false
+    while at < args.len() && is_option(args[at]) {
+        let arg = args[at].clone()
+        at += 1
+        match arg.to_str_lossy() {
+            "--" => break,
+            "-h" | "--h" | "-help" | "--help" => return .Print(USAGE),
+            "-version" | "--version" => { version = true },
+            "-licenses" | "--licenses" => { texts = true },
+            _ => return .Wrong("unknown option ${quoted(arg)}"),
+        }
+    }
+    if version { return .Print("gapdiff v$VERSION\n") }
+    if texts { return .Print(licenses()) }
+    if at + 1 == args.len() { .Compare(args[at].clone()) } else { .Wrong("give exactly one file") }
+}
+
+fn is_option(arg: std.path.OsPath) -> bool { arg.len() > 1 && arg.starts_with_bytes(b"-") }
+
+/// An argument as text that is safe to print. A file name can hold anything, also bytes that are
+/// not UTF-8.
+fn quoted(arg: std.path.OsPath) -> str {
+    let shown = screen.visible_text(arg.view_of(), 4 * arg.len())
+    "\"${shown.text()}\""
+}
+
+/// The licenses of everything in the program, each under a title. People often copy only the
+/// program across an airgap, so it carries them itself.
+priv fn licenses() -> str {
+    let rule = "=".repeat(80)
+    let parts = [
+        ("gapdiff, under the Apache License 2.0", LICENSE),
+        ("The code and data from other projects in gapdiff", THIRD_PARTY_NOTICES),
+    ]
+    let out = ""
+    for (title, text) in parts {
+        if out.len() > 0 { out.push("\n") }
+        out.push("$rule\n$title\n$rule\n$text")
+    }
+    out
+}
+
+/// Writes what the user asked for. A failed write, such as to a full disk, is no result, because
+/// the user did not get it.
+fn say(text: str, status: u8) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(text)?
+        status
+    } catch {
+        std.sys.IoError { .. } => NO_RESULT,
+    }
+}
+
+fn complain(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("gapdiff: $why")
+    NO_RESULT
+}
+
+fn finish(s: screen.Screen, path: std.path.OsPath) -> u8 needs { std.sys.Stdio } {
+    if s.fault() is .Some(e) { return complain("${quoted(path)}: $e") }
+    let .Some(outcome) = s.outcome() else { return NO_RESULT }
+    say(s.result() ?? "", match outcome { .Identical => IDENTICAL, .FormatOnly | .Differs => DIFFERS })
+}
+
+/// The arguments as the system gives them. As a `str`, a file name that is not UTF-8 would lead to
+/// another file or to none.
+priv fn arguments() -> Vec<std.path.OsPath> needs { std.sys.Env } {
+    let out: Vec<std.path.OsPath> = []
+    while std.sys.Env.arg_bytes(out.len()) is .Some(raw) { out.push(std.path.OsPath.from_owned_bytes(raw)) }
+    out
+}
+
+pub fn main() -> u8 {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
+    } {
+        match parse(arguments()) {
+            .Print(text) => say(text, 0),
+            .Compare(path) => compare(path),
+            .Wrong(why) => complain("$why\n\n$USAGE"),
+        }
+    }
+}
