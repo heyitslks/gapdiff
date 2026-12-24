@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Weekly updates of the GitHub Actions, each at least a week old, in one pull
-# request. Dependabot does not know Blood. CONTRIBUTING.md says how to update
-# it by hand.
+# request, and of the image that builds the fuzz target, whatever its age.
+# Dependabot does not know Blood. CONTRIBUTING.md says how to update it by hand.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,6 +15,18 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope
+
+  - package-ecosystem: docker
+    directory: /.clusterfuzzlite
+    schedule:
+      interval: weekly
+    # This has no effect yet. Dependabot reads the age of an image only from
+    # Docker Hub, and this one is not there.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
       include: scope

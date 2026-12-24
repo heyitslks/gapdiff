@@ -1,0 +1,7 @@
+/// The target that libFuzzer runs. `.clusterfuzzlite` builds it.
+Package {
+    name: "fuzz"
+    caps: []
+    deps: [Dep { name: "core", source: .Workspace }]
+    ffi: Ffi { symbols: ["gapdiff_fuzz_*"] }
+}

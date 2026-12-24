@@ -1,0 +1,66 @@
+// Copyright the gapdiff contributors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// The second security requirement in `docs/ASSURANCE.md`: no file, name, key or size of the
+/// terminal stops gapdiff or gets a control character onto the screen.
+namespace fuzz
+
+/// One key for each command, and those that matter while a person types words. "Same" and
+/// "different" are there more often, because only they lead to the later rounds.
+priv const KEYS: [str; 23] = [
+    "s", "s", "s", "d", "d", "d", "d", "d", "u", "/", "j", "k", "g", "G", "pgdown", "pgup", "?", "q", "enter",
+    "backspace", "esc", "A", " ",
+]
+
+/// Every key draws the screen, so this bounds the time that one input takes.
+priv const MAX_KEYS: u64 = 64
+
+/// Runs one input: a byte each for the width and the height, the name, the keys and the file. A
+/// zero byte ends the name, which cannot hold one, and another ends the keys.
+///
+/// The result is 1. If something traps, Blood returns 0 instead.
+@export("gapdiff_fuzz_screen")
+pub fn run_input(input: [u8]) -> i32 {
+    if input.len() < 2 { return 1 }
+    let (name, rest) = cut(input[2..])
+    let (keys, file) = cut(rest)
+    provide { document.Source.Memory(std.bytes.Bytes.from_vec(file.to_vec())), std.tasks.Tasks.Deterministic } {
+        // The file does not change, so a fault is a mistake too.
+        assert (try play(input[0].to_u64(), input[1].to_u64(), name, keys, file.len())) is .Ok(_)
+    }
+    1
+}
+
+/// The bytes before the first zero byte, and those after it.
+priv fn cut(b: [u8]) -> ([u8], [u8]) {
+    let at = std.bytes.find_byte(b, 0, b.len(), 0)
+    (b[0..at], b[std.num.min(at + 1, b.len())..])
+}
+
+priv fn play(w: u64, h: u64, name: [u8], keys: [u8], size: u64) needs { document.Source, std.tasks.Tasks } fails { document.Fault } {
+    let s = screen.Screen.new(document.Document.open(size)?, name)
+    s.resize(w, h)
+    check(mut s, w, h)
+    for k in keys[0..std.num.min(keys.len(), MAX_KEYS)] {
+        let _ = s.press(KEYS[k.to_u64() % KEYS.len()])
+        check(mut s, w, h)
+    }
+    if s.fault() is .Some(f) { fail f }
+}
+
+/// Checks everything that reaches the terminal.
+priv fn check(mut s: screen.Screen, w: u64, h: u64) needs { document.Source } {
+    let rows = s.rows()
+    assert rows.len() == std.num.max(h, 1)
+    for r in rows {
+        assert r.width() <= std.num.max(w, 1)
+        assert harmless(r.text())
+    }
+    assert harmless(s.title())
+    assert harmless((s.result() ?? "").replace("\n", ""))
+}
+
+priv fn harmless(text: str) -> bool {
+    for c in text.chars() { if screen.is_hidden(c) { return false } }
+    true
+}

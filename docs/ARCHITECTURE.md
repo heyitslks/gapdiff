@@ -4,13 +4,14 @@ gapdiff is one program, written in [Blood](https://blood-lang.org/). It reads on
 
 ## The parts
 
-The repository is a Blood workspace with four packages. Only `core` and `app` are in the binary.
+The repository is a Blood workspace with five packages. Only `core` and `app` are in the binary.
 
 | Package | What it does | What it may use |
 | --- | --- | --- |
 | `core` | Decides everything: the rounds, the fingerprints, the lines of the file, and what each screen shows. | Nothing of the machine. `caps` in `core/package.blood` is empty. |
 | `app` | The program. It reads the command line, opens the file, runs the terminal, and prints the result. | The environment, files, threads and the standard streams. It calls C only through Blood's terminal packages. |
 | `drive` | Starts two copies of the real binary in pseudo-terminals, plays both people, and compares the result with `diff`. It shares no code with `core` or `app`. | Not in the binary. |
+| `fuzz` | Runs the screen on the inputs of a fuzzer, and stops at one that breaks a rule. `.clusterfuzzlite` builds it. | Not in the binary. |
 | `tools` | The commands of this repository, such as the release build and the check of the license texts. `blood run tools` lists them. | Not in the binary. |
 
 The compiler enforces the last column. A function in `core` that opened a file or started a thread would not compile.
@@ -98,6 +99,7 @@ If the digest differs, if the chunk is shorter than before, or if the read fails
 | Planted mistakes in the model | Runs the same walk on a protocol with a mistake in it, and requires that the right property breaks. |
 | Refinement | Drives two real screens over two real files, and requires that they do what the ideal protocol does at every step. The ideal protocol compares lines, not fingerprints. |
 | Property tests | Make random files, reads, keys and terminal sizes, and compare the result with a plain and slow way to compute it. A failure is reduced to a small case. |
+| Fuzzing | Changes files, names, keys and terminal sizes to reach code that no input reached before, and checks everything that the screen would show. |
 | Refinement types and contracts | `Word` is a number below 2,048, and `narrow` requires a range that is not empty. |
 | Capabilities and effects | Say in every signature what a function may touch, and let the tests replace it. |
 

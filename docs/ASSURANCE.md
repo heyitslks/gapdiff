@@ -70,7 +70,7 @@ The two people, their keyboards, their voices, and their machines are trusted.
 ### A file cannot take over the program or the terminal
 
 - Blood checks every index and every calculation with integers at run time, also in a release build, so an index out of bounds or an overflow stops the program. Values have no null. gapdiff's own code uses no unsafe operation. The gaps of the ownership checker are the exception, see [What gapdiff trusts Blood for](#what-gapdiff-trusts-blood-for).
-- Property tests feed arbitrary files, file names, keys and terminal sizes to the document and the screen. The project does no coverage-guided fuzzing at the moment.
+- Property tests feed arbitrary files, file names, keys and terminal sizes to the document and the screen. ClusterFuzzLite fuzzes the screen with the same kinds of input, for two minutes on every change and for ten minutes every week. After every key, `fuzz/screen.blood` requires that the rows fit the terminal, and that the rows, the window title and the result hold no control character.
 - Every line and the file name pass through `visible` before they reach the terminal. The result that gapdiff prints on exit takes the file name through `visible` as well. A test compares what `visible` hides with the tables of the Unicode standard, for every character.
 - `open` in `app/file.blood` opens the path once, without waiting, and checks the open file. It reads only a regular file, so a read cannot block on a pipe or a device.
 - An option that gapdiff does not know is printed through `visible` as well, so a file name that starts with `-` cannot write to the terminal either.
@@ -87,6 +87,7 @@ The two people, their keyboards, their voices, and their machines are trusted.
 
 - The branch ruleset lets a change reach `main` only through a pull request, with a signed commit and a CodeQL scan that reports no error. The maintainer merges a pull request only when every CI job has passed.
 - Every GitHub Action is pinned to a commit. Dependabot proposes updates only after a version is 7 days old, and the dependency review workflow checks each update.
+- The two actions of ClusterFuzzLite are pinned as well, but they start images by a tag that can move. They run in a job that can only read the repository, and no release uses what they build.
 - Blood is pinned to a version and a SHA-256 checksum. gapdiff uses no package from outside of Blood's own distribution.
 - The release build runs in a reusable workflow with no cache, apart from the job that signs. The signature is a Sigstore signature bound to that workflow in this repository on `main`. No long-lived signing key exists.
 - The builds are reproducible, so anyone with the same versions of Blood and clang can rebuild a tag and compare the binaries.
@@ -131,11 +132,13 @@ These are the principles of Saltzer and Schroeder.
 | Model checks, property tests and unit tests on Linux x86-64, Linux ARM64, macOS and Windows | [ci.yml](../.github/workflows/ci.yml), job `test` |
 | The tests of `core` and the whole program with the address, thread and undefined-behaviour sanitizers | [ci.yml](../.github/workflows/ci.yml), job `sanitizers` |
 | Mistakes planted in the source of `core`, each with the test that must notice it | [ci.yml](../.github/workflows/ci.yml), job `mistakes` |
+| Fuzzing of the screen with the address sanitizer | [fuzz.yml](../.github/workflows/fuzz.yml) |
 | Two copies of each release binary in pseudo-terminals, compared with `diff` | [binaries.yml](../.github/workflows/binaries.yml) |
 | Types, ownership, effects and lints of Blood | [ci.yml](../.github/workflows/ci.yml), job `check` |
 | Reproducible builds for every platform, each on two machines | [ci.yml](../.github/workflows/ci.yml), job `reproducible` |
 | CodeQL for the workflows. It does not know Blood. | [codeql.yml](../.github/workflows/codeql.yml) |
 | Workflow linting with actionlint and zizmor | [ci.yml](../.github/workflows/ci.yml), job `workflows` |
+| OpenSSF Scorecard | [scorecard.yml](../.github/workflows/scorecard.yml) |
 | Verification of every release before it is published | [release.yml](../.github/workflows/release.yml) |
 
 ## Security review
