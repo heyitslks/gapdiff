@@ -10,14 +10,14 @@ runs:
     - name: Install Blood
       shell: bash
       env:
-        VERSION: 0.0.19
+        VERSION: 0.0.21
       run: |
         # The checksums are those of the release's SHA256SUMS.txt. They are
         # here so that a changed release asset cannot reach a build.
         case "$RUNNER_OS-$RUNNER_ARCH" in
-          Linux-X64) host=linux-x86_64 sum=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8 ;;
-          Linux-ARM64) host=linux-arm64 sum=248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90 ;;
-          macOS-ARM64) host=macos-arm64 sum=7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128 ;;
+          Linux-X64) host=linux-x86_64 sum=d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c ;;
+          Linux-ARM64) host=linux-arm64 sum=6b64e1616218c160e4d42788cf559bff881f454b457e60e7df96f60ffa298870 ;;
+          macOS-ARM64) host=macos-arm64 sum=6e9ab48ee402bbec2d22ac5fcf414ab01d2fe5faec5a52c6204df1d299245f5a ;;
           *) echo "::error::Blood has no release for $RUNNER_OS on $RUNNER_ARCH"; exit 1 ;;
         esac
         if ! grep -q "toolchain: \"$VERSION\"" workspace.blood; then

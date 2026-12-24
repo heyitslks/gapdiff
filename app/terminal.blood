@@ -53,8 +53,8 @@ fn session(path: std.path.OsPath, size: u64) -> u8 needs {
 }
 
 /// Draws the screen and hands it the keys until the person quits. Gives 0, or the error of the
-/// system that ended it. `tui.run` does the same and also lets other threads wake it, but Blood
-/// 0.0.19 has no such wait on Windows.
+/// system that ended it. `tui.run` does the same, but it reads the keys only from the standard
+/// input.
 fn run(mut runtime: tui.Runtime<()>, mut s: Stage, config: tui.RunConfig) -> i32 needs {
     document.Source, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
 } {

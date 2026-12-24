@@ -18,11 +18,11 @@ You cannot expect these things. The README's [Limits](../README.md#limits) secti
 - **Protection against a person who presses the wrong key or misreads a word.** The step number and undo help two honest people to stay in step. They do not detect a person who lies.
 - **A visible difference in every line that differs.** Letters that look alike in two scripts, and an accented letter written as one character or as two, look the same on the screen. Their fingerprints differ, so gapdiff still reports the line.
 - **Secrecy.** gapdiff shows the file on the screen, and the people read fingerprints aloud.
-- **A mature compiler.** gapdiff is written in [Blood](https://blood-lang.org/) 0.0.19, which its authors call early pre-alpha. The next section says what that means here.
+- **A mature compiler.** gapdiff is written in [Blood](https://blood-lang.org/) 0.0.21, which its authors call early pre-alpha. The next section says what that means here.
 
 ## What gapdiff trusts Blood for
 
-Blood's authors [state three things](https://github.com/anomalyco/blood/blob/v0.0.19/.github/SECURITY.md) that matter for gapdiff. Its ownership checker still accepts some unsafe programs. Its cryptography is not audited, and they advise against using it in production. Its Windows support is experimental.
+Blood's authors [state three things](https://github.com/anomalyco/blood/blob/v0.0.21/.github/SECURITY.md) that matter for gapdiff. Its ownership checker still accepts some unsafe programs. Its cryptography is not audited, and they advise against using it in production. Its Windows support is experimental.
 
 | Trusted part | What could go wrong | What gapdiff does about it |
 | --- | --- | --- |

@@ -2,6 +2,6 @@
 /// the machine; `app` is the program.
 Workspace {
     members: ["core", "app", "drive", "tools"]
-    toolchain: "0.0.19"
+    toolchain: "0.0.21"
     grants: [Grant { via: ["tui", "terminal"], caps: [.Env], allow_ffi: true }]
 }

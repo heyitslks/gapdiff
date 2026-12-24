@@ -232,7 +232,7 @@ cmp /tmp/gapdiff-0.4.0/gapdiff ~/Downloads/gapdiff_0.4.0_linux_amd64/gapdiff
 
 ## Build
 
-You need [Blood](https://blood-lang.org/) 0.0.19, the version that `workspace.blood` names. On Linux, you also need clang and lld.
+You need [Blood](https://blood-lang.org/) 0.0.21, the version that `workspace.blood` names. On Linux, you also need clang and lld.
 
 ```sh
 blood build app --release -o gapdiff
