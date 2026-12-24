@@ -50,7 +50,7 @@ Blood code follows the [Blood style guide](https://github.com/anomalyco/blood/bl
 - A function says what it needs and how it fails in its signature. Do not catch a failure to hide it.
 - Name what a function is for. A comment says why, and only where the code cannot.
 
-New commands for the repository go in `tools`, in Blood. The steps in the workflows and in `.github/actions` are the only shell code. Workflows pass actionlint and zizmor, and pin every action to a commit.
+New commands for the repository go in `tools`, in Blood. The steps in the workflows and in `.github/actions`, and `.clusterfuzzlite/build.sh`, are the only shell code. Workflows pass actionlint and zizmor, and pin every action to a commit.
 
 Documentation is written for a reader who is new to the project: short sentences, one name for each thing, and commands that can be copied.
 
@@ -95,6 +95,16 @@ blood run drive -- check ./gapdiff      # two real programs in two terminals, co
 blood run tools -- mistakes             # plants mistakes in core, a minute on all cores
 blood test core --asan --timeout 300    # also with --ubsan, and --tsan for tests that use threads
 ```
+
+CI also fuzzes the screen with [ClusterFuzzLite](https://google.github.io/clusterfuzzlite/). To run the same target for a minute, you need Docker on an x86-64 machine:
+
+```sh
+docker build --platform linux/amd64 -t gapdiff-fuzz -f .clusterfuzzlite/Dockerfile .
+docker run --rm --platform linux/amd64 -e FUZZING_LANGUAGE=c++ -v "$PWD/dist/fuzz:/out" gapdiff-fuzz \
+  sh -c 'compile && cd /out && ./screen -max_total_time=60'
+```
+
+If the target finds a mistake, it stops and writes the input to a file in `dist/fuzz`. A Mac with Apple silicon cannot do this, because Rosetta cannot start Blood, and the address sanitizer does not run in QEMU.
 
 ### How to test a change
 

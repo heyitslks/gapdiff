@@ -32,7 +32,7 @@ fn mistakes() needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, s
 /// noticed. All tests must pass before the first mistake, or a failure would say nothing about it.
 priv fn test_lane(all: Vec<Mistake>, lane: u64, copy: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let _ = run("mkdir", ["-p", copy.clone()])?
-    let _ = run("cp", ["-R", "core", "app", "drive", "tools", "workspace.blood", "package.lock", copy.clone()])?
+    let _ = run("cp", ["-R", "core", "app", "drive", "fuzz", "tools", "workspace.blood", "package.lock", copy.clone()])?
     if lane == 0 && !passes(copy, [])? { fail Stop { why: "the tests of core fail without a mistake" } }
     let unnoticed: Vec<str> = []
     for i in 0..all.len() {
