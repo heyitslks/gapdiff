@@ -1,0 +1,19 @@
+CHANGELOG.md
+  s_2ad6c56211e01b::t_f93f2c7d79ef3c 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "180a45d90d9705d90a2f7371d586c46f1a43d006223e0eaf81f088fcd30ea850",
+  "prompts": {},
+  "sessions": {
+    "s_2ad6c56211e01b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d07a2e0e-7473-4d9f-9212-eb7f66944124",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
