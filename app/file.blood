@@ -7,6 +7,10 @@ namespace gapdiff
 /// terabytes.
 const MAX_SIZE: u64 = 16_000_000_000
 
+/// The most that gapdiff reads of a file whose size the system gives as 0. Such a file stays in
+/// memory, and some never end.
+const MAX_IN_MEMORY: u64 = 1_000_000_000
+
 /// Why a file cannot be compared, ready to print.
 struct Refused { why: str }
 
@@ -47,9 +51,11 @@ fn open(path: std.path.OsPath) -> (std.os.Fd, u64) needs { std.sys.Fs } fails { 
 }
 
 /// Reads the file to its end, for a file whose size the system gives as 0. Linux does so for
-/// files that it makes up on the fly, such as those in /proc.
-fn read_all(fd: std.os.Fd) -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError } {
+/// files that it makes up on the fly, such as those in /proc. Gives `None` if the file holds more
+/// than `limit` bytes. `read_regular_bounded` of Blood reads 1 byte first, and Linux gives the
+/// numbers in /proc/sys only to the first read, so it would cut them to one digit.
+fn read_all(fd: std.os.Fd, limit: u64) -> Option<std.bytes.Bytes> needs { std.sys.Fs } fails { std.sys.IoError } {
     let all = std.bytes.Bytes.new()
-    while std.sys.Fs.read_some(fd, mut all)? > 0 {}
-    all
+    while std.sys.Fs.read_some(fd, mut all)? > 0 { if all.len() > limit { return .None } }
+    .Some(all)
 }

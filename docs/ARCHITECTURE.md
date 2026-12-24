@@ -85,7 +85,7 @@ If the digest differs, if the chunk is shorter than before, or if the read fails
 - **No shared state between the two machines.** Nothing synchronises the two runs except the people. The step number on the screen is how they notice that they are out of step.
 - **Deterministic.** The same file and the same keys give the same screens on every platform and on any number of cores. gapdiff reads no configuration.
 - **No network and no writes.** `app` does not ask for the capability to open a connection or to start a program. It can open files, because it must read one, and the only call that does so opens for reading.
-- **The file is not in memory.** gapdiff accepts only a regular file, opens it once, and keeps it open until it exits. The exception is a file that says it has 0 bytes, such as one in `/proc`. gapdiff reads that one to its end and keeps it in memory.
+- **The file is not in memory.** gapdiff accepts only a regular file, opens it once, and keeps it open until it exits. The exception is a file that says it has 0 bytes, such as one in `/proc`. gapdiff reads that one to its end and keeps it in memory, and refuses it if it holds more than 1 GB.
 - **One thread owns the state.** Other threads only hash or search parts of the file. The call that starts them waits for them to end, and none of them runs between two key presses.
 - **The screen cannot be driven by the file.** `visible` in `core/visible.blood` replaces control characters, invalid UTF-8, format characters and line or paragraph separators with visible codes.
 

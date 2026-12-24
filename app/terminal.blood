@@ -24,8 +24,9 @@ fn compare(path: std.path.OsPath) -> u8 needs {
         return complain("run it in a terminal, not in a pipe or with a redirected output")
     }
     if size > 0 { return provide { document.Source.Disk(fd) } { session(path, size) } }
-    match (try read_all(fd)) {
-        .Ok(all) => {
+    match (try read_all(fd, MAX_IN_MEMORY)) {
+        .Ok(.None) => complain("${quoted(path)} is too large, gapdiff reads at most ${MAX_IN_MEMORY / 1_000_000_000} GB of a file without a size"),
+        .Ok(.Some(all)) => {
             let read = all.len()
             provide { document.Source.Memory(move all) } { session(path, read) }
         },

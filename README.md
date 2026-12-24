@@ -272,6 +272,7 @@ To report a bug or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). To rep
 
 - Each fingerprint is 36 bits of a SHA-256 digest. Two different inputs show the same colour and words with a probability of about 1 in 69 billion. That catches accidental changes. It does not stop an attacker who can edit the file and try many versions until one matches.
 - gapdiff keeps the file on disk and needs less than 20 MB of memory, also for a file of 1 GB. A file with very many lines needs a little more, 32 bytes for every 1,024 lines. A file that switches between LF and CRLF on every line needs up to 15 times its size. gapdiff refuses a file larger than 16 GB.
+- A file whose size the system gives as 0, such as one in `/proc` on Linux, stays in memory. gapdiff refuses it if it holds more than 1 GB.
 - gapdiff compares the file at the size it has when gapdiff starts, and reads it again from disk at later steps. If a part that it reads again has changed, gapdiff says so, gives no result and exits 2. Start again on both machines then. Lines added at the end while gapdiff runs are not compared and are no error.
 - gapdiff compares one file per run.
 - gapdiff splits lines on LF. A file that uses only CR as the line ending is one long line.
