@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/heyitslks/gapdiff/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* port gapdiff from Go to Blood ([#37](https://github.com/heyitslks/gapdiff/issues/37))
+
+### Features
+
+* port gapdiff from Go to Blood ([#37](https://github.com/heyitslks/gapdiff/issues/37)) ([b775288](https://github.com/heyitslks/gapdiff/commit/b7752887c688bc9af7b72f2843eff8ebcf83e82fa3707ea006bf87999a9903cc))
+
 ## [0.3.0](https://github.com/heyitslks/gapdiff/compare/v0.2.0...v0.3.0) (2026-12-22)
 
 
