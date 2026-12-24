@@ -234,7 +234,7 @@ cmp /tmp/gapdiff-0.4.0/gapdiff ~/Downloads/gapdiff_0.4.0_linux_amd64/gapdiff
 
 ## Build
 
-You need [Blood](https://blood-lang.org/) 0.0.21, the version that `workspace.blood` names. On Linux, you also need clang and lld. On Windows, you also need LLVM 16 or later and the Visual Studio Build Tools with the C++ workload. Name the binary `gapdiff.exe` there.
+You need [Blood](https://blood-lang.org/) 0.0.22, the version that `workspace.blood` names. On Linux, you also need clang and lld. On Windows, you also need LLVM 16 or later and the Visual Studio Build Tools with the C++ workload. Name the binary `gapdiff.exe` there.
 
 ```sh
 blood build app --release -o gapdiff
