@@ -77,7 +77,7 @@ test "adding the header changes nothing else, and never happens twice" {
         let script = t.pick(2) == 0
         let shebang = if script { "#!/bin/sh\n" } else { "" }
         let rest = std.text.join(["line ${t.pick(100)}" for _ in 0..t.pick(5)], "\n")
-        let path = if script { "run" } else { ["a.blood", "b.yml", "c.ps1"][t.pick(3)].clone() }
+        let path = if script { "run" } else { ["a.blood", "b.yml", "c.c"][t.pick(3)].clone() }
         let .Some(fixed) = with_header(path, "$shebang$rest") else { return false }
         fixed.starts_with(shebang) && fixed.ends_with(rest) && fixed.contains("SPDX-License-Identifier: Apache-2.0\n")
             && with_header(path, fixed) is .None

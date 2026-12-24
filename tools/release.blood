@@ -34,7 +34,7 @@ fn pack(version: str, binaries: str, out: str) needs { std.sys.Fs, std.sys.Proce
         if binary.len() == 0 { fail Stop { why: "$binaries/$name/$program is empty" } }
         let items: Vec<Item> = [Item { name: program.clone(), bytes: move binary, runs: true }]
         for path in DOCUMENTS {
-            items.push(Item { name: std.path.file_name(path) ?? path.clone(), bytes: load(path)?, runs: false })
+            items.push(Item { name: path.clone(), bytes: load(path)?, runs: false })
         }
         items.sort_by { a, b => std.text.cmp(a.name, b.name) }
         let folder = "gapdiff_${number}_$name"

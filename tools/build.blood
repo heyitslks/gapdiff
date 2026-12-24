@@ -49,19 +49,17 @@ fn unwanted(imports: str) -> Vec<str> {
 }
 
 /// Builds gapdiff for one platform with the settings of a release, and writes it to `out`.
-fn build(platform: str, out: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
+fn build(platform: str, out: str) needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let p = named(platform)?
-    let command = std.sys.command("blood")
-    command.args = ["build", "app", "--release", "--target", p.target.clone()]
     let _ = run("mkdir", ["-p", out.clone()])?
-    command.args.push("-o")
-    command.args.push("$out/${p.program}")
+    let command = std.sys.command("blood")
+    command.args = ["build", "app", "--release", "--target", p.target.clone(), "-o", "$out/${p.program}"]
     let variables = [s.clone() for s in SETTINGS]
     for name in PASSED { if std.sys.Env.var_non_empty(name) is .Some(value) { variables.push("$name=$value") } }
     command.env = .Some(variables)
     match (try std.sys.Process.run_status(command)) {
-        .Ok(output) => {
-            if output.status is .Code { code: 0 } {} else { fail Stop { why: "blood build: ${output.status}\n${output.stdout}${output.stderr}" } }
+        .Ok(output) => if !(output.status is .Code { code: 0 }) {
+            fail Stop { why: "blood build: ${output.status}\n${output.stdout}${output.stderr}" }
         },
         .Err(e) => fail Stop { why: "cannot run blood: ${e.kind}" },
     }

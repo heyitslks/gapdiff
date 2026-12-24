@@ -88,7 +88,7 @@ fn attempt(program: str, args: Vec<str>, folder: str = "") -> std.sys.Output nee
 /// Runs a program that must succeed, and gives its output.
 fn run(program: str, args: Vec<str>, folder: str = "") -> str needs { std.sys.Process } fails { Stop } {
     let output = attempt(program, args, folder)?
-    if output.status is .Code { code: 0 } {} else {
+    if !(output.status is .Code { code: 0 }) {
         fail Stop { why: "$program ${std.text.join(args, " ")}: ${output.status}\n${output.stdout}${output.stderr}" }
     }
     output.stdout.clone()
@@ -97,6 +97,6 @@ fn run(program: str, args: Vec<str>, folder: str = "") -> str needs { std.sys.Pr
 /// The lines of a text, without an empty last one.
 fn lines(text: str) -> Vec<str> {
     let all = std.text.split(text, "\n")
-    if all.len() > 0 && all[all.len() - 1].len() == 0 { let _ = all.pop() ?? "" }
+    if all.len() > 0 && all[all.len() - 1].len() == 0 { all.truncate(all.len() - 1) }
     all
 }

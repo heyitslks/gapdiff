@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The comparison protocol. Two people run it side by side, each on their own file, and give both
-/// sides the same answers. `Round.next` is the whole protocol: a pure function, which the model checker
-/// in `protocol_tests.blood` runs as it is.
+/// sides the same answers. `Round.next` is the whole protocol: a pure function, which the model
+/// checker in `protocol_tests.blood` runs as it is.
 namespace protocol
 
 /// How many lines the first step of a search compares.
@@ -76,7 +76,7 @@ pub fn Round.ask(round: Round, lines: u64) -> Option<Ask> {
             let end = from + probe(same, differ)
             .Some(.Prefix { from, to: std.num.min(end, lines), cut: end > lines })
         },
-        .Realign { start: _, cursor } => {
+        .Realign { cursor, .. } => {
             let end = cursor + WINDOW
             .Some(.Window { from: cursor, to: std.num.min(end, lines), cut: end > lines })
         },
@@ -140,7 +140,6 @@ pub struct Comparison {
     priv past: Vec<Past>
 }
 
-/// Starts a comparison of a file of `lines` lines at its first step.
 pub fn Comparison.new(lines: u64) -> Comparison {
     Comparison { lines, round: .Bytes, places: [], past: [] }
 }

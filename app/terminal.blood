@@ -19,7 +19,7 @@ fn compare(path: std.path.OsPath) -> u8 needs {
     let (fd, size) = try { open(path)? } catch { Refused { why } => return complain(why) }
     defer std.sys.Fs.close_quiet(move fd)
     // Windows always reads the keys from the standard input.
-    let windows = std.os.target_os() == 2
+    let windows = std.os.windows()
     if !std.sys.Stdio.is_tty(1) || windows && !std.sys.Stdio.is_tty(0) {
         return complain("run it in a terminal, not in a pipe or with a redirected output")
     }
