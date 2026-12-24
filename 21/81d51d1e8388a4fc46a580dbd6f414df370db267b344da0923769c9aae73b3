@@ -1,0 +1,23 @@
+.github/dependabot.yml
+  s_ca53a5a4254dab::t_c5ab783924000e 26-27
+.github/workflows/fuzz.yml
+  s_ca53a5a4254dab::t_a7d2d8a9c4e145 5-6
+fuzz/screen.blood
+  s_ca53a5a4254dab::t_4ff5f93bb6cfc5 8,56,58-59,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2181d51d1e8388a4fc46a580dbd6f414df370db267b344da0923769c9aae73b3",
+  "prompts": {},
+  "sessions": {
+    "s_ca53a5a4254dab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "244828ba-e385-445a-9701-4a96657d7898",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
