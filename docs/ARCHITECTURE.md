@@ -105,7 +105,7 @@ If the digest differs, if the chunk is shorter than before, or if the read fails
 
 ## Build and release
 
-`blood run tools -- build` builds the binary for one platform and fixes every setting that changes the bytes. The Linux binaries are static and link musl. The macOS binary needs only the system library. For Windows, Blood writes LLVM IR on Linux, and clang on Windows compiles and links it. `blood run tools -- pack` makes the four archives and `SHA256SUMS`, and gives the same bytes for the same binaries.
+`blood run tools -- build` builds the binary for one platform and fixes every setting that changes the bytes. The Linux binaries are static and link musl. The macOS binary needs only the system library. The Windows binary needs the Visual C++ Redistributable. Blood links the binaries for macOS and Windows only on those systems. `blood run tools -- pack` makes the four archives and `SHA256SUMS`, and gives the same bytes for the same binaries.
 
 A release starts when the maintainer merges the release pull request. [release.yml](../.github/workflows/release.yml) tags the commit and calls [build.yml](../.github/workflows/build.yml), which builds the archives, attests their provenance, and signs `SHA256SUMS` with Sigstore. The workflow then downloads the release and verifies it with `blood run tools -- verify` before it publishes.
 

@@ -89,7 +89,7 @@ The two people, their keyboards, their voices, and their machines are trusted.
 - Every GitHub Action is pinned to a commit. Dependabot proposes updates only after a version is 7 days old, and the dependency review workflow checks each update.
 - Blood is pinned to a version and a SHA-256 checksum. gapdiff uses no package from outside of Blood's own distribution.
 - The release build runs in a reusable workflow with no cache, apart from the job that signs. The signature is a Sigstore signature bound to that workflow in this repository on `main`. No long-lived signing key exists.
-- The builds for Linux and macOS are reproducible, so anyone with the same versions of Blood and clang can rebuild a tag and compare the binaries. The build for Windows is not checked for this.
+- The builds are reproducible, so anyone with the same versions of Blood and clang can rebuild a tag and compare the binaries.
 - The release workflow verifies the uploaded files the way a user would, online and offline, before it publishes.
 
 ## Secure design principles
@@ -128,12 +128,12 @@ These are the principles of Saltzer and Schroeder.
 
 | Check | Where it runs |
 | --- | --- |
-| Model checks, property tests and unit tests on Linux x86-64, Linux ARM64 and macOS | [ci.yml](../.github/workflows/ci.yml), job `test` |
+| Model checks, property tests and unit tests on Linux x86-64, Linux ARM64, macOS and Windows | [ci.yml](../.github/workflows/ci.yml), job `test` |
 | The tests of `core` and the whole program with the address, thread and undefined-behaviour sanitizers | [ci.yml](../.github/workflows/ci.yml), job `sanitizers` |
 | Mistakes planted in the source of `core`, each with the test that must notice it | [ci.yml](../.github/workflows/ci.yml), job `mistakes` |
 | Two copies of each release binary in pseudo-terminals, compared with `diff` | [binaries.yml](../.github/workflows/binaries.yml) |
 | Types, ownership, effects and lints of Blood | [ci.yml](../.github/workflows/ci.yml), job `check` |
-| Reproducible builds for Linux and macOS, each on two machines | [ci.yml](../.github/workflows/ci.yml), job `reproducible` |
+| Reproducible builds for every platform, each on two machines | [ci.yml](../.github/workflows/ci.yml), job `reproducible` |
 | CodeQL for the workflows. It does not know Blood. | [codeql.yml](../.github/workflows/codeql.yml) |
 | Workflow linting with actionlint and zizmor | [ci.yml](../.github/workflows/ci.yml), job `workflows` |
 | Verification of every release before it is published | [release.yml](../.github/workflows/release.yml) |

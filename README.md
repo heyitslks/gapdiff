@@ -220,7 +220,7 @@ It expects the four archives of a release after 0.3.0. For an older release, use
 
 ### Rebuild a release
 
-The binaries for Linux and macOS are reproducible. The same tag, built with the same Blood and the same clang, gives the same bytes in any folder. CI builds each of them twice, on two machines, on every change. The release builds run on GitHub's `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-15` runners. To rebuild the Linux binary, use Ubuntu 24.04 with `clang-18`, `lld-18` and `musl-dev`:
+The binaries are reproducible. The same tag, built with the same Blood and the same clang, gives the same bytes in any folder. CI builds each of them twice, on two machines, on every change. The release builds run on GitHub's `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15` and `windows-2025` runners. To rebuild the Linux binary, use Ubuntu 24.04 with `clang-18`, `lld-18` and `musl-dev`:
 
 ```sh
 git clone https://github.com/heyitslks/gapdiff
@@ -232,7 +232,7 @@ cmp /tmp/gapdiff-0.4.0/gapdiff ~/Downloads/gapdiff_0.4.0_linux_amd64/gapdiff
 
 ## Build
 
-You need [Blood](https://blood-lang.org/) 0.0.21, the version that `workspace.blood` names. On Linux, you also need clang and lld.
+You need [Blood](https://blood-lang.org/) 0.0.21, the version that `workspace.blood` names. On Linux, you also need clang and lld. On Windows, you also need LLVM 16 or later and the Visual Studio Build Tools with the C++ workload. Name the binary `gapdiff.exe` there.
 
 ```sh
 blood build app --release -o gapdiff
@@ -242,7 +242,7 @@ This binary is for machines like yours. A release binary also runs on older ones
 
 - The Linux builds need `musl-dev`, and a Linux machine with the same processor type.
 - The macOS build needs a Mac.
-- For Windows, the command writes LLVM IR and the script `bootstrap.ps1`. On Windows, that script compiles the IR with clang to `blood0.exe`, which is gapdiff.
+- The Windows build needs a Windows machine. Run the command in Git Bash, because it uses `mkdir`.
 
 [CONTRIBUTING.md](CONTRIBUTING.md#run-the-checks) lists the checks and what each of them covers.
 

@@ -75,7 +75,7 @@ gapdiff has one maintainer, so the maintainer's own changes get no review by a s
 
 ### Run the checks
 
-You need [Blood](https://blood-lang.org/) 0.0.21 and, on Linux, clang and lld. Run Blood's commands one after the other. Two at once in the same folder cancel each other.
+You need [Blood](https://blood-lang.org/) 0.0.21 and, on Linux, clang and lld. On Windows, you need LLVM 16 or later, the Visual Studio Build Tools with the C++ workload, and Git Bash to run the commands in. Run Blood's commands one after the other. Two at once in the same folder cancel each other.
 
 ```sh
 blood check                             # types, ownership, effects and capabilities
