@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/heyitslks/gapdiff/compare/v0.4.0...v0.4.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* refuse a file without a size above 1 GB, instead of reading it into memory without a limit ([#48](https://github.com/heyitslks/gapdiff/issues/48)) ([140efe8](https://github.com/heyitslks/gapdiff/commit/140efe860b24cba9e01d048db7d8927e4c996f6dffab72d70009677a5b97a470))
+
 ## [0.4.0](https://github.com/heyitslks/gapdiff/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 
