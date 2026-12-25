@@ -1,7 +1,7 @@
 # Copyright the gapdiff contributors.
 # SPDX-License-Identifier: Apache-2.0
 
-FROM gcr.io/oss-fuzz-base/base-builder:v1@sha256:6f68d13622ef46991d1d5b2a04164dd5c3fa0cd87d520b434b3d367e2b30d1db
+FROM gcr.io/oss-fuzz-base/base-builder:v1@sha256:784eca21e6a1b67ef35d21986d500f29b90fc736b046df8791613da486898fdc
 
 # The version of Blood and its checksum are read from the files that CI uses,
 # so that an update of Blood has no other place to change.
