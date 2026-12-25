@@ -100,10 +100,10 @@ Download the archive for your platform from the [releases page](https://github.c
 | --- | --- | --- |
 | Linux, x86-64 | `gapdiff_<version>_linux_amd64.tar.gz` | Nothing else. The binary is static. |
 | Linux, ARM64 | `gapdiff_<version>_linux_arm64.tar.gz` | Nothing else. The binary is static. |
-| macOS, Apple silicon | `gapdiff_<version>_darwin_arm64.tar.gz` | macOS 13 or later. |
+| macOS, Apple silicon | `gapdiff_<version>_darwin_arm64.tar.gz` | macOS 14.4 or later. |
 | Windows, x86-64 (experimental) | `gapdiff_<version>_windows_amd64.zip` | The [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). |
 
-Windows support is experimental, because it is experimental in [Blood](https://blood-lang.org/), the language that gapdiff is written in. Release 0.3.0 is the last one for macOS on Intel and for Windows on ARM64.
+Windows support is experimental, because it is experimental in [Blood](https://blood-lang.org/), the language that gapdiff is written in. Release 0.3.0 is the last one for macOS on Intel and for Windows on ARM64. Release 0.4.1 is the last one for macOS 13.0 to 14.3.
 
 Use the same gapdiff version on both machines. Two versions can show different colours and words for the same file. `gapdiff --version` prints the version.
 
@@ -234,7 +234,7 @@ cmp /tmp/gapdiff-0.4.0/gapdiff ~/Downloads/gapdiff_0.4.0_linux_amd64/gapdiff
 
 ## Build
 
-You need [Blood](https://blood-lang.org/) 0.0.22, the version that `workspace.blood` names. On Linux, you also need clang and lld. On Windows, you also need LLVM 16 or later and the Visual Studio Build Tools with the C++ workload. Name the binary `gapdiff.exe` there.
+You need [Blood](https://blood-lang.org/) 0.0.23, the version that `workspace.blood` names. On Linux, you also need clang and lld. On Windows, you also need LLVM 16 or later and the Visual Studio Build Tools with the C++ workload. Name the binary `gapdiff.exe` there.
 
 ```sh
 blood build app --release -o gapdiff

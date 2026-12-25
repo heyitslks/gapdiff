@@ -36,7 +36,7 @@ priv fn Session.stop(move s: Session) needs { pty.PtySys, std.os.Libc } {
 
 priv fn Session.start(name: str, program: str, file: str, cols: u16, rows: u16) -> Session needs { pty.PtySys } fails { Broken } {
     let options = pty.SpawnOptions {
-        env: .Overlay([("TERM", "xterm-256color"), ("COLORTERM", "truecolor")]),
+        env: .Overlay { set: [("TERM", "xterm-256color"), ("COLORTERM", "truecolor")] },
         size: pty.WinSize.new(rows, cols),
     }
     let child = try { pty.Pty.spawn(program, [file.clone()], options)? } catch {
