@@ -1,0 +1,47 @@
+.github/actions/blood/action.yml
+  s_e1162c34d7c522::t_909cd04bfa80ff 13,18-21,40
+CONTRIBUTING.md
+  s_2dc0129c744433::t_4666bdc2adc91f 37,47,78
+README.md
+  s_2dc0129c744433::t_c7b50eec00fb6a 103,106,237
+THIRD_PARTY_NOTICES
+  s_e1162c34d7c522::t_c07775d365b622 46,72,281-317,611
+app/texts.blood
+  s_e1162c34d7c522::t_aecaa8bb9235d8 256,282,491-527,821
+docs/ASSURANCE.md
+  s_2dc0129c744433::t_a84cd53561cc0f 21,25,33-34,84-85
+drive/session.blood
+  s_e1162c34d7c522::t_fbc07647932270 39
+package.lock
+  s_e1162c34d7c522::t_068e7e1d2d016e 7-8,15-16,23-25,33-35,43-44,52-53,63-65,75-76,83-84,91-93,101-103,112-113
+tools/build.blood
+  s_e1162c34d7c522::t_ea38c0200ef7b8 21-23,51-58,65-67,80-81
+tools/tools_tests.blood
+  s_2dc0129c744433::t_6f5ed22860f455 172-176
+workspace.blood
+  s_e1162c34d7c522::t_4267ef29eefefc 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e4839a415f716729886d0dbc998a06725abd6aa1af1fde35c6789148641a5560",
+  "prompts": {},
+  "sessions": {
+    "s_2dc0129c744433": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1ef975c-f8e7-4af6-afa0-16a1717d8923",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    },
+    "s_e1162c34d7c522": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "814a8ef6-2fab-497f-922c-c592c73ae426",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
