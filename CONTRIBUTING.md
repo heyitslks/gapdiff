@@ -34,7 +34,7 @@ A pull request is merged only when it meets all of these requirements:
 
 - **Tests.** A new feature comes with tests of that feature. A bug fix comes with a test that fails without the fix. The tests go in the `_tests.blood` file next to the code. [How to test a change](#how-to-test-a-change) says which kind of test fits.
 - **Types and lint.** `blood check` accepts the code, and `blood lint` gives no warning. Its advices are suggestions.
-- **No new capability.** `core` has no capability. `app` never gets `.Net` or `.Process`, because gapdiff opens no connection and starts no program.
+- **No new capability.** `core` has no capability, and its code needs no service but `document.Source` and `std.tasks.Tasks`. `app` never gets `.Net` or `.Process`, because gapdiff opens no connection and starts no program.
 - **Current texts.** `blood run tools -- texts --check` passes. If you change a license text or update Blood, run `blood run tools -- texts` and commit what it writes.
 - **Copyright and license lines.** Every `.blood` file with code and every `.yml` file starts with the lines `Copyright the gapdiff contributors.` and `SPDX-License-Identifier: Apache-2.0`. `blood run tools -- headers --fix` adds them to a new file.
 - **Pull request title.** The title is a [conventional commit](https://www.conventionalcommits.org/), such as `fix(tui): keep the cursor on the screen`. See [Pull request titles](#pull-request-titles).
@@ -44,7 +44,7 @@ A pull request is merged only when it meets all of these requirements:
 
 ### Coding standards
 
-Blood code follows the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.22/docs/blood-style.md). These rules are for this repository:
+Blood code follows the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.23/docs/style.md). These rules are for this repository:
 
 - Code that decides something belongs in `core`, as a pure function or a value. `app` only connects `core` to the machine.
 - A function says what it needs and how it fails in its signature. Do not catch a failure to hide it.
@@ -75,7 +75,7 @@ gapdiff has one maintainer, so the maintainer's own changes get no review by a s
 
 ### Run the checks
 
-You need [Blood](https://blood-lang.org/) 0.0.22 and, on Linux, clang and lld. On Windows, you need LLVM 16 or later, the Visual Studio Build Tools with the C++ workload, and Git Bash to run the commands in. Run Blood's commands one after the other. Two at once in the same folder cancel each other.
+You need [Blood](https://blood-lang.org/) 0.0.23 and, on Linux, clang and lld. On Windows, you need LLVM 16 or later, the Visual Studio Build Tools with the C++ workload, and Git Bash to run the commands in. Run Blood's commands one after the other. Two at once in the same folder cancel each other.
 
 ```sh
 blood check                             # types, ownership, effects and capabilities

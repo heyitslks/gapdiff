@@ -49,8 +49,9 @@ priv fn test_lane(all: Vec<Mistake>, lane: u64, copy: str) -> Vec<str> needs { s
 
 /// Whether the picked tests of `core` in a folder pass.
 priv fn passes(folder: str, picked: Vec<str>) -> bool needs { std.sys.Process } fails { Stop } {
-    // Several of these run at once, so on a small machine a test needs longer than usual.
-    let args: Vec<str> = ["test", "core", "--timeout", "300"]
+    // Several of these run at once, so on a small machine a test needs longer than usual. Without
+    // `--db`, Blood would keep a store for every copy in the user's cache and never delete it.
+    let args: Vec<str> = ["test", "core", "--timeout", "300", "--db", "$folder.store"]
     for arg in picked { args.push(arg.clone()) }
     let output = attempt("blood", args, folder)?
     let said = "${output.stdout}${output.stderr}"

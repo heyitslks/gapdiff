@@ -18,9 +18,9 @@ const PLATFORMS: [Platform; 4] = [
     Platform { name: "windows_amd64", target: "x86_64-pc-windows-msvc", program: "gapdiff.exe" },
 ]
 
-/// Settings that change the binary. Without them Blood builds for the machines of recent years:
-/// for AVX2, for ARMv8.2 on Linux, and for macOS 15. Airgapped machines are often older.
-priv const SETTINGS: [str; 2] = ["BLOOD_CPU=generic", "MACOSX_DEPLOYMENT_TARGET=13.0"]
+/// The oldest macOS that gapdiff runs on, as the README says. Blood calls functions that came with
+/// 14.4. For a lower version it gives no error, and builds for macOS 15.
+priv const OLDEST_MACOS: str = "14.4"
 
 /// Variables of the caller that say where the programs and the folders of the build are. Windows
 /// has names of its own for them. No other variable reaches the build, so none can change the
@@ -48,13 +48,23 @@ fn unwanted(imports: str) -> Vec<str> {
     [line.trim().clone() for line in lines(imports) if UNWANTED.any({ name => line.trim() == "_$name" })]
 }
 
+/// The oldest macOS that a binary runs on, from the output of `otool -l`.
+fn oldest_macos(commands: str) -> str {
+    for line in lines(commands) {
+        if line.trim().starts_with("minos ") { return std.text.split(line.trim(), " ")[1].clone() }
+    }
+    ""
+}
+
 /// Builds gapdiff for one platform with the settings of a release, and writes it to `out`.
 fn build(platform: str, out: str) needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let p = named(platform)?
     let _ = run("mkdir", ["-p", out.clone()])?
     let command = std.sys.command("blood")
     command.args = ["build", "app", "--release", "--target", p.target.clone(), "-o", "$out/${p.program}"]
-    let variables = [s.clone() for s in SETTINGS]
+    // Settings that change the binary. Without them Blood builds for the machines of recent years:
+    // for AVX2, for ARMv8.2 on Linux, and for macOS 15. Airgapped machines are often older.
+    let variables: Vec<str> = ["BLOOD_CPU=generic", "MACOSX_DEPLOYMENT_TARGET=$OLDEST_MACOS"]
     for name in PASSED { if std.sys.Env.var_non_empty(name) is .Some(value) { variables.push("$name=$value") } }
     command.env = .Some(variables)
     match (try std.sys.Process.run_status(command)) {
@@ -67,6 +77,8 @@ fn build(platform: str, out: str) needs { std.sys.Env, std.sys.Process, std.sys.
     if p.target.starts_with("macos") {
         let found = unwanted(run("nm", ["-u", "$out/${p.program}"])?)
         if found.len() > 0 { fail Stop { why: "gapdiff calls ${std.text.join(found, ", ")}, and it must not" } }
+        let oldest = oldest_macos(run("otool", ["-l", "$out/${p.program}"])?)
+        if oldest != OLDEST_MACOS { fail Stop { why: "gapdiff needs macOS $oldest, and it must run on $OLDEST_MACOS" } }
     }
     say("built $out for $platform")
 }

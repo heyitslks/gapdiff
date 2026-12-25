@@ -8,13 +8,13 @@ The repository is a Blood workspace with five packages. Only `core` and `app` ar
 
 | Package | What it does | What it may use |
 | --- | --- | --- |
-| `core` | Decides everything: the rounds, the fingerprints, the lines of the file, and what each screen shows. | Nothing of the machine. `caps` in `core/package.blood` is empty. |
+| `core` | Decides everything: the rounds, the fingerprints, the lines of the file, and what each screen shows. | Nothing of the machine by itself. `caps` in `core/package.blood` is empty. Its caller passes in a way to read the file and to share work between threads. |
 | `app` | The program. It reads the command line, opens the file, runs the terminal, and prints the result. | The environment, files, threads and the standard streams. It calls C only through Blood's terminal packages. |
 | `drive` | Starts two copies of the real binary in pseudo-terminals, plays both people, and compares the result with `diff`. It shares no code with `core` or `app`. | Not in the binary. |
 | `fuzz` | Runs the screen on the inputs of a fuzzer, and stops at one that breaks a rule. `.clusterfuzzlite` builds it. | Not in the binary. |
 | `tools` | The commands of this repository, such as the release build and the check of the license texts. `blood run tools` lists them. | Not in the binary. |
 
-The compiler enforces the last column. A function in `core` that opened a file or started a thread would not compile.
+The compiler refuses a package that reaches for a part of the machine that its `caps` do not name. It does not limit the services that a caller passes in. A function that uses such a service names it after `needs`, so a review can see it. [Effects](#effects) names the two that `core` uses.
 
 These are the parts of `core`:
 

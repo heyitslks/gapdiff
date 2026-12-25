@@ -18,17 +18,19 @@ You cannot expect these things. The README's [Limits](../README.md#limits) secti
 - **Protection against a person who presses the wrong key or misreads a word.** The step number and undo help two honest people to stay in step. They do not detect a person who lies.
 - **A visible difference in every line that differs.** Letters that look alike in two scripts, and an accented letter written as one character or as two, look the same on the screen. Their fingerprints differ, so gapdiff still reports the line.
 - **Secrecy.** gapdiff shows the file on the screen, and the people read fingerprints aloud.
-- **A mature compiler.** gapdiff is written in [Blood](https://blood-lang.org/) 0.0.22, which its authors call early pre-alpha. The next section says what that means here.
+- **A mature compiler.** gapdiff is written in [Blood](https://blood-lang.org/) 0.0.23, which its authors call early pre-alpha. The next section says what that means here.
 
 ## What gapdiff trusts Blood for
 
-Blood's authors [state three things](https://github.com/anomalyco/blood/blob/v0.0.22/.github/SECURITY.md) that matter for gapdiff. Its ownership checker still accepts some unsafe programs. Its cryptography is not audited, and they advise against using it in production. Its Windows support is experimental.
+Blood's authors [state three things](https://github.com/anomalyco/blood/blob/v0.0.23/.github/SECURITY.md) that matter for gapdiff. Its ownership checker still accepts some unsafe programs. Its cryptography is not audited, and they advise against using it in production. Its Windows support is experimental.
 
 | Trusted part | What could go wrong | What gapdiff does about it |
 | --- | --- | --- |
 | The ownership checker | A use after free that the compiler accepts | No code of gapdiff uses `std.Unsafe`. CI runs the tests of `core`, and then the whole program, with the address, thread and undefined-behaviour sanitizers of LLVM. The thread sanitizer runs only the tests in which gapdiff itself uses several threads. |
 | SHA-256 in `std.crypto` | A wrong digest, so that two people see different words for the same lines, or the same words for different ones | The tests compute the digests that the standard, FIPS 180-4, publishes. They also require 301 fingerprints that gapdiff 0.3.0 showed, which used the SHA-256 of Go. The digest protects no secret, so timing attacks do not matter. |
 | The compiler and the runtime | A miscompiled program | `drive` checks each release binary from the outside, on the platform it is for, and compares its results with `diff`. |
+
+Blood 0.0.21 and 0.0.22 [miscompiled some nested loops](https://github.com/anomalyco/blood/pull/4872). gapdiff 0.4.0 and 0.4.1 were built with them. The compiler marks each loop that it rewrote in this way, and the code of the two releases has no such mark on any platform.
 
 None of this proves that Blood is free of errors. If you need a tool on a mature toolchain, use release 0.3.0, which is written in Go. It shows the same colours and words.
 
@@ -79,7 +81,8 @@ The two people, their keyboards, their voices, and their machines are trusted.
 
 ### No side effects
 
-- A Blood package can only do what its `caps` name, and the compiler refuses the rest. `core` names nothing. `app` names the environment, files, threads and the standard streams, and neither the network nor other programs.
+- The compiler refuses a Blood package that reaches for a part of the machine that its `caps` do not name. `core` names nothing. `app` names the environment, files, threads and the standard streams, and neither the network nor other programs.
+- `caps` do not limit the services that a caller passes in. A function that uses one names it after `needs`. The code of `core` needs only `document.Source`, which reads the file, and `std.tasks.Tasks`, which shares work between threads. `app` has no access to the network or to other programs, so it cannot pass them in.
 - The capability for files covers writing as well. `app` calls it only in `app/file.blood`, to open a file for reading and to read it.
 - Blood's terminal packages call C functions, which the compiler does not check. For macOS, the release build also lists the system functions that the binary calls, and fails if one of them opens a connection, starts a program, or creates, renames or removes a file. The binaries for Linux are static and have no such list.
 - gapdiff reads environment variables only to find out what the terminal can do.
