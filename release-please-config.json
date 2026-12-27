@@ -3,7 +3,10 @@
   "packages": {
     ".": {
       "release-type": "simple",
-      "extra-files": [{ "type": "generic", "path": "app/cli.blood" }],
+      "extra-files": [
+        { "type": "generic", "path": "app/cli.blood" },
+        { "type": "generic", "path": "app/package.blood" }
+      ],
       "package-name": "gapdiff",
       "initial-version": "0.1.0",
       "include-component-in-tag": false,
