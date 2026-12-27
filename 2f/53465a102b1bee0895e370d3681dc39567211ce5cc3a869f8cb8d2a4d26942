@@ -1,0 +1,19 @@
+app/package.blood
+  s_d3069045475384::t_45b90d293b4526 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f53465a102b1bee0895e370d3681dc39567211ce5cc3a869f8cb8d2a4d26942",
+  "prompts": {},
+  "sessions": {
+    "s_d3069045475384": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbddfa42-2b75-4a9f-af2c-bde4d3c5cced",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
