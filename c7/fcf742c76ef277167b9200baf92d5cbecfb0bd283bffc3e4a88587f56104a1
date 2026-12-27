@@ -1,0 +1,19 @@
+drive/session.blood
+  s_d3069045475384::t_5b6ecc77c7b8ab 83-84,92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7fcf742c76ef277167b9200baf92d5cbecfb0bd283bffc3e4a88587f56104a1",
+  "prompts": {},
+  "sessions": {
+    "s_d3069045475384": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fbddfa42-2b75-4a9f-af2c-bde4d3c5cced",
+        "model": "unknown"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
