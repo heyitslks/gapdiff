@@ -68,6 +68,18 @@ jobs:
           echo "$printed"
           [ -z "$VERSION" ] || [ "$printed" = "gapdiff $VERSION" ]
 
+      - name: Windows shows the version that the program prints
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $printed = & $env:PROGRAM --version
+          $file = (Get-Item $env:PROGRAM).VersionInfo
+          $shown = "$($file.ProductName) v$($file.ProductVersion)"
+          if ($shown -ne $printed) {
+            Write-Output "::error::Windows shows '$shown' for a program that prints '$printed'"
+            exit 1
+          }
+
       - name: The Linux binary is static
         if: runner.os == 'Linux'
         run: |
