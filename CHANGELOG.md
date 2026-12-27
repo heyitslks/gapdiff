@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/heyitslks/gapdiff/compare/v0.4.1...v0.5.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* The binary for macOS needs macOS 14.4 or later. Release 0.4.1 is the last one for macOS 13.0 to 14.3.
+
+### deps
+
+* update Blood to 0.0.23, which needs macOS 14.4 ([#51](https://github.com/heyitslks/gapdiff/issues/51)) ([dbe175f](https://github.com/heyitslks/gapdiff/commit/dbe175f6e468bf8ff41835dcc37ebb75916db1081e5ae970719275a28efd48a0))
+
 ## [0.4.1](https://github.com/heyitslks/gapdiff/compare/v0.4.0...v0.4.1) (2026-12-24)
 
 
