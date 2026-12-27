@@ -1,0 +1,23 @@
+.github/workflows/binaries.yml
+  s_d74f92f70936fc::t_bd4c5574179885 71-82
+app/package.blood
+  s_d74f92f70936fc::t_1c24bc89418efe 5-6
+release-please-config.json
+  s_d74f92f70936fc::t_34c0efc8374e03 6-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28fbab18f81eff1850772b32f0fe2aa6149f629cfb1cdff448bc5e7b57dc328e",
+  "prompts": {},
+  "sessions": {
+    "s_d74f92f70936fc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28ce679f-d997-4023-9727-70321f000e1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
