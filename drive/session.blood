@@ -80,7 +80,8 @@ priv fn typed(key: str) -> str {
     }
 }
 
-/// Waits until the screen is at rest and `ok` holds for it.
+/// Waits until the screen is at rest and `ok` holds for it. gapdiff marks where a frame starts and
+/// ends. On a busy machine it can pause between the two, with half of the old screen still there.
 fn Session.wait_for(mut s: Session, what: str, ok: |Seen| -> bool) -> Seen needs {
     pty.PtySys, std.os.Libc, std.sys.Clock
 } fails { Broken } {
@@ -88,7 +89,7 @@ fn Session.wait_for(mut s: Session, what: str, ok: |Seen| -> bool) -> Seen needs
     while std.sys.Clock.now() < end {
         if s.listen(std.time.millis(5)) { continue }
         let seen = look(s.emulator)
-        if ok(seen) { return seen }
+        if !s.emulator.modes().sync_output && ok(seen) { return seen }
         if s.child.is_eof() { break }
     }
     fail Broken { why: "${s.name}: no sign of $what on this screen\n${look(s.emulator).text()}" }
