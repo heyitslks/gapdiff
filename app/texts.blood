@@ -253,7 +253,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-Blood 0.0.23, LICENSE
+Blood 0.0.25, LICENSE
 --------------------------------------------------------------------------------
 
 MIT License
@@ -279,7 +279,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-Blood 0.0.23, THIRD-PARTY-NOTICES.md
+Blood 0.0.25, THIRD-PARTY-NOTICES.md
 --------------------------------------------------------------------------------
 
 # Third-Party Notices
@@ -346,7 +346,7 @@ The following tables and vectors are derived from Ghostty / `libghostty-vt` (MIT
   `RGB` from `terminfo/Source.zig`).
 - `pkg/vt/protocol/osc_ext.blood`: 782-entry X11 named color table and color parsing matching
   `terminal/color.zig` and `terminal/x11_color.zig`.
-- `pkg/vt/kitty/unicode.blood`: 297-entry Kitty graphics protocol Unicode placeholder diacritic
+- `pkg/ui/tokens/kitty.blood`: 297-entry Kitty graphics protocol Unicode placeholder diacritic
   table, sourced from MIT-licensed `libghostty-vt` 1.1.0 (`terminal/kitty/graphics_unicode.zig`).
 
 - Copyright (c) Mitchell Hashimoto and Ghostty contributors
@@ -818,7 +818,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 --------------------------------------------------------------------------------
-Blood 0.0.23, UNICODE-LICENSE.txt
+Blood 0.0.25, UNICODE-LICENSE.txt
 --------------------------------------------------------------------------------
 
 UNICODE LICENSE V3
