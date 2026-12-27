@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/heyitslks/gapdiff/compare/v0.5.0...v0.5.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **windows:** show gapdiff's version in the properties of gapdiff.exe ([#55](https://github.com/heyitslks/gapdiff/issues/55)) ([01919e6](https://github.com/heyitslks/gapdiff/commit/01919e62e2cb7962461b43813fd3c4d1184971e8f2c137c93a75d7c15e555111))
+
 ## [0.5.0](https://github.com/heyitslks/gapdiff/compare/v0.4.1...v0.5.0) (2026-12-25)
 
 
