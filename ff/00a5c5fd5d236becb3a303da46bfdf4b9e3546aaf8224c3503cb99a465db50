@@ -1,0 +1,53 @@
+THIRD_PARTY_NOTICES
+  s_3c0e8f9feb4c38::t_4aa31174e22eb6 46,72,87,158,160-173,176-177,186-207,209-212,214,307-309,317-318,652
+docs/ASSURANCE.md
+  s_3c0e8f9feb4c38::t_c938accd31da5d 25
+  s_3c0e8f9feb4c38::t_45fe38154bbada 21
+.github/actions/blood/action.yml
+  s_3c0e8f9feb4c38::t_246a042bc94565 13
+  s_3c0e8f9feb4c38::t_043caccfaed617 40
+  s_3c0e8f9feb4c38::t_4dd2363f3622cd 18-21
+app/package.blood
+  s_3c0e8f9feb4c38::t_efb850fc81463e 13
+  s_3c0e8f9feb4c38::t_68f25e91d46572 11
+CONTRIBUTING.md
+  s_3c0e8f9feb4c38::t_2946b9bcdfe4b6 47
+  s_3c0e8f9feb4c38::t_9dc4bc3867a238 78
+drive/look.blood
+  s_3c0e8f9feb4c38::t_0bff293587a06f 77
+app/texts.blood
+  s_3c0e8f9feb4c38::t_4aa31174e22eb6 256,282,297,368,370-383,386-387,396-417,419-422,424,517-519,527-528,862
+README.md
+  s_3c0e8f9feb4c38::t_2f3268f9dda52b 237
+app/terminal.blood
+  s_3c0e8f9feb4c38::t_dba4fe0dd861f3 60
+  s_a056d1d5ff4d69::t_caebc431ac3f19 149-150,155-156
+workspace.blood
+  s_a056d1d5ff4d69::t_54a0e63d47d7a7 5
+package.lock
+  s_a056d1d5ff4d69::t_0a3bab2e7e0b27 7,15-16,23-25,33-35,43-45,52-54,64-66,76-77,84-86,93-95,103-105,114-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff00a5c5fd5d236becb3a303da46bfdf4b9e3546aaf8224c3503cb99a465db50",
+  "prompts": {},
+  "sessions": {
+    "s_3c0e8f9feb4c38": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a0e8fc2a-87a8-4348-8266-6657643d2426",
+        "model": "headless"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    },
+    "s_a056d1d5ff4d69": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "bfd3557a-4e65-424e-a664-4b5e1e91ba03",
+        "model": "headless"
+      },
+      "human_author": "Lukas Marquardt <hello@lukasmarquardt.com>"
+    }
+  }
+}
