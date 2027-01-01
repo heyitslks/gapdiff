@@ -57,7 +57,7 @@ fn session(path: std.path.OsPath, size: u64) -> u8 needs {
 /// system that ended it. `tui.run` does the same, but it reads the keys only from the standard
 /// input.
 fn run(mut runtime: tui.Runtime<()>, mut s: Stage, config: tui.RunConfig) -> i32 needs {
-    document.Source, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
+    document.Source, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, std.os.Libc, std.os.ExitCleanup, terminal.HostSys
 } {
     // `xargs` and a loop over file names use the standard input for something else. The terminal
     // that shows the output has the keys too.
@@ -146,14 +146,14 @@ priv fn style(ink: screen.Ink) -> tui.Style {
         .Plain => tui.Style {},
         .Bold => tui.Style { bold: true },
         .Faint => tui.Style { dim: true },
-        .Mark => tui.Style { foreground: tui.Color.hex(0xF58231) },
-        .Differs => tui.Style { foreground: tui.Color.hex(0xE6194B), bold: true },
+        .Mark => tui.Style { foreground: ui.tokens.PackedColor.hex(0xF58231) },
+        .Differs => tui.Style { foreground: ui.tokens.PackedColor.hex(0xE6194B), bold: true },
         .Reverse => tui.Style { bold: true, reverse: true },
         .On { colour, bold } => {
             let shade = colour.shade()
             tui.Style {
-                foreground: tui.Color.hex(if shade.white_text { 0xFFFFFF } else { 0x000000 }),
-                background: tui.Color.hex(shade.rgb),
+                foreground: ui.tokens.PackedColor.hex(if shade.white_text { 0xFFFFFF } else { 0x000000 }),
+                background: ui.tokens.PackedColor.hex(shade.rgb),
                 bold,
             }
         },

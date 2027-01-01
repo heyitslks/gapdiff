@@ -74,7 +74,7 @@ priv fn round(rows: Vec<str>) -> Option<Round> {
 /// Reads the coloured block: its text, and whether the name printed on it is its colour.
 priv fn block(t: vt.Terminal, rows: Vec<str>) -> (str, Option<str>) {
     for row in 0..rows.len() {
-        let .Rgb { r, g, b } = t.style_at(row, 0).bg.to_color() else { continue }
+        let .Rgb { r, g, b } = vt.Color.from_packed(t.style_at(row, 0).bg) else { continue }
         let text = rows[row].trim()
         if text.len() == 0 { continue }
         let shown = r.to_u32() << 16 | g.to_u32() << 8 | b.to_u32()
