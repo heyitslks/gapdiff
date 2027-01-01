@@ -8,7 +8,9 @@ Package {
     caps: [.Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "core", source: .Workspace }
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
         Dep { name: "tui", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
     ]
     test_deps: [Dep { name: "verify", source: .Blood }]
     ffi: Ffi {}
